@@ -3,7 +3,7 @@
 
 These rules apply in every GemsForge repository and to every AI agent (Claude Code, Codex or any other). The project section of this file adds local facts: stack, commands, environments, release branch. Where the two differ, the **project section wins** for local facts, and **this block wins** for safety and approval boundaries.
 
-Source of truth: [GemsForge/platform](https://github.com/GemsForge/platform). Standards: `standards/`. Agent roles: `agents/roles/`. Cross-project decisions: `decisions/`.
+Source of truth: [GemsForge/platform](https://github.com/GemsForge/platform). Paths such as `standards/…`, `agents/…` and `decisions/…` in this block and in `.github/agents/` refer to that repository, not this one. Installed copies of the agent roles live in `.github/agents/`.
 
 ### Work only from a story
 - Every change starts from a GitHub issue that states the user outcome, scope, non-goals, acceptance criteria, risks, dependencies and verification. Create stories with the shared story script and this repository's own milestone and Project.
@@ -14,12 +14,13 @@ Source of truth: [GemsForge/platform](https://github.com/GemsForge/platform). St
   - Claude Code: `.claude/settings.json` sets `"attribution": {"commit": "", "pr": "", "sessionUrl": false}` (the platform installer adds it). If a tool appends a footer anyway, remove it before finishing, or tell the owner it could not be removed.
 
 ### Lifecycle and approvals
-- Opening a PR moves the story and PR to `QA`. An approved QA review moves them to `In review` for the human decision. Corrections use `Changes requested`. Merging moves them to `Merged`, closes the story, and the closed story is `Done`.
+- The shared sync workflow (GemsForge/.github) sets Project status from repository state: an issue branch is `In progress`, an open PR and its story are `In review`, an approved review is `Approved`, and a merged PR and its closed story are `Done`.
+- QA reviews while the PR is `In review` and records explicit approval on the PR before a human merges. Required corrections go back on the same branch.
 - **Always require explicit human approval for:** merging, releasing or deploying, closing issues, Project or milestone changes, branch protection, Actions secrets or variables, credentials, production data, destructive migrations or cleanup, new major dependencies, and changes to shared policy.
 - Stop after implementation and verification with a delivery report. An approval in one context does not carry over to the next.
 
 ### Release flow (every repository)
-- **Story branch → `staging` → release PR → `master`.** Story PRs always target `staging`. Production changes only through a `chore/<issue>-release-…` PR from `staging` into `master`. See `standards/git-and-release.md`.
+- **Story branch → `staging` → release PR → `master`.** Story PRs always target `staging`. Production changes only through a release PR into `master`, opened from a `chore/<issue>-release-<date>` branch cut from `staging` (the shared branch policy rejects a PR straight from `staging`). See `standards/git-and-release.md`.
 - Never open a story PR into `master`.
 - Merged is not deployed, and deployed is not accepted. Report each state separately, with evidence.
 
