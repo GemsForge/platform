@@ -4,7 +4,8 @@
 - Branch: `<type>/<issue>-<short-description>`; types `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `ci`.
 - Commit subject and PR title: `type(scope): #issue imperative description`. PR body: `Closes #<issue>`.
 - PR bases: the default branch, or `ALLOWED_BASE_BRANCHES` when a repository sets it.
-- No AI attribution on GitHub.
+- No AI attribution on GitHub: no AI co-author or `Claude-Session` trailers, no "Generated with/by" lines or session links in PRs, issues or comments, and no AI name as commit author or committer. Commits use the repository owner's git identity.
+- Tools that add attribution by default are configured off: for Claude Code, `.claude/settings.json` has `"attribution": {"commit": "", "pr": "", "sessionUrl": false}` (installed by `scripts/install.mjs`); on each machine, set the same in `~/.claude/settings.json`.
 - Never commit to a default or release branch directly; never force-push or rewrite shared history.
 
 ## Release model (required in every repository, decision 0002)
