@@ -39,8 +39,10 @@ export function mergeAgents(existing, block) {
     return `# AGENTS.md\n\n${block}\n\n${PROJECT_SECTION}`;
   }
   const start = existing.indexOf(START);
-  const end = existing.indexOf(END);
-  if (start !== -1 && end > start) {
+  // Look for the end marker after the start marker, so a stray end marker earlier in the file
+  // can't make every run insert another copy of the block.
+  const end = start === -1 ? -1 : existing.indexOf(END, start);
+  if (start !== -1 && end !== -1) {
     return existing.slice(0, start) + block + existing.slice(end + END.length);
   }
   // No markers yet: put the block after the first heading, or at the top.

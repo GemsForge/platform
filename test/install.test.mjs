@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -62,4 +62,21 @@ test("Claude Code attribution is turned off and other settings are kept", () => 
   assert.deepEqual(settings.attribution, { commit: "", pr: "", sessionUrl: false });
   assert.deepEqual(settings.permissions, { deny: ["Read(./.env)"] });
   assert.deepEqual(apply(dir).changed, []);
+});
+
+test("a stray end marker before the block does not duplicate it", () => {
+  const dir = fresh();
+  writeFileSync(join(dir, "AGENTS.md"), "Quoted: <!-- gemsforge:agents-block:end -->\n# Repo\n");
+  apply(dir);
+  const once = readFileSync(join(dir, "AGENTS.md"), "utf8");
+  assert.equal(once.split("gemsforge:agents-block:start").length, 2);
+  assert.deepEqual(apply(dir).changed, []);
+  assert.equal(readFileSync(join(dir, "AGENTS.md"), "utf8"), once);
+});
+
+test("a dry run reports changes and writes nothing", () => {
+  const dir = fresh();
+  const result = apply(dir, { dryRun: true });
+  assert.ok(result.changed.includes("AGENTS.md"));
+  assert.deepEqual(readdirSync(dir), []);
 });
