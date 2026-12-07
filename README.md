@@ -7,14 +7,24 @@ The playbook for every GemsForge repository: how work is done, by people and by 
 | `agents/AGENTS-block.md` | The shared block every repository's `AGENTS.md` carries between `gemsforge:agents-block` markers |
 | `agents/roles/` | One definition per agent role: Business Analyst, Scrum Master, GitHub Steward, Developer, UX Designer, QA Engineer |
 | `agents/automations/` | Shared automations, such as the Scrum Master |
+| `skills/` | Provider-neutral skills: `design-brief`, `verify-ui` |
+| `templates/design/` | The design brief template and design prompt |
+| `scripts/install.mjs` | The installer |
 | `standards/` | Definition of done, testing, accessibility, security, Git and release |
 | `decisions/` | Cross-project decision records |
 
 ## How a repository uses it
 
-1. Copy `agents/AGENTS-block.md` into the repository's `AGENTS.md`, between the markers, above the repository's own project section. Until the installer exists (platform #3), copy it by hand and keep the version in the start marker.
-2. Copy the roles it uses into `.github/agents/`. Keep them unchanged; put local facts in the project section instead.
-3. `CLAUDE.md`, if present, contains only: `See AGENTS.md.`
+From a platform checkout (Node 20+, no dependencies):
+
+```sh
+node scripts/install.mjs ~/GitRepositories/<repo> --dry-run   # show what would change
+node scripts/install.mjs ~/GitRepositories/<repo>             # write it
+```
+
+The installer writes the shared block into `AGENTS.md` (text outside the markers is kept), the roles into `.github/agents/`, the skills into `.claude/skills/`, `attribution` off in `.claude/settings.json` (other keys kept), and a `CLAUDE.md` pointer and `design/` skeleton when they're missing. A second run changes nothing. It never commits, pushes or changes repository settings: review the diff and open a PR on a story branch into `staging`.
+
+Managed files say "Managed by GemsForge/platform". Put local facts in the `AGENTS.md` project section instead of editing them.
 
 To change a shared rule, open a PR here, never in a product repository.
 
