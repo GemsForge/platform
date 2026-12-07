@@ -21,7 +21,7 @@ Rules:
 - A fix found in production goes through the same flow (fix branch → `staging` → release PR).
 - Production deploys stay behind explicit gates, with a documented rollback.
 
-Reference implementation: the tax client platform's `docs/deployment/release-flow.md`. Each repository documents its own environments, deploy trigger, smoke check and rollback in its AGENTS.md project section. Repositories that don't deploy yet still use the same branches.
+Reference implementation: the tax client platform's `docs/deployment/release-flow.md`. Cloudflare Worker sites get this flow from the shared workflows in GemsForge/.github; see `cloudflare-site-lifecycle.md`. Each repository documents its own environments, deploy trigger, smoke check and rollback in its AGENTS.md project section. Repositories that don't deploy yet still use the same branches.
 
 ## Shared packages and engine updates
 - Consumers pin exact versions of `@gemsforge/*` packages and engine tags, and upgrade through a PR that runs their own CI.

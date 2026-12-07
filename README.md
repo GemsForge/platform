@@ -10,7 +10,7 @@ The playbook for every GemsForge repository: how work is done, by people and by 
 | `skills/` | Provider-neutral skills: `design-brief`, `verify-ui` |
 | `templates/design/` | The design brief template and design prompt |
 | `scripts/install.mjs` | The installer |
-| `standards/` | Definition of done, testing, accessibility, security, Git and release |
+| `standards/` | Definition of done, testing, accessibility, security, Git and release, Cloudflare site lifecycle |
 | `decisions/` | Cross-project decision records |
 
 ## How a repository uses it
