@@ -27,7 +27,8 @@ Source of truth: [GemsForge/platform](https://github.com/GemsForge/platform). Pa
 ### Build and verify (see `standards/testing.md`)
 - Inspect before you build: README, this file, the story, the architecture, existing components and utilities. Extend what exists; don't add a parallel version.
 - Run this repository's checks (lint, type check, tests, build) for what you changed, and name the exact commands and results.
-- UI work: launch the app, inspect the rendered screens at desktop and phone widths, test interactions and keyboard access, run an accessibility check, capture screenshots, fix what you find, and retest. Compare against `design/DESIGN-BRIEF.md` and its never-list when it exists.
+- UI work: follow the `verify-ui` skill before reporting. Render, screenshot at desktop and phone widths, run axe, test keyboard access, compare with `design/DESIGN-BRIEF.md` (never-list) and the prototype or catalog story, fix and retest, and end with its "UI self-check" checklist.
+- Design work: follow the `design-brief` skill; read the brief in full first.
 - If a check can't run, say exactly what was not verified. Never present unverified work as complete.
 
 ### Data, secrets and privacy (see `standards/security.md`)
