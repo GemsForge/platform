@@ -1,0 +1,11 @@
+# Cross-project decisions
+
+Decisions that govern more than one GemsForge repository live here (decided 2026-12-07). Product-only decisions stay in the product repository; research stays in Dev Wiki.
+
+Format: `NNNN-short-title.md` with status, date, context, decision, consequences. Never edit an accepted decision; supersede it with a new one and link both ways.
+
+| # | Decision | Status |
+|---|---|---|
+| [0001](0001-dev-engine-ownership.md) | Dev engine ownership: one owner per shared thing | Accepted |
+
+Earlier records to move here: the UI library direction (GemsForge/dev-wiki-api PR #77, `docs/roadmap/GemsForge-UI-Library-Milestone.md`).
