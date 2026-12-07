@@ -1,0 +1,139 @@
+#!/usr/bin/env node
+/**
+ * Install or update the GemsForge engine contract in a repository checkout.
+ *
+ * Usage: node scripts/install.mjs <repo-path> [--dry-run]
+ *
+ * Writes managed files only, and only when their content differs, so a second run changes nothing:
+ * - AGENTS.md: the shared block between `gemsforge:agents-block` markers. Text outside the markers is kept.
+ *   A new AGENTS.md gets a project section to fill in.
+ * - CLAUDE.md: created as a pointer to AGENTS.md when missing; never overwritten.
+ * - .github/agents/*.agent.md: the shared roles, marked as managed.
+ * - .claude/skills/<name>/: the shared skills, marked as managed.
+ * - design/: the brief template and skeleton, created only when missing; never overwritten.
+ *
+ * It does not commit, push, or change repository settings. Review the diff and open a PR.
+ */
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const platformRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const START = "<!-- gemsforge:agents-block:start";
+const END = "<!-- gemsforge:agents-block:end -->";
+
+/** Reads the shared block and its version from agents/AGENTS-block.md. */
+export function readBlock(root = platformRoot) {
+  const block = readFileSync(join(root, "agents/AGENTS-block.md"), "utf8").trim();
+  const version = /agents-block:start (v[0-9.]+)/.exec(block)?.[1];
+  if (!block.startsWith(START) || !block.endsWith(END) || !version) {
+    throw new Error("agents/AGENTS-block.md must start and end with the versioned markers.");
+  }
+  return { block, version };
+}
+
+/** Returns AGENTS.md content with the shared block inserted or replaced; other text is preserved. */
+export function mergeAgents(existing, block) {
+  if (existing == null) {
+    return `# AGENTS.md\n\n${block}\n\n${PROJECT_SECTION}`;
+  }
+  const start = existing.indexOf(START);
+  const end = existing.indexOf(END);
+  if (start !== -1 && end > start) {
+    return existing.slice(0, start) + block + existing.slice(end + END.length);
+  }
+  // No markers yet: put the block after the first heading, or at the top.
+  const heading = /^# .*\n/m.exec(existing);
+  const at = heading ? heading.index + heading[0].length : 0;
+  return `${existing.slice(0, at)}\n${block}\n\n${existing.slice(at).replace(/^\n+/, "")}`;
+}
+
+const PROJECT_SECTION = `## Project section (this repository only)
+
+Fill in local facts. The shared block above covers everything common to GemsForge repositories.
+
+- Purpose and owner:
+- Stack:
+- Commands (install, dev, lint, test, build):
+- Environments and release (story branch → \`staging\` → release PR → \`master\`): staging deploy, production deploy, smoke check, rollback:
+- Architecture docs:
+- Design brief: \`design/DESIGN-BRIEF.md\`
+`;
+
+/** Inserts a "managed" note after the front matter of a Markdown file. */
+export function markManaged(text, version, source) {
+  const note = `<!-- Managed by GemsForge/platform ${version} (${source}). Edit it there, not here. -->`;
+  const fm = /^---\n[\s\S]*?\n---\n/.exec(text);
+  return fm ? `${fm[0]}${note}\n${text.slice(fm[0].length)}` : `${note}\n${text}`;
+}
+
+function listFiles(dir) {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? listFiles(path) : [path];
+  });
+}
+
+/** Computes every managed write for a target repository. */
+export function plan(target, root = platformRoot) {
+  const { block, version } = readBlock(root);
+  const writes = [];
+  const agentsPath = join(target, "AGENTS.md");
+  writes.push({
+    path: agentsPath,
+    content: mergeAgents(existsSync(agentsPath) ? readFileSync(agentsPath, "utf8") : null, block),
+  });
+  const claude = join(target, "CLAUDE.md");
+  if (!existsSync(claude)) writes.push({ path: claude, content: "See AGENTS.md.\n" });
+
+  for (const file of listFiles(join(root, "agents/roles"))) {
+    const source = relative(root, file);
+    writes.push({
+      path: join(target, ".github/agents", relative(join(root, "agents/roles"), file)),
+      content: markManaged(readFileSync(file, "utf8"), version, source),
+    });
+  }
+  for (const file of listFiles(join(root, "skills"))) {
+    const source = relative(root, file);
+    const text = readFileSync(file, "utf8");
+    writes.push({
+      path: join(target, ".claude/skills", relative(join(root, "skills"), file)),
+      content: file.endsWith(".md") ? markManaged(text, version, source) : text,
+    });
+  }
+  const createOnly = [
+    [join(target, "design/DESIGN-BRIEF.md"), readFileSync(join(root, "templates/design/DESIGN-BRIEF.md"), "utf8")],
+    [join(target, "design/design-prompt.md"), readFileSync(join(root, "templates/design/design-prompt.md"), "utf8")],
+    [join(target, "design/references/.gitkeep"), ""],
+  ];
+  for (const [path, content] of createOnly) if (!existsSync(path)) writes.push({ path, content });
+  return { version, writes };
+}
+
+/** Applies a plan, writing only files whose content differs. Returns the changed paths. */
+export function apply(target, { dryRun = false, root = platformRoot } = {}) {
+  const { version, writes } = plan(target, root);
+  const changed = [];
+  for (const { path, content } of writes) {
+    if (existsSync(path) && readFileSync(path, "utf8") === content) continue;
+    changed.push(relative(target, path));
+    if (!dryRun) {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, content);
+    }
+  }
+  return { version, changed };
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2);
+  const target = args.find((a) => !a.startsWith("--"));
+  if (!target || !existsSync(target)) {
+    console.error("Usage: node scripts/install.mjs <repo-path> [--dry-run]");
+    process.exit(2);
+  }
+  const dryRun = args.includes("--dry-run");
+  const { version, changed } = apply(resolve(target), { dryRun });
+  console.log(`GemsForge engine ${version}: ${changed.length} file(s) ${dryRun ? "would change" : "changed"}.`);
+  for (const path of changed) console.log(`  ${path}`);
+}

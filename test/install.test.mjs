@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { apply, mergeAgents } from "../scripts/install.mjs";
+
+const fresh = () => mkdtempSync(join(tmpdir(), "gf-install-"));
+
+test("a second run changes nothing", () => {
+  const dir = fresh();
+  const first = apply(dir);
+  assert.ok(first.changed.includes("AGENTS.md"));
+  assert.ok(first.changed.includes("CLAUDE.md"));
+  assert.ok(first.changed.some((p) => p.startsWith(".github/agents/")));
+  assert.ok(first.changed.some((p) => p.startsWith(".claude/skills/")));
+  assert.ok(first.changed.includes("design/DESIGN-BRIEF.md"));
+  assert.deepEqual(apply(dir).changed, []);
+});
+
+test("text outside the markers is kept, and the block is replaced in place", () => {
+  const dir = fresh();
+  writeFileSync(join(dir, "AGENTS.md"), "# Repo\n\nLocal rule A.\n");
+  apply(dir);
+  const once = readFileSync(join(dir, "AGENTS.md"), "utf8");
+  assert.match(once, /^# Repo\n/);
+  assert.match(once, /Local rule A\./);
+  assert.equal(once.split("gemsforge:agents-block:start").length, 2);
+  const old = once.replace(/<!-- gemsforge:agents-block:start[\s\S]*?agents-block:end -->/, "<!-- gemsforge:agents-block:start v0.0.1 -->\nold\n<!-- gemsforge:agents-block:end -->");
+  writeFileSync(join(dir, "AGENTS.md"), old);
+  apply(dir);
+  assert.equal(readFileSync(join(dir, "AGENTS.md"), "utf8"), once);
+});
+
+test("project files are never overwritten", () => {
+  const dir = fresh();
+  mkdirSync(join(dir, "design"));
+  writeFileSync(join(dir, "design/DESIGN-BRIEF.md"), "mine");
+  writeFileSync(join(dir, "CLAUDE.md"), "my claude notes");
+  apply(dir);
+  assert.equal(readFileSync(join(dir, "design/DESIGN-BRIEF.md"), "utf8"), "mine");
+  assert.equal(readFileSync(join(dir, "CLAUDE.md"), "utf8"), "my claude notes");
+});
+
+test("managed files carry the managed note after front matter", () => {
+  const dir = fresh();
+  apply(dir);
+  const qa = readFileSync(join(dir, ".github/agents/qa.agent.md"), "utf8");
+  assert.match(qa, /^---\n[\s\S]*?\n---\n<!-- Managed by GemsForge\/platform v/);
+});
+
+test("mergeAgents creates a project section for a new file", () => {
+  assert.match(mergeAgents(null, "<!-- gemsforge:agents-block:start v1 -->\nx\n<!-- gemsforge:agents-block:end -->"), /## Project section/);
+});
