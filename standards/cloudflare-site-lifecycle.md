@@ -18,11 +18,13 @@ flowchart LR
 | Stage | Workflow (caller → shared) | Runs | Protects |
 | --- | --- | --- | --- |
 | Pull request | `site-checks.yml` → `node-checks.yml` | Every PR and every push to `staging`/`master` | Nothing merges untested |
-| Staging | `deploy-staging.yml` → `cloudflare-worker-deploy.yml` | Push to `staging`; **Run workflow** puts any branch on staging | Real Cloudflare behaviour before release |
+| Staging | `deploy-staging.yml` → `cloudflare-worker-deploy.yml` | Push to `staging`; **Run workflow** puts any branch on a staging environment (never a production one) | Real Cloudflare behaviour before release |
 | Production | `deploy-production.yml` → `cloudflare-worker-deploy.yml` | Push to `master` (a merged release PR); **Run workflow** on `master` redeploys | Live site, behind two gates |
 | On demand | `site-smoke.yml` → `cloudflare-smoke.yml` | **Run workflow** | Check any environment without deploying |
 
-The shared workflows live in [GemsForge/.github](https://github.com/GemsForge/.github) (`@v1`). Each deploy stops at the first failure: confirm settings → install → tests and checks → render a temporary Wrangler config → apply pending D1 migrations → deploy with Wrangler 4 → smoke-check `https://SITE_HOST`.
+The shared workflows live in [GemsForge/.github](https://github.com/GemsForge/.github) (`@v1`). Each deploy stops at the first failure: guard → tests and checks → confirm settings → install and build → render a temporary Wrangler config → apply pending D1 migrations → deploy with Wrangler 4 → smoke-check `https://SITE_HOST`.
+
+The guard runs before any environment is entered. It refuses a run whose environment isn't `<target>` or `<client>-<target>` (so **Run workflow** on *Deploy staging* can't reach `production` or `acme-production`), and any production run from a ref other than `master`. Tests and checks run in a separate job with no secrets, so test code never shares a job with the Cloudflare token.
 
 The rendered config always sets `workers_dev: false` and `keep_vars: true` and drops `vars`, `routes` and `env`, so routes, custom domains, dashboard variables and encrypted Worker secrets (Turnstile, Resend, Access) are never touched by a deploy.
 
@@ -60,7 +62,7 @@ Settings → Environments → *name*:
 | `CF_R2_BUCKET_NAME` | variable | Optional R2 bucket; bound as `MEDIA` unless `CF_R2_BINDING` says otherwise |
 | `SMOKE_FORBIDDEN_TEXT` | variable | Optional, recommended on production: a template placeholder (e.g. `Your Business Name`) the live homepage must never show |
 
-On production environments, add a required reviewer and restrict deployment branches to `master` where the GitHub plan allows it.
+Name environments `<target>` or `<client>-<target>` (for example `acme-staging`, `acme-production`); the guard refuses any other name. On production environments, also restrict deployment branches to `master` and add a required reviewer where the GitHub plan allows it, as a second lock behind the guard.
 
 ### Repository variables (once per repository)
 
@@ -90,6 +92,10 @@ Settings → Secrets and variables → Actions → Variables → *Repository var
 - The run's summary names the environment, commit, site and rollback path. Every step should be green.
 - **If only the smoke step failed, the new version is already live.** Check the site and roll back if needed.
 - A skipped production run means the ref was not `master` or a gate is not exactly `true`. Skipped is not deployed.
+
+## Protect the shared workflows
+
+Every client's Cloudflare token passes through `GemsForge/.github` at `@v1` (`secrets: inherit`). In GemsForge/.github, keep a tag ruleset on `v*` that allows only admins to move or delete it, and move `v1` only after the change is merged and reviewed.
 
 ## Roll back and stop
 
