@@ -52,3 +52,14 @@ test("managed files carry the managed note after front matter", () => {
 test("mergeAgents creates a project section for a new file", () => {
   assert.match(mergeAgents(null, "<!-- gemsforge:agents-block:start v1 -->\nx\n<!-- gemsforge:agents-block:end -->"), /## Project section/);
 });
+
+test("Claude Code attribution is turned off and other settings are kept", () => {
+  const dir = fresh();
+  mkdirSync(join(dir, ".claude"), { recursive: true });
+  writeFileSync(join(dir, ".claude/settings.json"), JSON.stringify({ permissions: { deny: ["Read(./.env)"] }, attribution: { pr: "x" } }));
+  apply(dir);
+  const settings = JSON.parse(readFileSync(join(dir, ".claude/settings.json"), "utf8"));
+  assert.deepEqual(settings.attribution, { commit: "", pr: "", sessionUrl: false });
+  assert.deepEqual(settings.permissions, { deny: ["Read(./.env)"] });
+  assert.deepEqual(apply(dir).changed, []);
+});

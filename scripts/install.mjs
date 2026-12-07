@@ -11,6 +11,7 @@
  * - .github/agents/*.agent.md: the shared roles, marked as managed.
  * - .claude/skills/<name>/: the shared skills, marked as managed.
  * - design/: the brief template and skeleton, created only when missing; never overwritten.
+ * - .claude/settings.json: sets `attribution` so Claude Code adds no AI attribution. Other keys are kept.
  *
  * It does not commit, push, or change repository settings. Review the diff and open a PR.
  */
@@ -60,6 +61,16 @@ Fill in local facts. The shared block above covers everything common to GemsForg
 - Design brief: \`design/DESIGN-BRIEF.md\`
 `;
 
+/** Claude Code attribution off: no co-author trailer, no PR footer, no session link. */
+export const NO_ATTRIBUTION = { commit: "", pr: "", sessionUrl: false };
+
+/** Returns .claude/settings.json content with attribution turned off; other keys are preserved. */
+export function mergeSettings(existing) {
+  const settings = existing == null || existing.trim() === "" ? {} : JSON.parse(existing);
+  settings.attribution = { ...NO_ATTRIBUTION };
+  return `${JSON.stringify(settings, null, 2)}\n`;
+}
+
 /** Inserts a "managed" note after the front matter of a Markdown file. */
 export function markManaged(text, version, source) {
   const note = `<!-- Managed by GemsForge/platform ${version} (${source}). Edit it there, not here. -->`;
@@ -85,6 +96,11 @@ export function plan(target, root = platformRoot) {
   });
   const claude = join(target, "CLAUDE.md");
   if (!existsSync(claude)) writes.push({ path: claude, content: "See AGENTS.md.\n" });
+  const settingsPath = join(target, ".claude/settings.json");
+  writes.push({
+    path: settingsPath,
+    content: mergeSettings(existsSync(settingsPath) ? readFileSync(settingsPath, "utf8") : null),
+  });
 
   for (const file of listFiles(join(root, "agents/roles"))) {
     const source = relative(root, file);
