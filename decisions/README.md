@@ -7,5 +7,6 @@ Format: `NNNN-short-title.md` with status, date, context, decision, consequences
 | # | Decision | Status |
 |---|---|---|
 | [0001](0001-dev-engine-ownership.md) | Dev engine ownership: one owner per shared thing | Accepted |
+| [0002](0002-staging-then-master.md) | Every repository releases through staging, then master | Accepted |
 
 Earlier records to move here: the UI library direction (GemsForge/dev-wiki-api PR #77, `docs/roadmap/GemsForge-UI-Library-Milestone.md`).

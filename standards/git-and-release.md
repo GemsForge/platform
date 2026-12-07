@@ -7,10 +7,20 @@
 - No AI attribution on GitHub.
 - Never commit to a default or release branch directly; never force-push or rewrite shared history.
 
-## Release model
-Reference flow (tax client platform): **feature → staging (automatic deploy + smoke check) → release PR from `chore/<issue>-release-…` → production (automatic deploy + smoke check)**, with production behind explicit gates and a documented rollback.
+## Release model (required in every repository, decision 0002)
+Every repository uses the same three-step flow:
 
-Each repository documents its own parameters in its AGENTS.md project section: production branch, environments, deploy trigger, smoke check, rollback. Don't apply one repository's flow to another without that repository's own decision.
+1. **Story branch → `staging`.** Each `<type>/<issue>-…` branch opens a PR into `staging`. Checks run; a human merges.
+2. **`staging` is checked.** Where the repository deploys, merging into `staging` deploys the staging environment and runs a smoke check.
+3. **Release PR → `master`.** A `chore/<issue>-release-<date>` branch cut from `staging` opens a PR into `master`. A human merges it; that is the production release. The shared branch policy rejects a PR straight from `staging`, so the release branch carries it.
+
+Rules:
+- `staging` is the default branch; `master` is production. Set `ALLOWED_BASE_BRANCHES=staging,master`.
+- Never open a story PR into `master`. Never merge `master` work that didn't pass through `staging`.
+- A fix found in production goes through the same flow (fix branch → `staging` → release PR).
+- Production deploys stay behind explicit gates, with a documented rollback.
+
+Reference implementation: the tax client platform's `docs/deployment/release-flow.md`. Each repository documents its own environments, deploy trigger, smoke check and rollback in its AGENTS.md project section. Repositories that don't deploy yet still use the same branches.
 
 ## Shared packages and engine updates
 - Consumers pin exact versions of `@gemsforge/*` packages and engine tags, and upgrade through a PR that runs their own CI.
