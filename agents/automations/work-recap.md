@@ -11,6 +11,7 @@ The owner's record of work output: three times a day it gathers what moved, emai
 | Window | 6:47 PM previous day → 8:47 AM; 8:47 AM → 1:47 PM; 1:47 PM → 6:47 PM |
 | Prompt | `work-recap.prompt.md` next to this file (the exact text the task runs) |
 | Sends to | forgekeeper@gemsforge.com only, from the same address |
+| Signature | The owner's HTML signature from GemsForge Templates/Signature/GemsForge_Email_Signature.html, inserted after "Best," on every email (the Gmail API does not add it) |
 
 ## What it reads (read-only)
 
@@ -31,6 +32,7 @@ The owner's record of work output: three times a day it gathers what moved, emai
 
 - **Only one recap.** Never create a second recap task or a self-rescheduling chain alongside this one; they send duplicate emails.
 - Never invent progress. A failed source is named in the email.
+- **Every email carries the owner's HTML signature.** The Gmail connector does not add the Gmail app's signature, so the task inserts it from the signature file. The signature stays out of this repository because it holds personal contact details.
 - Never attach or link credentials (client secrets, keys, tokens, `.env`); flag them instead.
 
 ## Changing it
@@ -42,3 +44,4 @@ Edit `work-recap.prompt.md` here through a PR, then apply the same text to the s
 - 7 Dec 2026: cloud recap created (3x daily).
 - 8 Dec 2026: an in-chat chain on the Mac added; both ran at once until the owner paused the cloud copy. The owner asked for a "Saved to Drive" section with folder links and attachments.
 - 9 Dec 2026: cloud copy deleted; definition recorded here. The move to the fixed schedule above and the new prompt (sessions and GitHub sources fixed) are pending the owner's approval on the Mac; until then the task runs the old prompt.
+- 9 Dec 2026: the owner noticed recap emails were sent without her signature; the prompt now adds her HTML signature to every email (also pending approval on the Mac).
