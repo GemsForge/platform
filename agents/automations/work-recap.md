@@ -12,6 +12,7 @@ The owner's record of work output: three times a day it gathers what moved, emai
 | Prompt | `work-recap.prompt.md` next to this file (the exact text the task runs) |
 | Sends to | forgekeeper@gemsforge.com only, from the same address |
 | Template | The owner's Signature Greens master (`GemsForge_Email_Master_SignatureGreens_06Dec2026.html` in Drive), read each run |
+| Font | Avenir Next for all email text, falling back to Verdana where Avenir isn't installed; Georgia for the banner headline |
 | Signature | The owner's Gmail-safe signature (`Gmail-safe signature/` folder in Drive: HTML plus three PNGs sent as inline images), inside the card after "Best,"; approved as "TEST 4" on 9 Dec 2026 |
 
 ## What it reads (read-only)
@@ -46,3 +47,4 @@ Edit `work-recap.prompt.md` here through a PR, then apply the same text to the s
 - 8 Dec 2026: an in-chat chain on the Mac added; both ran at once until the owner paused the cloud copy. The owner asked for a "Saved to Drive" section with folder links and attachments.
 - 9 Dec 2026: cloud copy deleted; definition recorded here. The move to the fixed schedule above and the new prompt (sessions and GitHub sources fixed) are pending the owner's approval on the Mac; until then the task runs the old prompt.
 - 9 Dec 2026: the owner noticed recap emails were sent without her signature. After four test emails she approved "TEST 4": her Signature Greens template with the Gmail-safe signature (hello@gemsforge.com, logo and icons inline, green Book a call) inside the card. The prompt now sends exactly that (pending approval on the Mac).
+- 9 Dec 2026: the owner switched email text from Verdana to Avenir Next, with Verdana as the fallback.
