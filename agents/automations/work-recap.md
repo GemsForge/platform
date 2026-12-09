@@ -11,7 +11,8 @@ The owner's record of work output: three times a day it gathers what moved, emai
 | Window | 6:47 PM previous day → 8:47 AM; 8:47 AM → 1:47 PM; 1:47 PM → 6:47 PM |
 | Prompt | `work-recap.prompt.md` next to this file (the exact text the task runs) |
 | Sends to | forgekeeper@gemsforge.com only, from the same address |
-| Signature | The owner's HTML signature from GemsForge Templates/Signature/GemsForge_Email_Signature.html, inserted after "Best," on every email (the Gmail API does not add it) |
+| Template | The owner's Signature Greens master (`GemsForge_Email_Master_SignatureGreens_06Dec2026.html` in Drive), read each run |
+| Signature | The owner's Gmail-safe signature (`Gmail-safe signature/` folder in Drive: HTML plus three PNGs sent as inline images), inside the card after "Best,"; approved as "TEST 4" on 9 Dec 2026 |
 
 ## What it reads (read-only)
 
@@ -32,7 +33,7 @@ The owner's record of work output: three times a day it gathers what moved, emai
 
 - **Only one recap.** Never create a second recap task or a self-rescheduling chain alongside this one; they send duplicate emails.
 - Never invent progress. A failed source is named in the email.
-- **Every email carries the owner's HTML signature.** The Gmail connector does not add the Gmail app's signature, so the task inserts it from the signature file. The signature stays out of this repository because it holds personal contact details.
+- **Every email uses the owner's template and signature.** The body is built from the Signature Greens master and ends with the Gmail-safe signature, its images attached inline. Gmail strips `data:` images, the `includeSignature` images and CSS backgrounds, so the task uses none of them; colours are set with `bgcolor`.
 - Never attach or link credentials (client secrets, keys, tokens, `.env`); flag them instead.
 
 ## Changing it
@@ -44,4 +45,4 @@ Edit `work-recap.prompt.md` here through a PR, then apply the same text to the s
 - 7 Dec 2026: cloud recap created (3x daily).
 - 8 Dec 2026: an in-chat chain on the Mac added; both ran at once until the owner paused the cloud copy. The owner asked for a "Saved to Drive" section with folder links and attachments.
 - 9 Dec 2026: cloud copy deleted; definition recorded here. The move to the fixed schedule above and the new prompt (sessions and GitHub sources fixed) are pending the owner's approval on the Mac; until then the task runs the old prompt.
-- 9 Dec 2026: the owner noticed recap emails were sent without her signature; the prompt now adds her HTML signature to every email (also pending approval on the Mac).
+- 9 Dec 2026: the owner noticed recap emails were sent without her signature. After four test emails she approved "TEST 4": her Signature Greens template with the Gmail-safe signature (hello@gemsforge.com, logo and icons inline, green Book a call) inside the card. The prompt now sends exactly that (pending approval on the Mac).
