@@ -26,6 +26,7 @@ The owner's record of work output: three times a day it gathers what moved, emai
 | Where | What | Approval |
 |---|---|---|
 | Gmail | One recap email to the owner (plus an attachments follow-up if over 10 files) | Pre-approved: owner-only recipient |
+| Google Sheets | Rows in "GemsForge Time Log" (Development Utility folder in Drive), one per work block and project, estimated from activity | Pre-approved: append only, owner-owned sheet |
 | Google Calendar | One "free" event per work block, plus a "🗂 Work recap" event | Pre-approved: no attendees, no reminders |
 | Notion | A dated progress entry on existing project/repo pages; status fields only on clear evidence | Pre-approved: append only |
 | GitHub, Drive contents | Nothing. Gaps are listed in the email | n/a |
@@ -35,6 +36,8 @@ The owner's record of work output: three times a day it gathers what moved, emai
 - **Only one recap.** Never create a second recap task or a self-rescheduling chain alongside this one; they send duplicate emails.
 - Never invent progress. A failed source is named in the email.
 - **Every email uses the owner's template and signature.** The body is built from the Signature Greens master and ends with the Gmail-safe signature, its images attached inline. Gmail strips `data:` images, the `includeSignature` images and CSS backgrounds, so the task uses none of them; colours are set with `bgcolor`.
+- **Time is estimated, never entered by hand.** Work blocks come from commit author dates (default branches and open-PR branches), the owner's own messages in Claude sessions and sent-mail timestamps: a gap over 30 minutes ends a block, each block starts 15 minutes before its first activity and ends 5 minutes after its last (owner rule, 9 Dec 2026). Hours are split across projects by activity share and always labelled "estimated from activity". The recap's own session and emails are never counted, and Claude's own turns are left out so autonomous runs don't count as the owner's time. Commits that agents push while she is away still count; she reviews the sheet if a figure looks high.
+- **The time log is append only.** A block that continues one an earlier run logged starts at that row's end time instead of editing it, so minutes are never counted twice; calendar events follow the trimmed blocks.
 - Never attach or link credentials (client secrets, keys, tokens, `.env`); flag them instead.
 
 ## Changing it
