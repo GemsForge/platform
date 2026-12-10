@@ -1,0 +1,11 @@
+{
+  "name": "@gemsforge/platform",
+  "private": true,
+  "type": "module",
+  "description": "GemsForge engine contract: shared agent rules, roles, standards, skills and the installer.",
+  "scripts": {
+    "install-contract": "node scripts/install.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": { "node": ">=20" }
+}
