@@ -46,6 +46,8 @@ The sync workflow moves items to these Status options by name, and fails the run
 
 `Backlog`, `Ready`, `In progress`, `In review`, `Approved`, `Done`
 
+This six-step list is the house standard for every GemsForge board (owner decision, 10 Dec 2026).
+
 Extra options are fine (some boards also have `Ready for PR`, `QA`, `Changes requested`; the workflow never sets them). A board that lacks `Approved` fails the first time a PR gets an approving review.
 
 ```sh
