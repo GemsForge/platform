@@ -3,7 +3,7 @@
 Copied from GemsForge/platform `templates/project/STACK.md`. Categories, defaults and verification sources: `standards/tech-stack-profile.md` in GemsForge/platform.
 
 - Last verified: <YYYY-MM-DD>, against branch <staging or master>
-- Status values: **Decided**, **Proposal**, **Unknown**. Write "None" or "Not needed yet" instead of leaving a cell blank.
+- Status values: **Decided**, **In use**, **Proposal**, **Unknown**. Write "None" or "Not needed yet" instead of leaving a cell blank.
 - Name resources only. No account IDs, tokens, client hostnames or client data.
 
 ## Front end

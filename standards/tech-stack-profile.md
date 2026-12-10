@@ -2,7 +2,7 @@
 
 Every GemsForge project describes its stack with the same categories, in the same order, before building starts. The same table then compares projects side by side, tells an AI agent what to use without asking, and shows which choices still need a decision.
 
-A project copies [`templates/project/STACK.md`](../templates/project/STACK.md) into its own `docs/STACK.md` and fills one row per category. Each row records the choice, its version, where it is configured, and whether it is **Decided**, a **Proposal** or **Unknown**.
+A project copies [`templates/project/STACK.md`](../templates/project/STACK.md) into its own `docs/STACK.md` and fills one row per category. Each row records the choice, its version, where it is configured, and whether it is **Decided** (an owner decision), **In use** (current practice, not yet a formal decision), a **Proposal** or **Unknown**.
 
 ## How to use the categories
 
