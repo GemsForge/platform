@@ -9,8 +9,9 @@ The playbook for every GemsForge repository: how work is done, by people and by 
 | `agents/automations/` | Shared automations: the Scrum Master and the work recap |
 | `skills/` | Provider-neutral skills: `design-brief`, `refine-story`, `verify-ui` |
 | `templates/design/` | The design brief template and design prompt |
+| `templates/project/` | `STACK.md`, the tech stack profile a project fills before building |
 | `scripts/install.mjs` | The installer |
-| `standards/` | Definition of done, testing, accessibility, security, Git and release, Cloudflare site lifecycle |
+| `standards/` | Definition of done, testing, accessibility, security, Git and release, Cloudflare site lifecycle, tech stack profile |
 | `decisions/` | Cross-project decision records |
 
 ## How a repository uses it
