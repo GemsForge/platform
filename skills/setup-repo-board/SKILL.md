@@ -31,15 +31,18 @@ Creating a Project and setting an Actions secret or variable both need the owner
 > Set up a board for `OWNER/REPO`: reuse Project #N "Title" (or create "REPO"), link it to the repository, set `PROJECT_NUMBER=N`, and add `PROJECTS_TOKEN` from a token you copy. OK?
 
 ## 3. Find or create the Project, then link it
-Create a new board by copying a board that already has the right Status options, so nothing has to be fixed afterwards. `gh project copy` copies fields and views, not items.
+Create a new board by copying the GemsForge template, so the fields, views and Status options are right from the start. `gh project copy` copies fields, views and most built-in workflows, not items.
 
 ```sh
-template=17      # GemsForge Platform: Status only, in the standard order. Use another user-owned board with the six options if the owner prefers.
-number=$(gh project copy "$template" --source-owner "$owner" --target-owner "$owner" --title "${repo#*/}" --format json --jq .number)   # only when none exists
+# GemsForge-LLC #4 "[TEMPLATE] GemsForge — Scrum Template": Status (six-step), Priority, Size, Story Points, Sprint, dates, and the standard views.
+# Copy it into the repository owner's account: the sync workflow only sees boards owned by the token's user.
+number=$(gh project copy 4 --source-owner GemsForge-LLC --target-owner "$owner" --title "${repo#*/}" --format json --jq .number)   # only when none exists
 gh project link "$number" --owner "$owner" --repo "$repo"
 ```
 
-Linking makes the board show on the repository's Projects tab. It is safe to run again. Copy from a board owned by the same user: organization boards (for example GemsForge-LLC's Scrum Template) use a different Status set and won't sync.
+After copying, set the board's auto-add workflow to this repository in the board's Settings, Workflows (a copy doesn't carry the repository filter), or name it in the report for the owner.
+
+Linking makes the board show on the repository's Projects tab. It is safe to run again.
 
 ## 4. Check the Status options
 The sync workflow moves items to these Status options by name, and fails the run if one is missing:
@@ -55,7 +58,7 @@ gh project field-list "$number" --owner "$owner" --format json \
   --jq '.fields[] | select(.name=="Status") | [.options[].name]'
 ```
 
-- **Copied board:** already correct; confirm and move on.
+- **Copied board:** should already be correct; confirm and move on. If it isn't, the template has drifted: report it rather than editing the copy.
 - **Existing board missing an option:** never replace its options through the API, because items would lose their Status. Give the owner the board link and the missing names to add under the board's Settings, Status. Don't set `PROJECT_NUMBER` until they're there.
 - Turn off the board's built-in workflows that set Status on their own (for example "Item closed" and "Pull request merged"), or leave them only if they set the same values. Name any you left on in the report.
 
