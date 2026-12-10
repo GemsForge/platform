@@ -7,7 +7,7 @@ The playbook for every GemsForge repository: how work is done, by people and by 
 | `agents/AGENTS-block.md` | The shared block every repository's `AGENTS.md` carries between `gemsforge:agents-block` markers |
 | `agents/roles/` | One definition per agent role: Business Analyst, Scrum Master, GitHub Steward, Developer, UX Designer, QA Engineer |
 | `agents/automations/` | Shared automations: the Scrum Master and the work recap |
-| `skills/` | Provider-neutral skills: `design-brief`, `refine-story`, `verify-ui` |
+| `skills/` | Provider-neutral skills: `design-brief`, `refine-story`, `setup-repo-board`, `verify-ui` |
 | `templates/design/` | The design brief template and design prompt |
 | `scripts/install.mjs` | The installer |
 | `standards/` | Definition of done, testing, accessibility, security, Git and release, Cloudflare site lifecycle |
