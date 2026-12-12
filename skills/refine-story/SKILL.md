@@ -9,6 +9,7 @@ The owner writes intent: **Story**, **Outcome**, and sometimes **Acceptance crit
 
 ## 1. Inspect first
 - If you are creating the story yourself (the story script or `gh issue create`), use the owner layout (Story, Outcome, optional Acceptance criteria and Notes) and then add the Plan. Story scripts in other repositories may still write the older full layout; that counts as planned.
+- Fetch and pull the latest `staging` (the default branch where there is none) before reading anything else. If the work is already done there, made obsolete by a recent merge, or conflicts with an open PR, say so to the owner instead of writing a Plan.
 - Read the whole issue, its comments, linked issues and PRs.
 - Read this repository's `AGENTS.md`, README, architecture docs, and the code or docs the story touches.
 - Check the repository's milestones, labels and existing related stories. Never use another repository's milestone or Project.
