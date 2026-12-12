@@ -18,7 +18,7 @@ Every repository uses the same three-step flow:
 Rules:
 - `staging` is the default branch; `master` is production. Set `ALLOWED_BASE_BRANCHES=staging,master`.
 - Never open a story PR into `master`. Never merge `master` work that didn't pass through `staging`.
-- A fix found in production goes through the same flow (fix branch → `staging` → release PR).
+- **No hotfixes straight into `master`** (owner decision, 12 Dec 2026, `decisions/0005`). A fix found in production goes through the same flow: a `fix/<issue>-…` story PR into `staging`, the Reviewer's verdict and the Builder's merge, then a release PR into `master`, which can be cut as soon as the fix lands in `staging`.
 - Production deploys stay behind explicit gates, with a documented rollback.
 
 Reference implementation: the tax client platform's `docs/deployment/release-flow.md`. Cloudflare Worker sites get this flow from the shared workflows in GemsForge/.github; see `cloudflare-site-lifecycle.md`. Each repository documents its own environments, deploy trigger, smoke check and rollback in its AGENTS.md project section. Repositories that don't deploy yet still use the same branches.
