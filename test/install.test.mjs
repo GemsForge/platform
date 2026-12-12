@@ -97,3 +97,14 @@ test("retired role files are removed only when the installer wrote them", () => 
   assert.ok(existsSync(join(dir, ".github/agents/reviewer.agent.md")));
   assert.deepEqual(apply(dir).changed, []);
 });
+
+test("CLAUDE.md imports AGENTS.md, and the old plain-text pointer is upgraded", () => {
+  const dir = fresh();
+  apply(dir);
+  assert.equal(readFileSync(join(dir, "CLAUDE.md"), "utf8"), "@AGENTS.md\n");
+  const old = fresh();
+  writeFileSync(join(old, "CLAUDE.md"), "See AGENTS.md.\n");
+  assert.ok(apply(old).changed.includes("CLAUDE.md"));
+  assert.equal(readFileSync(join(old, "CLAUDE.md"), "utf8"), "@AGENTS.md\n");
+  assert.deepEqual(apply(old).changed, []);
+});
