@@ -16,6 +16,9 @@
  * - design/: the brief template and skeleton, created only when missing; never overwritten.
  * - .claude/settings.json: sets `attribution` so Claude Code adds no AI attribution. Other keys are kept.
  *
+ * Run on GemsForge/platform itself (`node scripts/install.mjs .`), it writes only AGENTS.md, CLAUDE.md and
+ * .claude/settings.json: the roles and skills are already in agents/roles/ and skills/, and the platform has no design/.
+ *
  * It does not commit, push, or change repository settings. Review the diff and open a PR.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
@@ -134,6 +137,8 @@ export function plan(target, root = platformRoot) {
     path: settingsPath,
     content: mergeSettings(existsSync(settingsPath) ? readFileSync(settingsPath, "utf8") : null),
   });
+  // The platform is its own source: copying roles, skills and the design skeleton into it would only add drift.
+  if (resolve(target) === resolve(root)) return { version, writes };
 
   for (const file of listFiles(join(root, "agents/roles"))) {
     const source = relative(root, file);
