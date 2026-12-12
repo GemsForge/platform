@@ -8,14 +8,15 @@
  * - AGENTS.md: the shared block between `gemsforge:agents-block` markers. Text outside the markers is kept.
  *   A new AGENTS.md gets a project section to fill in.
  * - CLAUDE.md: created as a pointer to AGENTS.md when missing; never overwritten.
- * - .github/agents/*.agent.md: the shared roles, marked as managed.
+ * - .github/agents/*.agent.md: the shared roles, marked as managed. Retired roles (RETIRED_ROLES) that
+ *   still carry the managed note are deleted; a file without the note is the repository's own and is kept.
  * - .claude/skills/<name>/: the shared skills, marked as managed.
  * - design/: the brief template and skeleton, created only when missing; never overwritten.
  * - .claude/settings.json: sets `attribution` so Claude Code adds no AI attribution. Other keys are kept.
  *
  * It does not commit, push, or change repository settings. Review the diff and open a PR.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -62,6 +63,21 @@ Fill in local facts. The shared block above covers everything common to GemsForg
 - Architecture docs:
 - Design brief: \`design/DESIGN-BRIEF.md\`
 `;
+
+/**
+ * Role files earlier versions installed into .github/agents/ and that no longer ship.
+ * Six roles became Builder and Reviewer on 12 Dec 2026 (decisions/0004).
+ */
+export const RETIRED_ROLES = [
+  "analyst.agent.md",
+  "developer.agent.md",
+  "qa.agent.md",
+  "scrum.agent.md",
+  "steward.agent.md",
+  "ux.agent.md",
+];
+
+const MANAGED_NOTE = "<!-- Managed by GemsForge/platform";
 
 /** Claude Code attribution off: no co-author trailer, no PR footer, no session link. */
 export const NO_ATTRIBUTION = { commit: "", pr: "", sessionUrl: false };
@@ -119,6 +135,11 @@ export function plan(target, root = platformRoot) {
       content: file.endsWith(".md") ? markManaged(text, version, source) : text,
     });
   }
+  for (const name of RETIRED_ROLES) {
+    const path = join(target, ".github/agents", name);
+    // Only delete what the installer wrote: a role file without the managed note belongs to the repository.
+    if (existsSync(path) && readFileSync(path, "utf8").includes(MANAGED_NOTE)) writes.push({ path, remove: true });
+  }
   const createOnly = [
     [join(target, "design/DESIGN-BRIEF.md"), readFileSync(join(root, "templates/design/DESIGN-BRIEF.md"), "utf8")],
     [join(target, "design/design-prompt.md"), readFileSync(join(root, "templates/design/design-prompt.md"), "utf8")],
@@ -128,11 +149,16 @@ export function plan(target, root = platformRoot) {
   return { version, writes };
 }
 
-/** Applies a plan, writing only files whose content differs. Returns the changed paths. */
+/** Applies a plan, writing only files whose content differs and deleting retired managed files. Returns the changed paths. */
 export function apply(target, { dryRun = false, root = platformRoot } = {}) {
   const { version, writes } = plan(target, root);
   const changed = [];
-  for (const { path, content } of writes) {
+  for (const { path, content, remove } of writes) {
+    if (remove) {
+      changed.push(`${relative(target, path)} (removed)`);
+      if (!dryRun) unlinkSync(path);
+      continue;
+    }
     if (existsSync(path) && readFileSync(path, "utf8") === content) continue;
     changed.push(relative(target, path));
     if (!dryRun) {

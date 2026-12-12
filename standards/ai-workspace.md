@@ -65,10 +65,11 @@ A tool's permission settings decide which actions run on their own and which sto
 
 ## Decided (12 December 2026)
 
-The owner decided these on 12 December 2026. The rules themselves live in the shared rules and QA role (`agents/AGENTS-block.md`, `agents/qa.agent.md`, issue #49); this list points to them.
+The owner decided these on 12 December 2026. The rules themselves live in the shared rules and roles (`agents/AGENTS-block.md`, `agents/roles/`, issues #49, #55, #57); this list points to them.
 
-- Agents write the stories themselves, plan them, mark them `Ready`, start them without waiting, build, check standards, open the PR, and the Developer merges it into `staging` without asking once QA has approved and CI is green (`decisions/0003`).
-- QA fixes small issues itself (docs, small CSS, added tests) on the PR branch, retests and approves its own fix. Bigger issues go back to the builder.
+- Agents write the stories themselves, plan them, mark them `Ready`, start them without waiting, build, check standards, open the PR, and the Builder merges it into `staging` without asking once the Reviewer has approved and CI is green (`decisions/0003`).
+- Three roles instead of six: Builder, Reviewer (formerly QA) and Owner. The Scrum Master is an automation that reads the platform rules each run, not a role (`decisions/0004`).
+- The Reviewer fixes small issues itself (docs, small CSS, added tests) on the PR branch, retests and approves its own fix. Bigger issues go back to the builder.
 - The owner reviews `staging` live and approves every release into `main` or `master`. Deploys, secrets, money and client-facing work still need the owner.
 - Work runs in cloud sessions first; the Mac is not needed day to day. Cloud GitHub writes carry an AI footer for now; GemsForge/.github #23 removes them nightly.
 
@@ -76,7 +77,6 @@ The owner decided these on 12 December 2026. The rules themselves live in the sh
 
 Still recommendations from the 12 December review. They become rules here only when the owner decides, through a PR that moves them up.
 
-- Three roles instead of six: Builder (Claude Code), Reviewer (an automatic Claude review session plus CI; Codex optional later), Owner.
 - At most 3 open PRs per repository; one daily review window.
 
 ## Self-check

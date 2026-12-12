@@ -13,4 +13,4 @@ A story is done for review when:
 - docs changed with the behavior;
 - a delivery report lists what changed, the evidence, what's outstanding and any owner approval still needed.
 
-A story is **Done** when QA has approved its PR, the Developer has merged it into `staging` (owner decision, 12 Dec 2026; see `agents/AGENTS-block.md`) and the story is closed. Release PRs into `master`/`main` are still merged by a human. Deployment and acceptance remain separate approvals: a merged PR is not deployed, and a deployed change is not accepted.
+A story is **Done** when the Reviewer has approved its PR, the Builder has merged it into `staging` (owner decision, 12 Dec 2026; see `agents/AGENTS-block.md`) and the story is closed. Release PRs into `master`/`main` are still merged by a human. Deployment and acceptance remain separate approvals: a merged PR is not deployed, and a deployed change is not accepted.

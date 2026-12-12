@@ -30,7 +30,7 @@ _Added by the agent before work starts. The owner's sections above are the sourc
 
 ### Acceptance criteria
 Owner's criteria above, plus:
-- [ ] Only the criteria you add. Each one observable and testable. Never copy the owner's boxes here; QA ticks both lists.
+- [ ] Only the criteria you add. Each one observable and testable. Never copy the owner's boxes here; the Reviewer ticks both lists.
 
 ### Verification
 - [ ] Exact commands from this repository (lint, type check, tests, build).

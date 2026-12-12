@@ -9,5 +9,6 @@ Format: `NNNN-short-title.md` with status, date, context, decision, consequences
 | [0001](0001-dev-engine-ownership.md) | Dev engine ownership: one owner per shared thing | Accepted |
 | [0002](0002-staging-then-master.md) | Every repository releases through staging, then master | Accepted |
 | [0003](0003-no-owner-signoff-before-staging.md) | No owner sign-off between a planned story and its staging merge | Accepted |
+| [0004](0004-three-roles.md) | Three roles: Builder, Reviewer, Owner; the Scrum Master task reads platform each run | Accepted |
 
 Earlier records to move here: the UI library direction (GemsForge/dev-wiki-api PR #77, `docs/roadmap/GemsForge-UI-Library-Milestone.md`).
