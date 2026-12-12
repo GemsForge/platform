@@ -5,7 +5,7 @@ description: Turn the owner's short GitHub story (Story, Outcome, optional crite
 
 # Refine a story
 
-The owner writes intent: **Story**, **Outcome**, and sometimes **Acceptance criteria** and **Notes**. You add the detail an agent needs, as a `## Plan` section at the end of the issue body. Every story gets a Plan before its branch exists, because creating the branch moves the story to `In progress`.
+The owner gives the intent: **Story**, **Outcome**, and sometimes **Acceptance criteria** and **Notes**. When the owner gives a goal in plain words instead, you write those sections yourself and quote the owner's request in **Notes** (owner decision, 12 Dec 2026). You add the detail an agent needs, as a `## Plan` section at the end of the issue body. Every story gets a Plan before its branch exists, because creating the branch moves the story to `In progress`.
 
 ## 1. Inspect first
 - If you are creating the story yourself (the story script or `gh issue create`), use the owner layout (Story, Outcome, optional Acceptance criteria and Notes) and then add the Plan. Story scripts in other repositories may still write the older full layout; that counts as planned.
