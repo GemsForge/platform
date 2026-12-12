@@ -14,6 +14,7 @@ test("a second run changes nothing", () => {
   assert.ok(first.changed.includes("CLAUDE.md"));
   assert.ok(first.changed.some((p) => p.startsWith(".github/agents/")));
   assert.ok(first.changed.some((p) => p.startsWith(".claude/skills/")));
+  assert.ok(first.changed.some((p) => p.startsWith(".agents/skills/")));
   assert.ok(first.changed.includes("design/DESIGN-BRIEF.md"));
   assert.deepEqual(apply(dir).changed, []);
 });
@@ -96,4 +97,21 @@ test("retired role files are removed only when the installer wrote them", () => 
   assert.ok(existsSync(join(dir, ".github/agents/builder.agent.md")));
   assert.ok(existsSync(join(dir, ".github/agents/reviewer.agent.md")));
   assert.deepEqual(apply(dir).changed, []);
+});
+
+test("Codex and Claude Code get the same skill files", () => {
+  const dir = fresh();
+  apply(dir);
+  const list = (root) => readdirSync(root, { recursive: true }).filter((f) => !f.endsWith("/")).sort();
+  const claude = list(join(dir, ".claude/skills"));
+  assert.deepEqual(list(join(dir, ".agents/skills")), claude);
+  assert.ok(claude.includes(join("verify-ui", "scripts", "record.mjs")));
+  assert.equal(
+    readFileSync(join(dir, ".agents/skills/verify-ui/SKILL.md"), "utf8"),
+    readFileSync(join(dir, ".claude/skills/verify-ui/SKILL.md"), "utf8"),
+  );
+  assert.equal(
+    readFileSync(join(dir, ".agents/skills/verify-ui/scripts/record.mjs"), "utf8"),
+    readFileSync(join(dir, ".claude/skills/verify-ui/scripts/record.mjs"), "utf8"),
+  );
 });
