@@ -71,7 +71,7 @@
     "cScaleInv11": "#365e3c"
   },
   "flowchart": {
-    "curve": "basis",
+    "curve": "linear",
     "padding": 14,
     "nodeSpacing": 36,
     "rankSpacing": 44,

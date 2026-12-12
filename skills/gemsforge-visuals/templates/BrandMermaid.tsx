@@ -27,7 +27,7 @@ function themeFromTokens() {
     theme: "base" as const,
     securityLevel: "strict" as const,
     startOnLoad: false,
-    flowchart: { curve: "basis" as const, htmlLabels: true, wrappingWidth: 300 },
+    flowchart: { curve: "linear" as const, htmlLabels: true, wrappingWidth: 300 },
     themeVariables: {
       fontFamily: token("--font-body", "Comfortaa, Verdana, sans-serif"),
       background: surface,
