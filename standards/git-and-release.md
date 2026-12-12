@@ -4,6 +4,8 @@
 - Branch: `<type>/<issue>-<short-description>`; types `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `ci`.
 - Commit subject and PR title: `type(scope): #issue imperative description`. PR body: `Closes #<issue>`.
 - PR bases: the default branch, or `ALLOWED_BASE_BRANCHES` when a repository sets it.
+- **Release branch is checked:** a PR into `master` or `main` (where that isn't the default branch) must come from `chore/<issue>-release-<YYYY-MM-DD>`, or the branch policy fails it (owner decision, 12 Dec 2026, `decisions/0009`). Example: `chore/526-release-2026-12-12` passes; `chore/526-promote-staging` fails.
+- **Callers use `pull_request`:** on a public repository `pull_request_target` ends in `startup_failure` and adds no check, so the policy silently never runs; re-run GemsForge/.github `scripts/install-callers.sh` to fix it.
 - No AI attribution on GitHub: no AI co-author or `Claude-Session` trailers, no "Generated with/by" lines or session links in PRs, issues or comments, and no AI name as commit author or committer. Commits use the repository owner's git identity. Work runs in cloud sessions; a footer a cloud environment appends to an issue, PR or comment doesn't block the work, and the GemsForge/.github footer-cleanup workflow removes it (owner decision, 12 Dec 2026).
 - Tools that add attribution by default are configured off: for Claude Code, `.claude/settings.json` has `"attribution": {"commit": "", "pr": "", "sessionUrl": false}` (installed by `scripts/install.mjs`); on each machine, set the same in `~/.claude/settings.json`.
 - Never commit to a default or release branch directly; never force-push or rewrite shared history.
