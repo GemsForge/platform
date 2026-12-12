@@ -3,7 +3,8 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync, mkdi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { apply, mergeAgents } from "../scripts/install.mjs";
+import { fileURLToPath } from "node:url";
+import { apply, mergeAgents, readBlock } from "../scripts/install.mjs";
 
 const fresh = () => mkdtempSync(join(tmpdir(), "gf-install-"));
 
@@ -137,4 +138,24 @@ test("Codex and Claude Code get the same skill files", () => {
     readFileSync(join(dir, ".agents/skills/verify-ui/scripts/record.mjs"), "utf8"),
     readFileSync(join(dir, ".claude/skills/verify-ui/scripts/record.mjs"), "utf8"),
   );
+});
+
+test("run on the platform itself, it writes only AGENTS.md, CLAUDE.md and .claude/settings.json", () => {
+  const root = fresh();
+  for (const dir of ["agents/roles", "skills/demo", "templates/design"]) mkdirSync(join(root, dir), { recursive: true });
+  writeFileSync(join(root, "agents/AGENTS-block.md"), "<!-- gemsforge:agents-block:start v9.9.9 -->\nrules\n<!-- gemsforge:agents-block:end -->\n");
+  writeFileSync(join(root, "agents/roles/builder.agent.md"), "# Builder\n");
+  writeFileSync(join(root, "skills/demo/SKILL.md"), "# Demo\n");
+  for (const name of ["DESIGN-BRIEF.md", "design-prompt.md"]) writeFileSync(join(root, "templates/design", name), "x\n");
+  const { changed } = apply(root, { root });
+  assert.deepEqual(changed.sort(), [".claude/settings.json", "AGENTS.md", "CLAUDE.md"]);
+});
+
+test("the platform's own AGENTS.md carries the current shared block (run `node scripts/install.mjs .` after editing it)", () => {
+  const repo = fileURLToPath(new URL("..", import.meta.url)); // not import.meta.dirname: that needs Node 20.11+
+  const { block } = readBlock(repo);
+  const own = readFileSync(join(repo, "AGENTS.md"), "utf8");
+  assert.ok(own.includes(block), "AGENTS.md block differs from agents/AGENTS-block.md");
+  assert.equal(readFileSync(join(repo, "CLAUDE.md"), "utf8"), "@AGENTS.md\n");
+  assert.equal(apply(repo, { dryRun: true }).changed.length, 0);
 });
