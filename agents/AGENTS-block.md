@@ -68,6 +68,7 @@ Use semantic tokens (`--surface`, `--ink`, `--accent`, …), not raw hex colours
 
 ### Communication
 - Lead with the outcome. Separate verified facts, assumptions, recommendations and confirmed decisions.
+- **Scannable writing** (owner decision, 12 Dec 2026, `decisions/0006`): every doc, PR body, issue and report follows `standards/scannability.md`. Bold label on every paragraph and bullet, 60 words at most per paragraph, no more than 2 prose paragraphs in a row, descriptive links, **Decided:** and **To do:** labels, and a Mermaid flowchart for any process of 3+ steps.
 - Delivery report: what changed, files, checks run with results, what remains, decisions and assumptions (with where each decision is recorded), and how it connects.
 - **How it connects** (required whenever an app, automation, script, workflow or integration is built, changed or explained): what triggers it, what it reads, what it writes, where the live copy runs (installed copy in a repo, scheduled task prompt, Apps Script project, deployed Worker), and whether merging the change reaches that live copy. If it doesn't, name the step that does and who takes it. Never assume a repository, document or template is read live; see the platform README, "How changes reach other repositories".
 <!-- gemsforge:agents-block:end -->
