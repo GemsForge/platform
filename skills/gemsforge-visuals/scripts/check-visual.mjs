@@ -20,16 +20,48 @@ const MAX_LINES = 3;
 
 /** Pull the diagrams out of a file: the whole file for .mmd, each mermaid block for .md. */
 export function extract(text, isMarkdown) {
+  text = text.replace(/\r\n?/g, "\n");
   if (!isMarkdown) return [{ src: text, before: "", after: "", line: 1 }];
   const out = [];
-  const re = /```mermaid\n([\s\S]*?)```/g;
+  // ``` or ~~~ fences, optionally indented, with anything after the `mermaid` info string.
+  const re = /^[ \t]*(```+|~~~+)[ \t]*mermaid\b[^\n]*\n([\s\S]*?)^[ \t]*\1[ \t]*$/gm;
   let m;
   while ((m = re.exec(text))) {
     const before = text.slice(0, m.index).trimEnd().split("\n").slice(-2).join("\n");
     const after = text.slice(m.index + m[0].length).trimStart().split("\n")[0] || "";
-    out.push({ src: m[1], before, after, line: text.slice(0, m.index).split("\n").length });
+    out.push({ src: m[2], before, after, line: text.slice(0, m.index).split("\n").length });
   }
   return out;
+}
+
+const KEYWORDS = new Set(["subgraph", "end", "class", "classDef", "style", "linkStyle", "click", "direction", "flowchart", "graph", "call", "href"]);
+
+/** Every node id in a flowchart, labelled or not; subgraph ids are not boxes. */
+function nodeIds(body) {
+  const ids = new Set();
+  const subgraphs = new Set();
+  for (let line of body.split("\n")) {
+    line = line.trim();
+    const sg = line.match(/^subgraph\s+([A-Za-z][\w-]*)/);
+    if (sg) {
+      subgraphs.add(sg[1]);
+      continue;
+    }
+    if (!line || /^(end|classDef|class|style|linkStyle|click|direction|flowchart|graph)\b/.test(line)) continue;
+    line = line
+      .replace(/@\{[^}]*\}/g, " ") // id@{ shape: ..., label: "..." }
+      .replace(/"[^"]*"/g, " ")
+      .replace(/([A-Za-z][\w-]*)\s*(\(\[|\[\[|\[\(|\(\(|\[\/|\[\\|\{\{|\[|\(|\{|>)[^\]\)\}\n]*?(\]\)|\]\]|\)\]|\)\)|\/\]|\\\]|\}\}|\]|\)|\})/g, "$1 ") // box labels after an id
+      .replace(/\|[^|]*\|/g, " ") // -->|edge label|
+      .replace(/(--|-\.|==)\s[^\n]*?\s?(-->|---|\.->|-\.-|==>|===)/g, " --> ") // -- edge label -->
+      .replace(/:::[\w-]+/g, " ")
+      .replace(/(--|==|\.-)[ox](?=\s|$)/g, "$1>"); // --o and --x edge ends
+    for (const t of line.split(/[^\w-]+|--+>?|-\.+-?>?|==+>?/)) {
+      if (/^[A-Za-z][\w]*$/.test(t) && !KEYWORDS.has(t)) ids.add(t);
+    }
+  }
+  for (const s of subgraphs) ids.delete(s);
+  return ids;
 }
 
 const words = (s) => s.replace(/<[^>]+>/g, " ").replace(/[*_`"]/g, "").split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
@@ -40,6 +72,8 @@ function labels(src) {
   const re = /(?:^|[\s;>-])([A-Za-z][\w-]*)\s*(\(\[|\[\[|\[\(|\(\(|\[\/|\[\\|\{\{|\[|\(|\{|>)\s*"?([^\]\)\}\n"]*)"?\s*(?:\]\)|\]\]|\)\]|\)\)|\/\]|\\\]|\}\}|\]|\)|\})/gm;
   let m;
   while ((m = re.exec(src))) found.push({ id: m[1], text: m[3] });
+  const at = /([A-Za-z][\w-]*)@\{[^}]*?label:\s*"([^"]*)"/g;
+  while ((m = at.exec(src))) found.push({ id: m[1], text: m[2] });
   return found;
 }
 
@@ -54,12 +88,16 @@ export function checkDiagram({ src, before, after }) {
   for (const hex of src.match(/#[0-9a-fA-F]{3,8}\b/g) || []) {
     if (!PALETTE.includes(hex.toLowerCase())) problems.push(`palette: ${hex} is not a GemsForge colour`);
   }
+  // Named, rgb() and hsl() colours in style, classDef and linkStyle lines are off palette too.
+  for (const m of body.matchAll(/(?<![\w-])(?:fill|stroke|color|background(?:-color)?)\s*:\s*(rgba?\([^)]*\)|hsla?\([^)]*\)|[A-Za-z]+)/g)) {
+    if (!/^(none|transparent|inherit|currentcolor)$/i.test(m[1])) problems.push(`palette: ${m[1]} is not a GemsForge colour; use a hex from the brand table`);
+  }
   if (type === "timeline") {
     const events = body.split("\n").filter((l) => /:\s*\S/.test(l) && !/^\s*(title|section)\b/.test(l)).length;
     if (events > MAX_BOXES) problems.push(`size: ${events} events; ${MAX_BOXES} at most, split the timeline`);
   } else if (type.startsWith("flowchart") || type === "graph") {
     const found = labels(body);
-    const ids = new Set(found.map((f) => f.id).filter((id) => !["subgraph", "end", "class", "classDef", "style"].includes(id)));
+    const ids = nodeIds(body);
     if (ids.size > MAX_BOXES) problems.push(`size: ${ids.size} boxes; ${MAX_BOXES} at most, split the diagram`);
     for (const { id, text } of found) {
       const lines = text.split(/<br\s*\/?>/i);
@@ -94,6 +132,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   let failed = 0;
   for (const file of files) {
     const diagrams = extract(readFileSync(file, "utf8"), /\.md$/i.test(file));
+    if (!diagrams.length) console.log(`${file}  no mermaid blocks`);
     for (const d of diagrams) {
       const problems = checkDiagram(d);
       const where = diagrams.length > 1 || /\.md$/i.test(file) ? `${file}:${d.line}` : file;

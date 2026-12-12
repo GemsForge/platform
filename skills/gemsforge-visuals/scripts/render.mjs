@@ -135,6 +135,12 @@ try {
   const box = await frame.boundingBox();
   if (wantSvg) writeFileSync(resolve(output).replace(/\.png$/i, "") + ".svg", result.svg);
   console.log(`Wrote ${output} (${Math.round(box.width * scale)}x${Math.round(box.height * scale)} px at ${scale}x)${wantSvg ? " and the SVG" : ""}.`);
+  // A Google Doc image is 482 pt (643 CSS px) wide; text in a wider diagram shrinks with it.
+  const docPx = 643;
+  if (box.width > docPx) {
+    const shown = Math.round((15 * docPx) / box.width);
+    if (shown < 13) console.log(`Note: at 482 pt in a Google Doc this ${Math.round(box.width)} px wide diagram shows 15 px text at about ${shown} px (13 px minimum). For Docs, draw it top to bottom or split it.`);
+  }
   if (!fonts.comfortaa) console.log("Warning: Comfortaa did not load; body text fell back to Verdana or sans-serif.");
   if (!fonts.georgia) console.log("Warning: Georgia/Gelasio did not load; headings fell back to serif.");
   console.log("Now open the PNG and check: every box readable, nothing cut off, colours only from the palette, one lead box.");

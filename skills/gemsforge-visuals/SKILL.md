@@ -26,7 +26,7 @@ flowchart LR
 1. **Pick the pattern** in `patterns/` that fits (table below). Copy it; keep its first line (`%%{init}%%`) and the `classDef` lines.
 2. **Write it:** `%% title:` and `%% caption:` lines, short box labels (bold first line, a second line for where it lives), the highlight key used once at most.
 3. **Check it:** `node SKILLS/gemsforge-visuals/scripts/check-visual.mjs <file.mmd|file.md>`, where `SKILLS` is `.claude/skills` or `.agents/skills`. Fix every violation.
-4. **Render it** when the destination needs an image (below): `node SKILLS/gemsforge-visuals/scripts/render.mjs <file.mmd> <out.png> [--with-title] [--svg]`, run from a scratch folder where `npm i mermaid playwright-core` was run; set `CHROME_PATH` (for example `/usr/bin/google-chrome`) if Playwright has no browser.
+4. **Render it** when the destination needs an image (below): `node SKILLS/gemsforge-visuals/scripts/render.mjs <file.mmd> <out.png> [--with-title] [--svg]`, run from a scratch folder where `npm i mermaid playwright-core` was run (so give the script and the `.mmd` as absolute paths); set `CHROME_PATH` (for example `/usr/bin/google-chrome`) if Playwright has no browser.
 5. **Look at the PNG** before handing it over: every label readable, nothing cut off or overlapping, only palette colours, one lead box. If you can't view images, say the image is unchecked.
 6. **Place it** by destination (section 4).
 
@@ -89,5 +89,5 @@ flowchart LR
 **Report lines:** end any delivery that includes a visual with:
 
 - **Visual:** the file or block, its pattern, and `check-visual: ok`.
-- **Rendered:** the PNG path and size, or "code block only".
+- **Rendered:** the PNG path and size, or "code block only". For Google Docs, act on any width note the renderer prints (text under 13 px at 482 pt).
 - **Looked at:** yes, with what you checked, or why you couldn't.

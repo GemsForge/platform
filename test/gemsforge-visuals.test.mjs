@@ -57,3 +57,18 @@ test("the check catches off-brand diagrams", () => {
     assert.match(problems, new RegExp(rule.replace(/[#]/g, "\\$&")), rule);
   }
 });
+
+test("the check counts unlabelled boxes and catches named colours", () => {
+  const head = ['%%{init: {"theme":"base"}}%%', "%% title: t", "%% caption: c", "flowchart TB"];
+  const chain = Array.from({ length: 13 }, (_, i) => `  N${i} --> N${i + 1}`);
+  assert.match(checkDiagram({ src: [...head, ...chain].join("\n") }).join("\n"), /size: 14 boxes/);
+  // Edge labels and subgraph names are not boxes.
+  const labelled = [...head, '  subgraph Notion["Notion"]', "    A -- one two three --> B", "  end", "  Notion -. a b .-> C", "  C -->|x y| D"];
+  assert.deepEqual(checkDiagram({ src: labelled.join("\n") }), []);
+  assert.match(checkDiagram({ src: [...head, "  A --> B", "  linkStyle 0 stroke:red"].join("\n") }).join("\n"), /palette: red/);
+});
+
+test("the check finds mermaid blocks in CRLF and ~~~ Markdown", () => {
+  assert.equal(extract("**T**\r\n\r\n```mermaid\r\nflowchart LR\r\n  A --> B\r\n```\r\n", true).length, 1);
+  assert.equal(extract("~~~mermaid\nflowchart LR\n  A --> B\n~~~\n", true).length, 1);
+});

@@ -79,7 +79,7 @@
     "wrappingWidth": 300,
     "useMaxWidth": false
   },
-  "themeCSS": ".cluster-label, .cluster-label span, .titleText, .section text, b, strong { font-family: Georgia, 'Times New Roman', serif; } .cluster-label span { font-weight: 700; } .edgeLabel { color: #5f6b66; }",
+  "themeCSS": ".cluster-label, .cluster-label span, .titleText, .section text, b, strong { font-family: Georgia, 'Times New Roman', serif; } .cluster-label span { font-weight: 700; } .edgeLabel { color: #5f6b66; } .eventWrapper { filter: none; }",
   "timeline": {
     "useMaxWidth": false,
     "padding": 8
