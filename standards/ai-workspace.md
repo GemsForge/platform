@@ -23,7 +23,7 @@ Every efficient AI workspace has these layers. Each has exactly one home.
 | The work | What to build and why | GitHub issues: the owner's Story and Outcome, then the agent's Plan | Agents and the board |
 | Enforcement | Rules that must never be skipped: branch names, commit format, labels, board status | Reusable workflows in GemsForge/.github `@v1` | GitHub, on every event |
 | Brand | Colours, type, voice, templates | `BRAND.md` and the template library in Drive (GemsForge Templates) | Business skills and document work |
-| Tool setup | Which connectors and permissions each tool has, cloud environments | Each tool's own settings | That tool |
+| Tool setup | Which connectors each tool has, cloud environments, and which actions still ask a person first | Each tool's own settings (see "Permissions" below) | That tool |
 
 Business knowledge, client delivery and personal notes are outside this standard.
 
@@ -34,6 +34,14 @@ A file being right in this repository is not enough. Most layers above are **cop
 Prefer setups that read the source directly:
 - Scheduled tasks: the saved prompt is one line, "Read `agents/automations/<name>.prompt.md` from GemsForge/platform and follow it." Cloud tasks clone the repository each run, so they read the current file. A task on the owner's Mac reads the local clone, which must be pulled first.
 - Policy: in reusable workflows, which run live from `@v1`, not in instructions an agent might skip.
+
+## Permissions: what still asks first
+
+A tool's permission settings decide which actions run on their own and which stop for a person. Set them so the routine work in the shared rules runs without prompts, and only the approvals the rules keep for the owner still stop.
+
+- **Cloud sessions** (Claude Code on the web, cloud scheduled tasks): mostly handled by the environment. Nothing to set day to day.
+- **Claude Code on the owner's Mac**: the permission mode is under Settings, then Claude Code, then permission mode. Specific commands are allowed in `~/.claude/settings.json` under `permissions.allow`. Since 12 December 2026 that list includes `Bash(gh issue create:*)`, `Bash(gh issue edit:*)`, `Bash(gh pr create:*)` and `Bash(gh pr edit:*)`, so agents create and edit stories and PRs without asking. Change this only if work moves back to the Mac.
+- **Computer use on the Mac** needs the Claude desktop app itself (not the `claude` command-line tool) in System Settings, Privacy & Security, Screen & System Audio Recording, and Claude restarted afterwards. It can't reach windows while a full-screen app is in front.
 
 ## Do
 
@@ -55,14 +63,21 @@ Prefer setups that read the source directly:
 - **Don't run two agents on the same story at once.**
 - **Don't measure success by PR count.**
 
+## Decided (12 December 2026)
+
+The owner decided these on 12 December 2026. The rules themselves live in the shared rules and QA role (`agents/AGENTS-block.md`, `agents/qa.agent.md`, issue #49); this list points to them.
+
+- Agents write the stories themselves, build, check standards, open the PR, and merge it into `staging` without asking once QA has approved and CI is green.
+- QA fixes small issues itself (docs, small CSS, added tests) on the PR branch, retests and approves its own fix. Bigger issues go back to the builder.
+- The owner reviews `staging` live and approves every release into `main` or `master`. Deploys, secrets, money and client-facing work still need the owner.
+- Work runs in cloud sessions first; the Mac is not needed day to day. Cloud GitHub writes carry an AI footer for now; GemsForge/.github #23 removes them nightly.
+
 ## Proposed, on trial (December 2026)
 
-These are recommendations from the 12 December review. They become rules here only when the owner decides, through a PR that moves them up into the sections above.
+Still recommendations from the 12 December review. They become rules here only when the owner decides, through a PR that moves them up.
 
 - Three roles instead of six: Builder (Claude Code), Reviewer (an automatic Claude review session plus CI; Codex optional later), Owner.
 - At most 3 open PRs per repository; one daily review window.
-- Small story PRs merge into `staging` once CI is green and the review found nothing serious. Anything into `master`, deploys, secrets, money and client-facing work still need the owner.
-- A GemsForge/.github workflow that removes AI footers from issues, PRs and comments.
 
 ## Self-check
 
