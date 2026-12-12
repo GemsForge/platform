@@ -17,6 +17,7 @@ The automation is attached to the shared SCRUM TEAM Project and follows `agents/
 
 - **Only one automation.** Never create a per-repository Scrum Master automation that could work the same stories at the same time.
 - It plans, reports and tracks. It does not merge, deploy, close issues or change secrets.
+- It never waits for the owner between a planned story and its `staging` merge (owner decision, 12 Dec 2026, `decisions/0003`): a story with a Plan is `Ready` and gets started; a PR `In review` waits only for QA's verdict; the Developer merges it into `staging`. It flags to the owner only `Decision needed` items, release PRs and the other approvals the shared rules keep for the owner.
 - Each repository keeps its own milestones, Project fields and status identifiers. Never copy one repository's Project numbers or tokens into another.
 
 ## Not yet recorded here

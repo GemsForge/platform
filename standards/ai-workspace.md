@@ -67,7 +67,7 @@ A tool's permission settings decide which actions run on their own and which sto
 
 The owner decided these on 12 December 2026. The rules themselves live in the shared rules and QA role (`agents/AGENTS-block.md`, `agents/qa.agent.md`, issue #49); this list points to them.
 
-- Agents write the stories themselves, build, check standards, open the PR, and merge it into `staging` without asking once QA has approved and CI is green.
+- Agents write the stories themselves, plan them, mark them `Ready`, start them without waiting, build, check standards, open the PR, and the Developer merges it into `staging` without asking once QA has approved and CI is green (`decisions/0003`).
 - QA fixes small issues itself (docs, small CSS, added tests) on the PR branch, retests and approves its own fix. Bigger issues go back to the builder.
 - The owner reviews `staging` live and approves every release into `main` or `master`. Deploys, secrets, money and client-facing work still need the owner.
 - Work runs in cloud sessions first; the Mac is not needed day to day. Cloud GitHub writes carry an AI footer for now; GemsForge/.github #23 removes them nightly.
