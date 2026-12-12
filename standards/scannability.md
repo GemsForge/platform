@@ -17,6 +17,7 @@
 | **Descriptive links** | Every doc, file, PR or page mentioned is linked, with text that names it. No bare URLs in body text | Bare http text in body paragraphs |
 | **Summary and next steps** | A summary first ("The short answer"); a labelled decisions or next-steps block near the end | Both present |
 | **Visuals for processes** | Any process with 3 or more steps, and any system with 3 or more connected parts, has a Mermaid flowchart with a bold title and a one-line caption | Numbered list of 3+ steps, or a "How it connects" table, with no diagram nearby |
+| **Quoted content is exempt** | Draft social posts, email bodies, scripts and quotes keep their own form; the text around them follows the rules | Content inside a labelled draft or quote block is skipped |
 
 ## 2. Rules by page type
 
