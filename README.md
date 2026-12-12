@@ -29,6 +29,19 @@ Managed files say "Managed by GemsForge/platform". Put local facts in the `AGENT
 
 To change a shared rule, open a PR here, never in a product repository.
 
+## How changes reach other repositories
+
+Nothing here is read live. Merging a change in this repository changes no other repository and no running automation until it is carried there. Each path below has its own step:
+
+| What changed | Where the live copy is | How the change gets there |
+|---|---|---|
+| Shared block, roles, skills (`agents/`, `skills/`) | Each repository's `AGENTS.md`, `.github/agents/` and `.claude/skills/`. Coding agents read these local copies, never this repository | Run `scripts/install.mjs` against each repository and merge the PR it produces there. Until then that repository keeps the old copy |
+| Policy workflows (branch, label, commit, issue sync) | [GemsForge/.github](https://github.com/GemsForge/.github), not here. Each repository's caller workflows run them from the moving `@v1` tag | Release in GemsForge/.github and move `v1` to the new release. Callers pick it up on their next run with no change in the repository |
+| Automations (`agents/automations/`) | The scheduled task's own saved prompt in Claude. The task never reads this repository | Apply the same text to the scheduled task (see each automation's "Changing it" section), with the owner's approval |
+| Account skills (`gemsforge-email`, `gemsforge-studio` and the other business skills) | Saved in the owner's Claude account, not in any repository | Propose the change as a skill update for the owner to save |
+
+The `AGENTS.md` line "Source of truth: GemsForge/platform" tells an agent where updates come from; it does not make the agent check for them. So a change is done only when it has reached its live copy: say which copies were updated, and which were not, in the PR or the delivery report.
+
 ## Related engine repositories
 
 - [GemsForge/.github](https://github.com/GemsForge/.github): reusable workflows that enforce branch, label and commit policy.
