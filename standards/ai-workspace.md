@@ -27,6 +27,20 @@ Every efficient AI workspace has these layers. Each has exactly one home.
 
 Business knowledge, client delivery and personal notes are outside this standard.
 
+## Where each tool reads its instructions
+
+**Short version: rules go in the repository's `AGENTS.md`. Codex and Claude Code both read it, on the laptop and in the cloud. No global file is needed.** (Checked against each tool's docs on 12 December 2026: [Codex](https://learn.chatgpt.com/docs/agent-configuration/agents-md), [Claude Code](https://code.claude.com/docs/en/memory).)
+
+| Tool | Every repository (shared rules) | One repository (local facts) | Just you, on one machine (optional) |
+|---|---|---|---|
+| Codex | The GemsForge block in that repository's `AGENTS.md` | The project section of the same `AGENTS.md` | `~/.codex/AGENTS.md` |
+| Claude Code | The same `AGENTS.md`, loaded by the repository's `CLAUDE.md` | The same `AGENTS.md` | `~/.claude/CLAUDE.md` |
+
+- **One copy.** The shared rules live in `agents/AGENTS-block.md` here and reach each repository through the installer. Never paste them into a global file: a laptop file doesn't reach cloud sessions or scheduled tasks, and copies drift.
+- **`CLAUDE.md` holds one line: `@AGENTS.md`.** That import makes Claude Code load the whole `AGENTS.md` at the start of every session. A sentence such as "See AGENTS.md." isn't enough: when a repository has a `CLAUDE.md`, Claude Code reads only that file. The installer writes the import and upgrades the old sentence.
+- **Global files are for personal preferences only**, such as tone or editor habits. Nothing a cloud session, a scheduled task or another tool needs goes there.
+- **Size.** Codex stops adding instruction files after 32 KiB in total, and Claude Code follows a file best when it's short. Keep `AGENTS.md` well under 32 KiB; put detail in `standards/` and point to it.
+
 ## How a change reaches the live copy
 
 A file being right in this repository is not enough. Most layers above are **copies**. A change is done only when it has reached every live copy, and the PR or delivery report says which copies were updated and which were not. See the README, "How changes reach other repositories".
@@ -71,6 +85,7 @@ The owner decided these on 12 December 2026. The rules themselves live in the sh
 - Three roles instead of six: Builder, Reviewer (formerly QA) and Owner. The Scrum Master is an automation that reads the platform rules each run, not a role (`decisions/0004`).
 - The Reviewer fixes small issues itself (docs, small CSS, added tests) on the PR branch, retests and approves its own fix. Bigger issues go back to the builder.
 - The owner reviews `staging` live and approves every release into `main` or `master`. Deploys, secrets, money and client-facing work still need the owner.
+- Agents ask the owner only when a story is unclear (goal, scope or acceptance), as a `Decision needed` item in its Plan; otherwise they plan and start without waiting (`decisions/0006`).
 - Work runs in cloud sessions first; the Mac is not needed day to day. Cloud GitHub writes carry an AI footer for now; GemsForge/.github #23 removes them nightly.
 
 ## Proposed, on trial (December 2026)
