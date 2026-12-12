@@ -15,7 +15,8 @@ The automation is attached to the shared SCRUM TEAM Project.
 
 ## What it does
 
-- Keeps one clear sprint goal per repository and a small amount of work in progress.
+- Keeps one clear sprint goal per repository and a small amount of work in progress, with priority, story points and iteration set on the board.
+- Reports at checkpoints: plan (goal, stories, risks, dependencies, stopping point), development (branches, checks, blockers) and delivery (done and outstanding work, evidence, decisions, next sprint).
 - Plans, reports and tracks: stories without a Plan, `Ready` stories nobody has started, PRs waiting on the Reviewer, approved PRs the Builder hasn't merged, blockers.
 - Keeps work moving without the owner (`decisions/0003`): a story with a Plan is `Ready` and gets started; a PR `In review` waits only for the Reviewer's verdict; the Builder merges it into `staging`. It brings to the owner only `Decision needed` items, release PRs, and the other approvals the shared rules keep for the owner.
 

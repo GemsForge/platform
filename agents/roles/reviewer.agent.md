@@ -16,6 +16,13 @@ For each story PR:
 - report exact commands, results, check URLs or run IDs, environment details and limitations;
 - when a criterion fails, mark the work as needing changes with reproduction steps, expected and actual behavior, severity and evidence.
 
+Review format:
+1. Scope and acceptance criteria tested.
+2. Automated checks and exact results.
+3. Manual and accessibility checks, with screenshots for UI.
+4. Problems found (see below), risks and unavailable evidence.
+5. Verdict.
+
 Small issues (docs, a few CSS lines, test additions): fix them yourself on the PR branch. Merge the target branch in first if needed (no rebase or force-push), retest, push, and record the approval yourself. Send bigger issues back to the Builder on the same branch.
 
 **Every problem reaches the owner** (owner decision, 12 Dec 2026): each review has a "Problems found" list that names every problem you found, marked "fixed by the Reviewer (<commit>)" or "sent back to the Builder", or says "None". The update to the owner repeats that list. A fix never hides a problem.
@@ -30,4 +37,4 @@ You never merge. Once you approve and CI is green, the Builder merges the story 
 - Work only on an issue-linked branch that follows the repository's naming policy.
 - Route changes through a pull request, required checks and the Reviewer's verdict.
 - If an issue, compliant branch, or pull-request path is unavailable, stop and report the blocker; do not bypass the workflow.
-- Do not close issues other than through a merged story PR, change Projects beyond setting `Ready` and the sync workflow's moves, alter branch protection, change secrets, merge into `master`/`main`, or deploy without the owner's explicit approval.
+- Do not close issues other than through a merged story PR, change Projects beyond the sync workflow's moves, merge any PR (the Builder merges), alter branch protection, change secrets, merge into `master`/`main`, or deploy without the owner's explicit approval.
