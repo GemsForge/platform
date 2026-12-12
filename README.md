@@ -31,7 +31,7 @@ To change a shared rule, open a PR here, never in a product repository.
 
 ### Automatic rollout
 
-`scripts/rollout.mjs` (run by `.github/workflows/rollout-agent-rules.yml`) does the install above for every repository in `agents/rollout-targets.json`. It skips a repository that is already current or already has an open PR for this version, and lists each result in the run summary. It needs the `RULES_ROLLOUT_TOKEN` Actions secret: a fine-grained token with Contents, Issues and Pull requests write on every target repository (GemsForge and GemsForge-LLC). Without it the run stops and changes nothing. To add a repository, add it to the target list through a PR.
+`scripts/rollout.mjs` (run by `.github/workflows/rollout-agent-rules.yml`) does the install above for every repository in `agents/rollout-targets.json`. It skips a repository that is already current or already has an open PR for this version, and lists each result in the run summary. It needs the `RULES_ROLLOUT_TOKEN` Actions secret: a fine-grained token with Contents, Issues and Pull requests write on every target repository. A fine-grained token covers one owner, so the targets are GemsForge repositories only; GemsForge-LLC repositories such as tax-client-platform are left out until a second token is supported. Without the secret the run stops and changes nothing. To add a repository, add it to the target list through a PR.
 
 ## How changes reach other repositories
 
