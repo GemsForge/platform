@@ -53,7 +53,9 @@ export function check(markdown) {
       while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !/^\s*([-*+]|\d+[.)])\s/.test(lines[i])) { text += ' ' + lines[i].trim(); i++; }
       blocks.push({ type: 'item', ordered: /\d/.test(item[2]), nested: item[1].length > 0, line: start + 1, text }); continue;
     }
-    if (/^\s*>/.test(line)) { const start = i; let text = ''; while (i < lines.length && /^\s*>/.test(lines[i])) { text += ' ' + lines[i].replace(/^\s*>\s?/, ''); i++; } blocks.push({ type: 'para', line: start + 1, text: text.trim() }); continue; }
+    // Blockquotes are quoted content or callouts: exempt from the label, length
+    // and link rules (standard, "Quoted content is exempt"), and they end a prose run.
+    if (/^\s*>/.test(line)) { const start = i; let text = ''; while (i < lines.length && /^\s*>/.test(lines[i])) { text += ' ' + lines[i].replace(/^\s*>\s?/, ''); i++; } blocks.push({ type: 'quote', line: start + 1, text: text.trim() }); continue; }
     const start = i; let text = '';
     while (i < lines.length && !/^\s*$/.test(lines[i]) && !/^(#{1,6}\s|\s*\||\s*([-*+]|\d+[.)])\s|\s*(```|~~~))/.test(lines[i])) { text += ' ' + lines[i].trim(); i++; }
     blocks.push({ type: 'para', line: start + 1, text: text.trim() });
@@ -84,7 +86,7 @@ export function check(markdown) {
   sections.push(current);
   for (const s of sections) {
     const total = s.blocks.reduce((n, b) => n + words(b.text), 0);
-    const structured = s.blocks.some((b) => b.type === 'item' || b.type === 'table' || b.type === 'code');
+    const structured = s.blocks.some((b) => b.type === 'item' || b.type === 'table' || b.type === 'code' || b.type === 'quote');
     if (total > SECTION_WORDS && !structured) add(s.line, 'structure', `Section of ${total} words with no list, table, callout or diagram.`);
     const steps = s.blocks.filter((b) => b.type === 'item' && b.ordered && !b.nested).length;
     const diagram = s.blocks.some((b) => b.type === 'code' && b.lang === 'mermaid');

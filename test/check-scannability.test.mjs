@@ -41,6 +41,12 @@ test('a process of 3 steps needs a Mermaid flowchart', () => {
   assert.deepEqual(check(steps + '\n```mermaid\nflowchart LR\n  A --> B\n```\n'), []);
 });
 
+test('quoted content is exempt and ends a prose run', () => {
+  const quote = '> Draft post: plain words with no label, see https://example.com, ' + 'word '.repeat(70) + '\n';
+  assert.deepEqual(check('**Draft:** the post below.\n\n' + quote), []);
+  assert.deepEqual(check('**A:** one.\n\n**B:** two.\n\n' + quote + '\n**C:** three.\n'), []);
+});
+
 test('the standard itself passes', () => {
   assert.deepEqual(check(readFileSync(new URL('../standards/scannability.md', import.meta.url), 'utf8')), []);
 });
