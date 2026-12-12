@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Checks Markdown files against standards/scannability.md.
-// Usage: node scripts/check-scannability.mjs <file.md ...>
+// Usage: node scripts/check-scannability.mjs [--informational] <file.md ...>
+// --informational: the files are standards, SOPs, how-tos, references or
+// explainers, which must contain a block labelled "Example" (standard, base rules).
 // Exit code 1 when any file has a violation. No dependencies.
 import { readFileSync } from 'node:fs';
 
@@ -27,7 +29,13 @@ function bareUrls(text) {
   return /https?:\/\//.test(stripped);
 }
 
-export function check(markdown) {
+/**
+ * Checks one Markdown document.
+ * @param {string} markdown The document text.
+ * @param {{informational?: boolean}} [options] informational: require a labelled example.
+ * @returns {{line: number, rule: string, message: string}[]} Violations, sorted by line.
+ */
+export function check(markdown, { informational = false } = {}) {
   const lines = markdown.split(/\r?\n/);
   const problems = [];
   const add = (line, rule, message) => problems.push({ line, rule, message });
@@ -92,15 +100,22 @@ export function check(markdown) {
     const diagram = s.blocks.some((b) => b.type === 'code' && b.lang === 'mermaid');
     if (steps >= 3 && !diagram) add(s.line, 'visual', `Process of ${steps} steps with no Mermaid flowchart.`);
   }
+  // Informational docs need at least one example, as a heading or a bold label.
+  if (informational) {
+    const isExample = (b) => (b.type === 'heading' && /example/i.test(b.text)) || ((b.type === 'para' || b.type === 'item') && /^\*\*[^*]*example[^*]*\*\*/i.test(b.text));
+    if (!blocks.some(isExample)) add(1, 'example', 'Informational doc with no example: add a block labelled "Example".');
+  }
   return problems.sort((a, b) => a.line - b.line);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const files = process.argv.slice(2);
-  if (!files.length) { console.error('Usage: node scripts/check-scannability.mjs <file.md ...>'); process.exit(2); }
+  const args = process.argv.slice(2);
+  const informational = args.includes('--informational');
+  const files = args.filter((a) => a !== '--informational');
+  if (!files.length) { console.error('Usage: node scripts/check-scannability.mjs [--informational] <file.md ...>'); process.exit(2); }
   let failed = 0;
   for (const f of files) {
-    const problems = check(readFileSync(f, 'utf8'));
+    const problems = check(readFileSync(f, 'utf8'), { informational });
     for (const p of problems) console.log(`${f}:${p.line}  ${p.rule}  ${p.message}`);
     console.log(`${f}: ${problems.length ? `${problems.length} violation(s)` : 'pass'}`);
     if (problems.length) failed++;
