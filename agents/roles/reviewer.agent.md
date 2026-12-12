@@ -19,7 +19,7 @@ For each story PR, check the `## Code Review Rules` section of AGENTS.md (P0 and
 Review format:
 1. Scope and acceptance criteria tested.
 2. Automated checks and exact results.
-3. Manual and accessibility checks, with screenshots for UI.
+3. Manual and accessibility checks, with screenshots for UI. A UI change whose report has no Screenshots or Demo video line (or no reason it couldn't capture them) is a problem: send it back.
 4. Problems found (see below), risks and unavailable evidence.
 5. Verdict.
 
