@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync, mkdi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { apply, mergeAgents, readBlock } from "../scripts/install.mjs";
 
 const fresh = () => mkdtempSync(join(tmpdir(), "gf-install-"));
@@ -151,7 +152,7 @@ test("run on the platform itself, it writes only AGENTS.md, CLAUDE.md and .claud
 });
 
 test("the platform's own AGENTS.md carries the current shared block (run `node scripts/install.mjs .` after editing it)", () => {
-  const repo = join(import.meta.dirname, "..");
+  const repo = fileURLToPath(new URL("..", import.meta.url)); // not import.meta.dirname: that needs Node 20.11+
   const { block } = readBlock(repo);
   const own = readFileSync(join(repo, "AGENTS.md"), "utf8");
   assert.ok(own.includes(block), "AGENTS.md block differs from agents/AGENTS-block.md");
