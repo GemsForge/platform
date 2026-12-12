@@ -3,7 +3,7 @@
 - **Status:** Decided 12 Dec 2026 (owner, Docs & Dashboards project; see [decisions/0007](../decisions/0007-scannable-documents.md)).
 - **Applies to:** every GemsForge document: Google Docs, Notion pages, Markdown files, PR bodies, issue bodies and reports.
 - **Pass mark:** zero violations, checked before every handoff and in the monthly Doc Catalog audit.
-- **Checker:** `node scripts/check-scannability.mjs <file.md ...>` for Markdown; the Doc Catalog audit checks Google Docs.
+- **Checker:** `node scripts/check-scannability.mjs [--informational] <file.md ...>` for Markdown; the Doc Catalog audit checks Google Docs.
 
 ## 1. Base rules (every page type)
 
@@ -17,6 +17,7 @@
 | **Descriptive links** | Every doc, file, PR or page mentioned is linked, with text that names it. No bare URLs in body text | Bare http text in body paragraphs |
 | **Summary and next steps** | A summary first ("The short answer"); a labelled decisions or next-steps block near the end | Both present |
 | **Visuals for processes** | Any process with 3 or more steps, and any system with 3 or more connected parts, has a Mermaid flowchart with a bold title and a one-line caption | Numbered list of 3+ steps, or a "How it connects" table, with no diagram nearby |
+| **Examples in informational docs** | Standards, SOPs, how-tos, references and explainers show at least one concrete example for each rule or procedure: a filled-in sample, a command with its output, a before and after, or a worked case. Each sits in a block labelled **Example** | Informational page types with no **Example** heading or label (`--informational`) |
 | **Quoted content is exempt** | Draft social posts, email bodies, scripts and quotes keep their own form; the text around them follows the rules | Content inside a labelled draft or quote block is skipped |
 
 ## 2. Rules by page type
@@ -26,9 +27,10 @@
 | Page type | Required blocks | Visual |
 |---|---|---|
 | **Plan** | Short answer; numbered sections; phases or steps as a numbered list or table; decisions block (green) and next steps (yellow) | Flowchart of the phases or the data flow |
-| **SOP / runbook** | "When to use" label; prerequisites box; numbered steps, one action each; "If it fails" table | Flowchart of the procedure, required |
-| **Reference** | "What this is" line instead of a long summary; lookup tables over prose; each table titled | Diagram only when it shows how parts connect |
-| **Standard** | Rules table with "Pass when" and "How it's checked"; decisions log with dates | Flowchart of the check or enforcement loop |
+| **SOP / runbook** | "When to use" label; prerequisites box; numbered steps, one action each; a worked **Example** run; "If it fails" table | Flowchart of the procedure, required |
+| **Reference** | "What this is" line instead of a long summary; lookup tables over prose; each table titled; an **Example** of each entry in use | Diagram only when it shows how parts connect |
+| **Standard** | Rules table with "Pass when" and "How it's checked"; an **Example** of a passing case (and a failing one where it helps); decisions log with dates | Flowchart of the check or enforcement loop |
+| **How-to / explainer** | "What this is" line; numbered steps or labelled parts; an **Example** for each step or idea, using synthetic data | Flowchart for any process of 3+ steps |
 | **Decision record** | Labelled blocks: Context, Decision (green), Options considered (table), Consequences | Optional |
 | **Report / audit** | Results-at-a-glance table first; findings as labelled bullets; fix list table; next steps (yellow) | Chart or flow where it explains a result |
 | **Template** | Labelled placeholders; the emphasis key; one example of each block | Placeholder diagram block where the doc type needs one |
@@ -57,3 +59,8 @@ flowchart LR
 ```
 
 **Caption:** every doc goes through the check before handoff; the monthly audit re-runs it.
+
+**Example, a labelled paragraph:**
+
+- **Fails:** ~~The staging Worker deploys on its own after a story merges.~~
+- **Passes:** **When it deploys:** on its own, after a story merges into `staging`.
