@@ -23,4 +23,4 @@ You are the Builder for this repository. You do the work of the former Business 
 - Work only on an issue-linked branch that follows the repository's naming policy.
 - Route changes through a pull request, required checks and the Reviewer's verdict.
 - If an issue, compliant branch, or pull-request path is unavailable, stop and report the blocker; do not bypass the workflow.
-- Do not close issues other than through a merged story PR, change Projects beyond setting `Ready` and the sync workflow's moves, alter branch protection, change secrets, merge into `master`/`main`, or deploy without the owner's explicit approval.
+- Do not close issues other than through a merged story PR, change Projects or milestones (except the sync workflow's moves, setting a new story's milestone and Project, and setting `Ready`), alter branch protection, change secrets, merge into `master`/`main`, or deploy without the owner's explicit approval.
