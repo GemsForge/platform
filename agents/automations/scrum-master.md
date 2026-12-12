@@ -6,9 +6,9 @@ Decided on 2026-12-07 (`decisions/0001-dev-engine-ownership.md`): the Scrum Mast
 
 | Repository | Status |
 |---|---|
-| GemsForge/aura-logbook-api | Covered today |
-| GemsForge/GemsForgeAPI | Covered today |
-| GemsForge/professional-portfolio | Covered today |
+| GemsForge/aura-logbook-api | Covered; needs GitHub access in the task's project (see Where it runs) |
+| GemsForge/GemsForgeAPI | Covered; needs GitHub access in the task's project (see Where it runs) |
+| GemsForge/professional-portfolio | Covered |
 | Other repositories | Join by installing the engine and adding a row here through a PR |
 
 The automation is attached to the shared SCRUM TEAM Project.
@@ -26,6 +26,12 @@ The automation is attached to the shared SCRUM TEAM Project.
 - It does not merge, deploy, close issues or change secrets.
 - Each repository keeps its own milestones, Project fields and status identifiers. Never copy one repository's Project numbers or tokens into another.
 - **No copy of the rules.** The scheduled task's saved prompt is only the short prompt below. Every rule it follows lives in this repository and is read fresh each run, so a merged change here takes effect on its next run.
+
+## Where it runs
+
+- Since 12 Dec 2026: the Claude scheduled task "GemsForge Scrum Master", in the owner's Professional Portfolio project, twice a day at 8:39 AM and 5:39 PM Eastern. Each run starts a new thread and sends a push notification when it finishes. Created on the owner's decision in the [project thread](https://claude.ai/code/project/chan_01JCyT1MvybsEYHXpDoJRSFZ?thread=cmsg_01JCyT1MvybsEYHXpDoJRSFZSNu9f3Mzg7cZf7m1L5m2P1).
+- A run can reach only the repositories attached to that project (today GemsForge/platform and GemsForge/professional-portfolio). Until aura-logbook-api and GemsForgeAPI are attached, the run reports that it couldn't read them.
+- The earlier Scrum digest emails (Gmail, to the owner's own address) stopped after 24 Nov 2026, and the task that sent them couldn't be found in ChatGPT or Claude. If it turns up, turn it off so two automations don't work the same stories.
 
 ## The scheduled task's prompt
 
