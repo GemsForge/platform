@@ -10,7 +10,8 @@
  * - CLAUDE.md: created as a pointer to AGENTS.md when missing; never overwritten.
  * - .github/agents/*.agent.md: the shared roles, marked as managed. Retired roles (RETIRED_ROLES) that
  *   still carry the managed note are deleted; a file without the note is the repository's own and is kept.
- * - .claude/skills/<name>/: the shared skills, marked as managed.
+ * - .claude/skills/<name>/ and .agents/skills/<name>/: the shared skills, marked as managed. Claude Code reads
+ *   the first and Codex the second; both get the same files.
  * - design/: the brief template and skeleton, created only when missing; never overwritten.
  * - .claude/settings.json: sets `attribution` so Claude Code adds no AI attribution. Other keys are kept.
  *
@@ -21,6 +22,9 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const platformRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+/** Where each agent tool discovers repository skills. */
+const SKILL_DIRS = [".claude/skills", ".agents/skills"];
+
 const START = "<!-- gemsforge:agents-block:start";
 const END = "<!-- gemsforge:agents-block:end -->";
 
@@ -130,10 +134,11 @@ export function plan(target, root = platformRoot) {
   for (const file of listFiles(join(root, "skills"))) {
     const source = relative(root, file);
     const text = readFileSync(file, "utf8");
-    writes.push({
-      path: join(target, ".claude/skills", relative(join(root, "skills"), file)),
-      content: file.endsWith(".md") ? markManaged(text, version, source) : text,
-    });
+    const content = file.endsWith(".md") ? markManaged(text, version, source) : text;
+    // Same skill for every agent: Claude Code looks in .claude/skills, Codex in .agents/skills.
+    for (const dir of SKILL_DIRS) {
+      writes.push({ path: join(target, dir, relative(join(root, "skills"), file)), content });
+    }
   }
   for (const name of RETIRED_ROLES) {
     const path = join(target, ".github/agents", name);

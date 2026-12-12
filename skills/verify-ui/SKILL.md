@@ -15,7 +15,7 @@ Passing tests or builds don't prove a screen is right. Look at it.
 For every screen the change touches:
 - Desktop 1280×800 and phone 390×844; light and dark where the product supports both.
 - The states the story touches: empty, loading, error, filled, focus.
-- Use `scripts/capture.mjs` from this skill, or the repository's own capture script.
+- Use `scripts/capture.mjs` from this skill (`--steps demo-steps.mjs` applies the same synthetic stubs as the video and blocks anything unstubbed), or the repository's own capture script.
 
 ## 3. Check
 - **Accessibility:** run axe (`scripts/capture.mjs` does this). Fix serious and critical findings.
@@ -42,7 +42,8 @@ The owner reviews a change by watching it work, before anything merges. Record o
   }
   ```
   ```sh
-  node .claude/skills/verify-ui/scripts/record.mjs http://localhost:4321/path out/336-site-health-carousel.mp4 \
+  # Codex: .agents/skills/…   Claude Code: .claude/skills/… (same file)
+  node .agents/skills/verify-ui/scripts/record.mjs http://localhost:4321/path out/336-site-health-carousel.mp4 \
     --steps demo-steps.mjs --crop "#site-health" --viewport 1280x800 --scheme light
   ```
   `--crop` keeps the video on the one panel that changed and trims the frames before it scrolls into view. Set `CHROME_PATH` to use an installed Chrome.

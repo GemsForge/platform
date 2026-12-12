@@ -18,7 +18,7 @@ Every efficient AI workspace has these layers. Each has exactly one home.
 | Local facts | One repository's stack, commands, environments, owners | The project section of that repository's `AGENTS.md` | Agents working in that repository |
 | Standards | Definition of done, testing, accessibility, security, Git and release, this file | `standards/` here | Agents and people, when a rule points to them |
 | Decisions | Why a shared choice was made, and what it replaced | `decisions/` here | Anyone changing that choice |
-| Procedures | Repeated, multi-step tasks (refine a story, verify a UI, set up a board) | Skills in `skills/` here, copied into each repository's `.claude/skills/` | Agents, when the task matches |
+| Procedures | Repeated, multi-step tasks (refine a story, verify a UI, set up a board) | Skills in `skills/` here, copied into each repository's `.claude/skills/` (Claude Code) and `.agents/skills/` (Codex) | Agents, when the task matches |
 | Automation instructions | What a scheduled task does each run | `agents/automations/<name>.prompt.md` here | The scheduled task, through a one-line pointer prompt |
 | The work | What to build and why | GitHub issues: the owner's Story and Outcome, then the agent's Plan | Agents and the board |
 | Enforcement | Rules that must never be skipped: branch names, commit format, labels, board status | Reusable workflows in GemsForge/.github `@v1` | GitHub, on every event |
