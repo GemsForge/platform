@@ -11,7 +11,8 @@ The playbook for every GemsForge repository: how work is done, by people and by 
 | `templates/design/` | The design brief template and design prompt |
 | `templates/project/` | `STACK.md`, the tech stack profile a project fills before building |
 | `scripts/install.mjs` | The installer |
-| `standards/` | Definition of done, testing, accessibility, security, Git and release, Cloudflare site lifecycle, tech stack profile, AI workspace |
+| `scripts/check-scannability.mjs` | Checks Markdown against `standards/scannability.md` (`node scripts/check-scannability.mjs <file.md>`) |
+| `standards/` | Definition of done, testing, accessibility, security, Git and release, Cloudflare site lifecycle, tech stack profile, AI workspace, scannability |
 | `decisions/` | Cross-project decision records |
 
 ## How a repository uses it

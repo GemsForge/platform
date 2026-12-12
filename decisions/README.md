@@ -12,5 +12,6 @@ Format: `NNNN-short-title.md` with status, date, context, decision, consequences
 | [0004](0004-three-roles.md) | Three roles: Builder, Reviewer, Owner; the Scrum Master task reads platform each run | Accepted |
 | [0005](0005-no-hotfixes-into-master.md) | No hotfixes straight into master | Accepted |
 | [0006](0006-ask-only-when-unclear.md) | Agents ask only when a story is unclear; otherwise they plan and start | Accepted |
+| [0007](0007-scannable-documents.md) | Every document is scannable: labels, short blocks, flowcharts for processes | Accepted |
 
 Earlier records to move here: the UI library direction (GemsForge/dev-wiki-api PR #77, `docs/roadmap/GemsForge-UI-Library-Milestone.md`).
