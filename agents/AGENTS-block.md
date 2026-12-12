@@ -54,7 +54,7 @@ Three roles (owner decision, 12 Dec 2026, `decisions/0004`): the **Builder** (`b
 - **Fix causes, not symptoms.** Find the root cause before you patch, and fix the defects you find before you report, or list them as open.
 - **Decide routine choices yourself** within the story's scope. Ask the owner only when an ambiguity changes architecture, security, cost or what the feature is meant to do; then state the smallest safe assumption and the exact decision needed.
 - **No unnecessary dependencies or frameworks.** Use what the repository already has; justify any new dependency in the PR (a new major one needs the owner).
-- **Done for review** means: every acceptance criterion met or its exception documented; existing behavior preserved; this repository's checks pass with commands and results named; UI inspected in a running app (`verify-ui`); accessibility, responsive behavior, privacy and security reviewed; docs changed with the behavior; and a delivery report that names anything not verified and any owner approval still needed.
+- **Done for review** means: every acceptance criterion met or its exception documented; existing behavior preserved; changes on the issue-numbered branch with compliant commits; API and UI contracts, migrations and import boundaries consistent; this repository's checks pass with commands and results named; for UI changes, the UI inspected in a running app (`verify-ui`); accessibility, responsive behavior, privacy and security reviewed; docs changed with the behavior; and a delivery report that names anything not verified and any owner approval still needed.
 - **Done** means the Reviewer approved, the Builder merged into `staging` and the story closed. Implementation, verification, deployment and acceptance are separate states: report each one with evidence.
 
 ### Design contract locations
@@ -83,7 +83,7 @@ Use semantic tokens (`--surface`, `--ink`, `--accent`, …), not raw hex colours
 - **How it connects** (required whenever an app, automation, script, workflow or integration is built, changed or explained): what triggers it, what it reads, what it writes, where the live copy runs (installed copy in a repo, scheduled task prompt, Apps Script project, deployed Worker), and whether merging the change reaches that live copy. If it doesn't, name the step that does and who takes it. Never assume a repository, document or template is read live; see the platform README, "How changes reach other repositories".
 
 ## Code Review Rules
-Codex reads this section when it reviews a pull request; the Reviewer (`reviewer.agent.md`) uses it as its checklist too. Review the diff against its linked story (the `## Plan` acceptance criteria) and the rules above. A repository's project section may add rules under `### Code Review Rules (this repository)`.
+Codex reads this section when it reviews a pull request; the Reviewer (`reviewer.agent.md`) uses it as its checklist too. Review the diff against its linked story (the `## Plan` acceptance criteria) and the rules above. Codex applies the root `AGENTS.md` rules plus those in the nearest nested `AGENTS.md`, so rules for one part of a repository go in a `## Code Review Rules` section of an `AGENTS.md` next to that code; a heading inside the project section isn't part of this section.
 
 ### Flag as P0
 - Secrets, tokens, credentials, client data or personal data in code, fixtures, logs, screenshots or docs.
@@ -91,9 +91,9 @@ Codex reads this section when it reviews a pull request; the Reviewer (`reviewer
 - An authentication or authorization bypass, injection, or private data exposed to the wrong user.
 
 ### Flag as P1
-- A story PR that doesn't target `staging`, or a PR into `master`/`main` that isn't a `chore/<issue>-release-<date>` release PR.
+- A story PR that doesn't target `staging` (the default branch where a repository has no `staging`), or a PR into `master`/`main` that isn't a `chore/<issue>-release-<date>` release PR.
 - A title not in `type(scope): #issue imperative description` form, a body without `Closes #<issue>`, or no linked story.
-- AI attribution in commits: AI co-author trailers, session links, or an AI name as author.
+- AI attribution in commits: AI co-author or `Claude-Session` trailers, "Generated with/by" lines, session links, or an AI name as author or committer.
 - Existing behavior changed or broken without the story authorizing it, or an acceptance criterion with no test or verification step.
 - Verification claimed but not shown: no commands and results, or a UI change without screenshots, accessibility check and demo video (or a stated reason there is none).
 - UI: raw hex colours instead of semantic tokens, hand edits to generated `design/tokens.css`, a parallel component where a shared one exists, missing accessible names, labels or keyboard access.
