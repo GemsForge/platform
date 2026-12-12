@@ -45,7 +45,9 @@ The owner reviews a change by watching it work, before anything merges. Record o
   node .claude/skills/verify-ui/scripts/record.mjs http://localhost:4321/path out/336-site-health-carousel.mp4 \
     --steps demo-steps.mjs --crop "#site-health" --viewport 1280x800 --scheme light
   ```
-  `--crop` keeps the video on the one panel that changed. Set `CHROME_PATH` to use an installed Chrome. The script needs ffmpeg; without it, it keeps the raw WebM and says so.
+  `--crop` keeps the video on the one panel that changed and trims the frames before it scrolls into view. Set `CHROME_PATH` to use an installed Chrome.
+- **Network:** data calls (fetch, XHR, EventSource, WebSocket) that `setup()` doesn't stub are blocked and listed on stderr, so real data can't reach the video. Stub every listed URL and record again. Pass `--allow-network` only when the app's own server serves synthetic data.
+- **ffmpeg** is required. Without it, an uncropped run keeps the raw WebM and says so; a `--crop` run saves nothing, because the full frame could show what the crop leaves out.
 - **Content:** one change per video, 10 to 45 seconds. Start on the screen as it loads, then show each new behavior once, slowly enough to follow (about 2 seconds between actions). Show the states the story touches, such as the error state, when they can be stubbed.
 - **Data:** synthetic data only. Never record real accounts, secrets, tokens, account IDs, emails or client data, even blurred. Check the finished video frame by frame for anything that looks real.
 - **Name and place:** `<issue>-<what-it-shows>.mp4`, kebab case (for example `336-site-health-carousel.mp4`). Attach it to the delivery report for the owner and link it from the PR. Don't commit it to the repository.
