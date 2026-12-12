@@ -6,10 +6,10 @@ The owner's record of work output: three times a day it gathers what moved, emai
 
 | Field | Value |
 |---|---|
-| Scheduled task | "GemsForge work recap (3x daily)" in Claude, bound to the owner's Mac |
+| Scheduled task | "GemsForge work recap" in Claude, a cloud scheduled task (not bound to the Mac); each run starts a new session |
 | Schedule | 8:47 AM, 1:47 PM and 6:47 PM America/New_York, every day |
 | Window | 6:47 PM previous day → 8:47 AM; 8:47 AM → 1:47 PM; 1:47 PM → 6:47 PM |
-| Prompt | `work-recap.prompt.md` next to this file (the exact text the task runs) |
+| Prompt | The short loader prompt below. It reads `work-recap.prompt.md` (next to this file) from `staging` on every run, so the task keeps no copy of its own |
 | Sends to | forgekeeper@gemsforge.com only, from the same address |
 | Template | The owner's Signature Greens master (`GemsForge_Email_Master_SignatureGreens_06Dec2026.html` in Drive), read each run |
 | Font | Avenir Next for all email text, falling back to Verdana where Avenir isn't installed; Georgia for the banner headline |
@@ -41,9 +41,17 @@ The owner's record of work output: three times a day it gathers what moved, emai
 - **The time log is append only.** A block that continues one an earlier run logged starts at that row's end time instead of editing it, so minutes are never counted twice; calendar events follow the trimmed blocks.
 - Never attach or link credentials (client secrets, keys, tokens, `.env`); flag them instead.
 
+## The scheduled task's prompt
+
+The scheduled task holds exactly this text (owner decision, 12 Dec 2026, in the [project thread](https://claude.ai/code/project/chan_01JCyT1MvybsEYHXpDoJRSFZ?thread=cmsg_01JCyT1MvybsEYHXpDoJRSFZSNu9f3Mzg7cZf7m1L5m2P1); same pattern as the Scrum Master, `decisions/0004`):
+
+```text
+You are the GemsForge work recap automation. Before doing anything else, read agents/automations/work-recap.prompt.md and agents/automations/work-recap.md from the staging branch of GemsForge/platform (gh api repos/GemsForge/platform/contents/<path>?ref=staging, decoded from base64; if gh is refused, the repository is public: https://raw.githubusercontent.com/GemsForge/platform/staging/<path>). work-recap.prompt.md is your full instructions for this run: follow it exactly, and follow the rules in work-recap.md; they replace anything you remember or any earlier version of this prompt. If you can't read work-recap.prompt.md, don't work from memory and don't send a recap: reply with the exact error so the owner sees the run failed.
+```
+
 ## Changing it
 
-Edit `work-recap.prompt.md` here through a PR, then apply the same text to the scheduled task. Because the task runs on the owner's Mac, a new prompt takes effect only after the owner approves it on that computer (Claude desktop app, or a conversation linked to the Mac).
+Edit `work-recap.prompt.md` (or this file) through a PR into `staging`. The next run reads it; nothing needs to be applied to the scheduled task. Change the task itself only when the loader text above changes.
 
 ## History
 
@@ -54,3 +62,4 @@ Edit `work-recap.prompt.md` here through a PR, then apply the same text to the s
 - 9 Dec 2026: the owner switched email text from Verdana to Avenir Next, with Verdana as the fallback.
 - 12 Dec 2026: the owner found that calendar work blocks didn't follow the rule her client invoice used. The live task was still running a prompt with no time rule ("at about the time it happened", one event per project): Dec 8–11 had 46 events adding up to 36.2 h, of which only 28.3 h was distinct time because events overlapped, and the Time Log got no rows after the Dec 8 prototype. The time log and calendar steps now follow the invoice standard (gap 60 minutes, 15 minutes lead-in, same sources, client and service labels).
 - 12 Dec 2026: the owner approved applying the new prompt to the live task and rebuilding Dec 8–11. The 46 overlapping work events were replaced by 14 session events and the Time Log Blocks rows (the Dec 8 prototype included) were replaced by 49 rows: 32.54 h, of which a small share is client work (Billable "Review"; details in Drive, not here, because this repository is public). Commits came from the Mac's repositories and worktrees plus GitHub; the inputs and scripts are in the project files under studio/time-log/rebuild-2026-12-12.
+- 12 Dec 2026: the owner asked that the recap, like the Scrum Master, keep no copy of its instructions. The live task's saved prompt was checked against `work-recap.prompt.md` (every recent rule was present); it was replaced with the loader prompt above, which reads that file from `staging` each run. The runtime table now says the task runs in the cloud, not on the Mac.
