@@ -60,7 +60,14 @@ const loadPlaywright = () => {
   process.exit(2);
 };
 const { chromium } = loadPlaywright();
-const axeSource = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
+// axe-core must resolve from the folder the script runs in; say what to install instead of a raw stack.
+let axeSource;
+try {
+  axeSource = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
+} catch {
+  console.error("Install axe-core in this project (or the scratch folder you run from) first.");
+  process.exit(2);
+}
 const viewports = [["desktop", 1280, 800], ["phone", 390, 844]];
 const schemes = ["light", "dark"];
 mkdirSync(out, { recursive: true });
