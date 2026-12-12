@@ -47,6 +47,14 @@ test('quoted content is exempt and ends a prose run', () => {
   assert.deepEqual(check('**A:** one.\n\n**B:** two.\n\n' + quote + '\n**C:** three.\n'), []);
 });
 
+test('an informational doc needs a labelled example', () => {
+  const md = '# How to\n\n**What this is:** a short guide.\n';
+  assert.deepEqual(rules(md), []);
+  assert.deepEqual(check(md, { informational: true }).map((p) => p.rule), ['example']);
+  assert.deepEqual(check(md + '\n**Example:** `npm test` prints 12 passing.\n', { informational: true }), []);
+  assert.deepEqual(check(md + '\n## 2. Example\n\n**Run:** one.\n', { informational: true }), []);
+});
+
 test('the standard itself passes', () => {
-  assert.deepEqual(check(readFileSync(new URL('../standards/scannability.md', import.meta.url), 'utf8')), []);
+  assert.deepEqual(check(readFileSync(new URL('../standards/scannability.md', import.meta.url), 'utf8'), { informational: true }), []);
 });
