@@ -30,13 +30,17 @@ Managed files say "Managed by GemsForge/platform". Put local facts in the `AGENT
 
 To change a shared rule, open a PR here, never in a product repository.
 
+### Automatic rollout
+
+`scripts/rollout.mjs` (run by `.github/workflows/rollout-agent-rules.yml`) does the install above for every repository in `agents/rollout-targets.json`. It skips a repository that is already current or already has an open PR for this version, and lists each result in the run summary. It needs the `RULES_ROLLOUT_TOKEN` Actions secret: a fine-grained token with Contents, Issues and Pull requests write on every target repository. A fine-grained token covers one owner, so the targets are GemsForge repositories only; GemsForge-LLC repositories such as tax-client-platform are left out until a second token is supported. Without the secret the run stops and changes nothing. To add a repository, add it to the target list through a PR.
+
 ## How changes reach other repositories
 
 Nothing here is read live. Merging a change in this repository changes no other repository and no running automation until it is carried there. Each path below has its own step:
 
 | What changed | Where the live copy is | How the change gets there |
 |---|---|---|
-| Shared block, roles, skills (`agents/`, `skills/`) | Each repository's `AGENTS.md`, `.github/agents/`, `.claude/skills/` and `.agents/skills/`. Coding agents read these local copies, never this repository | Run `scripts/install.mjs` against each repository and merge the PR it produces there. Until then that repository keeps the old copy |
+| Shared block, roles, skills (`agents/`, `skills/`) | Each repository's `AGENTS.md`, `.github/agents/`, `.claude/skills/` and `.agents/skills/`. Coding agents read these local copies, never this repository | Automatic: when a merge into `staging` changes the version in `agents/AGENTS-block.md`, the "Roll out shared agent rules" workflow runs `scripts/rollout.mjs`, which opens a story and an install PR in every repository in `agents/rollout-targets.json`. Those PRs merge through the usual Reviewer and Builder flow; until then a repository keeps the old copy. So **bump the block version** with any shared change that should roll out |
 | Policy workflows (branch, label, commit, issue sync) | [GemsForge/.github](https://github.com/GemsForge/.github), not here. Each repository's caller workflows run them from the moving `@v1` tag | Release in GemsForge/.github and move `v1` to the new release. Callers pick it up on their next run with no change in the repository |
 | Automations (`agents/automations/`) | The Scrum Master and the work recap hold only a short loader prompt that reads their files here from `staging` on every run | Merging into `staging` is enough; the next run reads it. Only a change to the loader text itself is applied to the scheduled task (see each automation's "The scheduled task's prompt" section) |
 | Account skills (`gemsforge-email`, `gemsforge-studio` and the other business skills) | Saved in the owner's Claude account, not in any repository | Propose the change as a skill update for the owner to save |

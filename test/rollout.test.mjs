@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { apply } from "../scripts/install.mjs";
+import { branchName, readTargets, rolloutRepo, title } from "../scripts/rollout.mjs";
+
+/** A fake GitHub: each checkout is a fresh folder, optionally pre-installed so it is current. */
+function fakeHost({ open = [], current = false, fail } = {}) {
+  const calls = [];
+  return {
+    calls,
+    baseBranch: () => "staging",
+    openRolloutPrs: () => open,
+    checkout: () => {
+      if (fail === "checkout") throw new Error("clone refused\nmore detail");
+      const dir = mkdtempSync(join(tmpdir(), "gf-rollout-test-"));
+      writeFileSync(join(dir, "CLAUDE.md"), "See AGENTS.md.\n");
+      if (current) apply(dir);
+      return dir;
+    },
+    createIssue: (repo, t, body) => (calls.push(["issue", t, body]), 41),
+    setIssueTitle: (repo, n, t) => calls.push(["title", n, t]),
+    commitAndPush: (dir, branch, message) => calls.push(["push", branch, message, readFileSync(join(dir, "CLAUDE.md"), "utf8")]),
+    createPr: (repo, pr) => (calls.push(["pr", pr]), "https://example.test/pr/1"),
+    cleanup: () => calls.push(["cleanup"]),
+  };
+}
+
+test("every target is an owner/repo name, listed once", () => {
+  const targets = readTargets();
+  assert.ok(targets.includes("GemsForge/aura-logbook-api"));
+  assert.ok(!targets.includes("GemsForge/platform"));
+});
+
+test("a repository behind the rules gets a story and a PR into staging", () => {
+  const host = fakeHost();
+  const result = rolloutRepo("GemsForge/x", { version: "v1.2.3", host });
+  assert.equal(result.status, "opened");
+  const push = host.calls.find((c) => c[0] === "push");
+  assert.equal(push[1], "chore/41-install-agent-rules-v1-2-3");
+  assert.equal(push[2], "chore(agents): #41 install shared agent rules v1.2.3");
+  assert.equal(push[3], "@AGENTS.md\n");
+  const { pr } = { pr: host.calls.find((c) => c[0] === "pr")[1] };
+  assert.equal(pr.base, "staging");
+  assert.match(pr.body, /^Closes #41\n/);
+  assert.match(host.calls.find((c) => c[0] === "issue")[2], /## Plan/);
+  assert.ok(host.calls.some((c) => c[0] === "cleanup"));
+});
+
+test("a current repository and an already-open PR are skipped, so reruns open nothing", () => {
+  const current = fakeHost({ current: true });
+  assert.equal(rolloutRepo("GemsForge/x", { version: "v1.2.3", host: current }).status, "current");
+  assert.ok(!current.calls.some((c) => c[0] === "issue"));
+  const open = fakeHost({ open: [{ number: 7, title: title(7, "v1.2.3"), url: "u" }] });
+  assert.equal(rolloutRepo("GemsForge/x", { version: "v1.2.3", host: open }).status, "already open");
+  assert.equal(open.calls.length, 0);
+});
+
+test("an older rollout PR is named as superseded, and a dry run writes nothing", () => {
+  const host = fakeHost({ open: [{ number: 7, title: title(7, "v1.0.0"), url: "u" }] });
+  rolloutRepo("GemsForge/x", { version: "v1.2.3", host });
+  assert.match(host.calls.find((c) => c[0] === "pr")[1].body, /Supersedes #7/);
+  const dry = fakeHost();
+  assert.equal(rolloutRepo("GemsForge/x", { version: "v1.2.3", host: dry, dryRun: true }).status, "would open");
+  assert.ok(!dry.calls.some((c) => ["issue", "push", "pr"].includes(c[0])));
+});
+
+test("a failure is reported on one line and doesn't throw", () => {
+  const result = rolloutRepo("GemsForge/x", { version: "v1.2.3", host: fakeHost({ fail: "checkout" }) });
+  assert.deepEqual(result, { repo: "GemsForge/x", status: "failed", detail: "clone refused" });
+});
+
+test("branch and title follow the shared naming rules", () => {
+  assert.match(branchName(12, "v0.10.0"), /^chore\/12-[a-z0-9-]+$/);
+  assert.match(title(12, "v0.10.0"), /^chore\(agents\): #12 [a-z]/);
+});

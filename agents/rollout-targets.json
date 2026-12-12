@@ -1,0 +1,11 @@
+{
+  "$comment": "Repositories that receive the shared agent rules. scripts/rollout.mjs opens an install PR in each when agents/AGENTS-block.md changes version. Add a repository here through a PR; the RULES_ROLLOUT_TOKEN secret must be able to write to it. GemsForge-LLC repositories are left out for now: a fine-grained token covers one owner, so they need a second token and script support (owner decision, 12 Dec 2026).",
+  "repositories": [
+    "GemsForge/aura-logbook-api",
+    "GemsForge/dev-wiki-api",
+    "GemsForge/GemsForgeAPI",
+    "GemsForge/professional-portfolio",
+    "GemsForge/ui",
+    "GemsForge/repo-template"
+  ]
+}
