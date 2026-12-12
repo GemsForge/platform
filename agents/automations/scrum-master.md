@@ -21,4 +21,4 @@ The automation is attached to the shared SCRUM TEAM Project and follows `agents/
 
 ## Not yet recorded here
 
-The automation's runtime configuration (schedule, tool and prompt) lives outside GitHub today. Record it in this file when it next changes, so the definition no longer depends on one tool's settings.
+The automation's runtime configuration (schedule, tool and prompt) lives outside GitHub today. Record it in this file when it next changes, so the definition no longer depends on one tool's settings. Like every automation, the scheduled task runs its own saved prompt and never reads this repository, so a change here takes effect only once the same text is applied to the task (see the README, "How changes reach other repositories").
