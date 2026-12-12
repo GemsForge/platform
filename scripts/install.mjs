@@ -7,12 +7,17 @@
  * Writes managed files only, and only when their content differs, so a second run changes nothing:
  * - AGENTS.md: the shared block between `gemsforge:agents-block` markers. Text outside the markers is kept.
  *   A new AGENTS.md gets a project section to fill in.
- * - CLAUDE.md: created as a pointer to AGENTS.md when missing; never overwritten.
+ * - CLAUDE.md: created as `@AGENTS.md`, an import that makes Claude Code load AGENTS.md, when missing or when it
+ *   is still the old plain-text pointer (OLD_CLAUDE_POINTERS). Any other CLAUDE.md is the repository's own and is kept.
  * - .github/agents/*.agent.md: the shared roles, marked as managed. Retired roles (RETIRED_ROLES) that
  *   still carry the managed note are deleted; a file without the note is the repository's own and is kept.
- * - .claude/skills/<name>/: the shared skills, marked as managed.
+ * - .claude/skills/<name>/ and .agents/skills/<name>/: the shared skills, marked as managed. Claude Code reads
+ *   the first and Codex the second; both get the same files.
  * - design/: the brief template and skeleton, created only when missing; never overwritten.
  * - .claude/settings.json: sets `attribution` so Claude Code adds no AI attribution. Other keys are kept.
+ *
+ * Run on GemsForge/platform itself (`node scripts/install.mjs .`), it writes only AGENTS.md, CLAUDE.md and
+ * .claude/settings.json: the roles and skills are already in agents/roles/ and skills/, and the platform has no design/.
  *
  * It does not commit, push, or change repository settings. Review the diff and open a PR.
  */
@@ -21,6 +26,16 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const platformRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+/** Where each agent tool discovers repository skills. */
+const SKILL_DIRS = [".claude/skills", ".agents/skills"];
+/**
+ * CLAUDE.md content: an `@` import, so Claude Code loads AGENTS.md at session start. Claude Code reads only
+ * CLAUDE.md when one exists, so a plain sentence pointing at AGENTS.md leaves the shared rules unloaded.
+ */
+const CLAUDE_POINTER = "@AGENTS.md\n";
+/** Pointers earlier versions wrote; a CLAUDE.md that is exactly one of these is upgraded to CLAUDE_POINTER. */
+const OLD_CLAUDE_POINTERS = ["See AGENTS.md."];
+
 const START = "<!-- gemsforge:agents-block:start";
 const END = "<!-- gemsforge:agents-block:end -->";
 
@@ -113,12 +128,17 @@ export function plan(target, root = platformRoot) {
     content: mergeAgents(existsSync(agentsPath) ? readFileSync(agentsPath, "utf8") : null, block),
   });
   const claude = join(target, "CLAUDE.md");
-  if (!existsSync(claude)) writes.push({ path: claude, content: "See AGENTS.md.\n" });
+  const claudeText = existsSync(claude) ? readFileSync(claude, "utf8") : null;
+  if (claudeText === null || OLD_CLAUDE_POINTERS.includes(claudeText.trim())) {
+    writes.push({ path: claude, content: CLAUDE_POINTER });
+  }
   const settingsPath = join(target, ".claude/settings.json");
   writes.push({
     path: settingsPath,
     content: mergeSettings(existsSync(settingsPath) ? readFileSync(settingsPath, "utf8") : null),
   });
+  // The platform is its own source: copying roles, skills and the design skeleton into it would only add drift.
+  if (resolve(target) === resolve(root)) return { version, writes };
 
   for (const file of listFiles(join(root, "agents/roles"))) {
     const source = relative(root, file);
@@ -130,10 +150,11 @@ export function plan(target, root = platformRoot) {
   for (const file of listFiles(join(root, "skills"))) {
     const source = relative(root, file);
     const text = readFileSync(file, "utf8");
-    writes.push({
-      path: join(target, ".claude/skills", relative(join(root, "skills"), file)),
-      content: file.endsWith(".md") ? markManaged(text, version, source) : text,
-    });
+    const content = file.endsWith(".md") ? markManaged(text, version, source) : text;
+    // Same skill for every agent: Claude Code looks in .claude/skills, Codex in .agents/skills.
+    for (const dir of SKILL_DIRS) {
+      writes.push({ path: join(target, dir, relative(join(root, "skills"), file)), content });
+    }
   }
   for (const name of RETIRED_ROLES) {
     const path = join(target, ".github/agents", name);

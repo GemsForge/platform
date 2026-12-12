@@ -1,4 +1,4 @@
-# 0006. Every document is scannable
+# 0007. Every document is scannable
 
 **Status:** Accepted
 **Date:** 2026-12-12

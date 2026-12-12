@@ -3,7 +3,8 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync, mkdi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { apply, mergeAgents } from "../scripts/install.mjs";
+import { fileURLToPath } from "node:url";
+import { apply, mergeAgents, readBlock } from "../scripts/install.mjs";
 
 const fresh = () => mkdtempSync(join(tmpdir(), "gf-install-"));
 
@@ -14,6 +15,7 @@ test("a second run changes nothing", () => {
   assert.ok(first.changed.includes("CLAUDE.md"));
   assert.ok(first.changed.some((p) => p.startsWith(".github/agents/")));
   assert.ok(first.changed.some((p) => p.startsWith(".claude/skills/")));
+  assert.ok(first.changed.some((p) => p.startsWith(".agents/skills/")));
   assert.ok(first.changed.includes("design/DESIGN-BRIEF.md"));
   assert.deepEqual(apply(dir).changed, []);
 });
@@ -96,4 +98,64 @@ test("retired role files are removed only when the installer wrote them", () => 
   assert.ok(existsSync(join(dir, ".github/agents/builder.agent.md")));
   assert.ok(existsSync(join(dir, ".github/agents/reviewer.agent.md")));
   assert.deepEqual(apply(dir).changed, []);
+});
+
+test("CLAUDE.md imports AGENTS.md, and the old plain-text pointer is upgraded", () => {
+  const dir = fresh();
+  apply(dir);
+  assert.equal(readFileSync(join(dir, "CLAUDE.md"), "utf8"), "@AGENTS.md\n");
+  const old = fresh();
+  writeFileSync(join(old, "CLAUDE.md"), "See AGENTS.md.\n");
+  assert.ok(apply(old).changed.includes("CLAUDE.md"));
+  assert.equal(readFileSync(join(old, "CLAUDE.md"), "utf8"), "@AGENTS.md\n");
+  assert.deepEqual(apply(old).changed, []);
+});
+
+test("the block carries the Code Review Rules heading Codex reads", () => {
+  const dir = fresh();
+  apply(dir);
+  const agents = readFileSync(join(dir, "AGENTS.md"), "utf8");
+  const block = agents.slice(agents.indexOf("gemsforge:agents-block:start"), agents.indexOf("agents-block:end"));
+  assert.match(block, /^## Code Review Rules$/m);
+  assert.match(block, /^### Flag as P0$/m);
+  assert.match(block, /^### Flag as P1$/m);
+  // The project section must still follow the block, so Codex's review section ends at it.
+  assert.ok(agents.indexOf("## Project section") > agents.indexOf("## Code Review Rules"));
+});
+
+test("Codex and Claude Code get the same skill files", () => {
+  const dir = fresh();
+  apply(dir);
+  const list = (root) => readdirSync(root, { recursive: true }).filter((f) => !f.endsWith("/")).sort();
+  const claude = list(join(dir, ".claude/skills"));
+  assert.deepEqual(list(join(dir, ".agents/skills")), claude);
+  assert.ok(claude.includes(join("verify-ui", "scripts", "record.mjs")));
+  assert.equal(
+    readFileSync(join(dir, ".agents/skills/verify-ui/SKILL.md"), "utf8"),
+    readFileSync(join(dir, ".claude/skills/verify-ui/SKILL.md"), "utf8"),
+  );
+  assert.equal(
+    readFileSync(join(dir, ".agents/skills/verify-ui/scripts/record.mjs"), "utf8"),
+    readFileSync(join(dir, ".claude/skills/verify-ui/scripts/record.mjs"), "utf8"),
+  );
+});
+
+test("run on the platform itself, it writes only AGENTS.md, CLAUDE.md and .claude/settings.json", () => {
+  const root = fresh();
+  for (const dir of ["agents/roles", "skills/demo", "templates/design"]) mkdirSync(join(root, dir), { recursive: true });
+  writeFileSync(join(root, "agents/AGENTS-block.md"), "<!-- gemsforge:agents-block:start v9.9.9 -->\nrules\n<!-- gemsforge:agents-block:end -->\n");
+  writeFileSync(join(root, "agents/roles/builder.agent.md"), "# Builder\n");
+  writeFileSync(join(root, "skills/demo/SKILL.md"), "# Demo\n");
+  for (const name of ["DESIGN-BRIEF.md", "design-prompt.md"]) writeFileSync(join(root, "templates/design", name), "x\n");
+  const { changed } = apply(root, { root });
+  assert.deepEqual(changed.sort(), [".claude/settings.json", "AGENTS.md", "CLAUDE.md"]);
+});
+
+test("the platform's own AGENTS.md carries the current shared block (run `node scripts/install.mjs .` after editing it)", () => {
+  const repo = fileURLToPath(new URL("..", import.meta.url)); // not import.meta.dirname: that needs Node 20.11+
+  const { block } = readBlock(repo);
+  const own = readFileSync(join(repo, "AGENTS.md"), "utf8");
+  assert.ok(own.includes(block), "AGENTS.md block differs from agents/AGENTS-block.md");
+  assert.equal(readFileSync(join(repo, "CLAUDE.md"), "utf8"), "@AGENTS.md\n");
+  assert.equal(apply(repo, { dryRun: true }).changed.length, 0);
 });
