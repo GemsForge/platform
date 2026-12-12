@@ -12,9 +12,9 @@ description: Draw every diagram, flowchart, timeline, chart or visual asset in t
 **How a visual gets made**
 
 ```mermaid
-%%{init: {"theme":"base","themeVariables":{"fontFamily":"Comfortaa, Verdana, sans-serif","primaryColor":"#f4f4f2","primaryTextColor":"#1f2a22","primaryBorderColor":"#365e3c","lineColor":"#365e3c","edgeLabelBackground":"#ffffff"}}}%%
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Comfortaa, Verdana, sans-serif","fontSize":"15px","background":"#ffffff","textColor":"#1f2a22","primaryColor":"#f4f4f2","primaryTextColor":"#1f2a22","primaryBorderColor":"#365e3c","secondaryColor":"#ffffff","secondaryTextColor":"#1f2a22","secondaryBorderColor":"#5f6b66","tertiaryColor":"#ffffff","tertiaryTextColor":"#1f2a22","tertiaryBorderColor":"#5f6b66","lineColor":"#365e3c","clusterBkg":"#ffffff","clusterBorder":"#5f6b66","titleColor":"#1f2a22","edgeLabelBackground":"#ffffff","nodeTextColor":"#1f2a22","cScale0":"#365e3c","cScaleLabel0":"#ffffff","cScale1":"#e3ede4","cScaleLabel1":"#1f2a22","cScale2":"#f4f4f2","cScaleLabel2":"#1f2a22","cScale3":"#e3ede4","cScaleLabel3":"#1f2a22","cScale4":"#f4f4f2","cScaleLabel4":"#1f2a22","cScale5":"#e3ede4","cScaleLabel5":"#1f2a22","cScale6":"#f4f4f2","cScaleLabel6":"#1f2a22","cScale7":"#e3ede4","cScaleLabel7":"#1f2a22","cScale8":"#f4f4f2","cScaleLabel8":"#1f2a22","cScale9":"#e3ede4","cScaleLabel9":"#1f2a22","cScale10":"#f4f4f2","cScaleLabel10":"#1f2a22","cScale11":"#e3ede4","cScaleLabel11":"#1f2a22","cScalePeer0":"#365e3c","cScalePeer1":"#365e3c","cScalePeer2":"#365e3c","cScalePeer3":"#365e3c","cScalePeer4":"#365e3c","cScalePeer5":"#365e3c","cScalePeer6":"#365e3c","cScalePeer7":"#365e3c","cScalePeer8":"#365e3c","cScalePeer9":"#365e3c","cScalePeer10":"#365e3c","cScalePeer11":"#365e3c","cScaleInv0":"#365e3c","cScaleInv1":"#365e3c","cScaleInv2":"#365e3c","cScaleInv3":"#365e3c","cScaleInv4":"#365e3c","cScaleInv5":"#365e3c","cScaleInv6":"#365e3c","cScaleInv7":"#365e3c","cScaleInv8":"#365e3c","cScaleInv9":"#365e3c","cScaleInv10":"#365e3c","cScaleInv11":"#365e3c"},"flowchart":{"curve":"linear","padding":14,"nodeSpacing":36,"rankSpacing":44,"htmlLabels":true,"wrappingWidth":300,"useMaxWidth":false},"themeCSS":".cluster-label, .cluster-label span, .titleText, .section text, b, strong { font-family: Georgia, 'Times New Roman', serif; } .cluster-label span { font-weight: 700; } .edgeLabel { color: #5f6b66; } .eventWrapper { filter: none; }","timeline":{"useMaxWidth":false,"padding":8}}}%%
 flowchart LR
-  A([Pick a pattern]) --> B[Write the Mermaid]
+  A[Pick a pattern] --> B[Write the Mermaid]
   B --> C{check-visual passes?}
   C -- no --> B
   C -- yes --> D[Render and look]
@@ -33,10 +33,10 @@ flowchart LR
 | Pattern | File | Use for | Direction |
 |---|---|---|---|
 | **Process flow** | `patterns/process-flow.mmd` | Procedures, SOPs, any 3+ step process | Top to bottom |
-| **Hierarchy tree** | `patterns/hierarchy-tree.mmd` | Goals, orgs, folders, parent/child | Top to bottom; group by system with subgraphs |
+| **Hierarchy tree** | `patterns/hierarchy-tree.mmd` | Goals, orgs, folders, parent/child | Top to bottom tree; one box per child, no subgraphs |
 | **Data flow** | `patterns/data-flow.mmd` | Source → store → screen, integrations | Left to right |
 | **Timeline** | `patterns/timeline.mmd` | Phases, release plans, history | Left to right, past first |
-| **Worked example** | `examples/goal-hierarchy.mmd` | Scope → Goal → Project → board → milestone → stories | Subgraphs per system |
+| **Worked example** | `examples/goal-hierarchy.mmd` | A real goal: Scope → Goal → Project → board → milestone → one box per story | Top to bottom tree |
 
 ## 2. Brand theme
 
@@ -67,6 +67,7 @@ flowchart LR
 | **On palette** | Every hex colour is in the brand table | `check-visual.mjs` |
 | **Small** | 12 boxes at most (12 events for timelines); split bigger ones | `check-visual.mjs` |
 | **Short labels** | Each label line 6 words or fewer, 3 lines at most; first line is the label in `<b>`, second line is where it lives or what it is | `check-visual.mjs` |
+| **Plain layout** | Rectangles (a cylinder only for a data store; no rounded or pill shapes), straight lines, top to bottom for anything with levels; show real items (story numbers, names) rather than generic labels | Your look at the image |
 | **One lead** | Exactly one `:::key` box: where the reader starts | Your look at the image |
 | **Readable** | Text at least 13 px at the size it's shown; no overlaps or crossing tangles | Your look at the image |
 | **Safe to share** | No secrets, account IDs, client data or personal details; images may sit at a public-if-you-know-the-link URL | You |
