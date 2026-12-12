@@ -1,4 +1,4 @@
-<!-- gemsforge:agents-block:start v0.10.0 (managed by GemsForge/platform; edit it there, not here) -->
+<!-- gemsforge:agents-block:start v0.11.0 (managed by GemsForge/platform; edit it there, not here) -->
 ## GemsForge shared rules
 
 These rules apply in every GemsForge repository and to every AI agent (Claude Code, Codex or any other). The project section of this file adds local facts: stack, commands, environments, release branch. Where the two differ, the **project section wins** for local facts, and **this block wins** for safety and approval boundaries.
@@ -8,7 +8,7 @@ Source of truth: [GemsForge/platform](https://github.com/GemsForge/platform). Pa
 ### Roles
 Three roles (owner decision, 12 Dec 2026, `decisions/0004`): the **Builder** (`builder.agent.md`) writes and plans the story, designs, builds, keeps repository policy and merges into `staging`; the **Reviewer** (`reviewer.agent.md`, also called QA or QA-PP) reviews every story PR, records the verdict and never merges; the **Owner** decides, reviews `staging` and approves releases. The Scrum Master is an automation, not a role (`agents/automations/scrum-master.md`).
 - **Read your role file before you act:** `.github/agents/builder.agent.md` when you build, `.github/agents/reviewer.agent.md` when you review. Your tool may not load them by itself (Codex doesn't); this block is not a substitute for them.
-- **Skills** named in this block (`refine-story`, `verify-ui`, `design-brief`, `setup-repo-board`) are folders with a `SKILL.md`: `.agents/skills/<name>/` for Codex and `.claude/skills/<name>/` for Claude Code, whichever exists. If your tool doesn't load skills, open the `SKILL.md` and follow it.
+- **Skills** named in this block (`refine-story`, `verify-ui`, `design-brief`, `setup-repo-board`, `gemsforge-visuals`) are folders with a `SKILL.md`: `.agents/skills/<name>/` for Codex and `.claude/skills/<name>/` for Claude Code, whichever exists. If your tool doesn't load skills, open the `SKILL.md` and follow it.
 - **Platform paths** (`standards/…`, `decisions/…`, `agents/…`) aren't in this repository. GemsForge/platform is public: read them at `https://github.com/GemsForge/platform/blob/staging/<path>`. The rules you need every time are in this block.
 
 ### Work only from a story
@@ -42,6 +42,7 @@ Three roles (owner decision, 12 Dec 2026, `decisions/0004`): the **Builder** (`b
 - Run this repository's checks (lint, type check, tests, build) for what you changed, and name the exact commands and results.
 - UI work: follow the `verify-ui` skill before reporting (installed in `.claude/skills/verify-ui/` for Claude Code and `.agents/skills/verify-ui/` for Codex; same files). Render, screenshot at desktop and phone widths, run axe, test keyboard access, compare with `design/DESIGN-BRIEF.md` (never-list) and the prototype or catalog story, record a short demo video of the change, fix and retest, and end with its "UI self-check" checklist.
 - Design work: follow the `design-brief` skill; read the brief in full first.
+- Visuals: any diagram, flowchart, timeline, chart or image you make (in a PR, issue, doc, Notion page, chat or app) follows the `gemsforge-visuals` skill without being asked: brand Mermaid theme, title and caption, `check-visual.mjs`, render and look at the image. Default Mermaid or chat colours are a defect. A client's deliverable uses the client's brand.
 - If a check can't run, say exactly what was not verified. Never present unverified work as complete.
 
 ### Evidence: screenshots and demo video (every agent, every UI change)
