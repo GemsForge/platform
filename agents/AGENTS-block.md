@@ -1,4 +1,4 @@
-<!-- gemsforge:agents-block:start v0.4.0 (managed by GemsForge/platform; edit it there, not here) -->
+<!-- gemsforge:agents-block:start v0.5.0 (managed by GemsForge/platform; edit it there, not here) -->
 ## GemsForge shared rules
 
 These rules apply in every GemsForge repository and to every AI agent (Claude Code, Codex or any other). The project section of this file adds local facts: stack, commands, environments, release branch. Where the two differ, the **project section wins** for local facts, and **this block wins** for safety and approval boundaries.
@@ -50,8 +50,17 @@ Source of truth: [GemsForge/platform](https://github.com/GemsForge/platform). Pa
 
 Use semantic tokens (`--surface`, `--ink`, `--accent`, …), not raw hex colours. Product and client themes map those tokens; they never redefine the GemsForge brand layer.
 
+### Record decisions where they live
+- When the owner decides something (in chat, on a decision card, or in an issue or PR comment), write it in the same session to the file that decision governs, with the date and a link to where it was decided:
+  - **Engineering-wide:** `decisions/` or `standards/` in GemsForge/platform.
+  - **One product or repository:** its story, PR or that repository's docs.
+  - **Brand:** the Decision log in `BRAND.md` (Drive › GemsForge Templates).
+  - **A business template, process or workspace:** that template, or the Notion page it lives on.
+- AI memory, chat history and handoff notes may point to a decision, never be its only copy. A draft or "proposed" entry doesn't count as recorded.
+- If you can't write to the home (no access, or it needs a PR the owner must approve), say so in the delivery report and name the file and the step.
+
 ### Communication
 - Lead with the outcome. Separate verified facts, assumptions, recommendations and confirmed decisions.
-- Delivery report: what changed, files, checks run with results, what remains, decisions and assumptions, and how it connects.
+- Delivery report: what changed, files, checks run with results, what remains, decisions and assumptions (with where each decision is recorded), and how it connects.
 - **How it connects** (required whenever an app, automation, script, workflow or integration is built, changed or explained): what triggers it, what it reads, what it writes, where the live copy runs (installed copy in a repo, scheduled task prompt, Apps Script project, deployed Worker), and whether merging the change reaches that live copy. If it doesn't, name the step that does and who takes it. Never assume a repository, document or template is read live; see the platform README, "How changes reach other repositories".
 <!-- gemsforge:agents-block:end -->
