@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Record a short demo video of a UI change for the owner to watch before anything merges.
 // Usage: node record.mjs <url> <out.mp4> [--steps steps.mjs] [--crop <css selector>]
-//          [--viewport 1280x800] [--scheme light|dark] [--max 45] [--allow-network]
+//          [--viewport 1280x800] [--scheme light|dark] [--max 45] [--allow-network] [--frames]
 //
 // The steps module (optional) drives the change on screen. It may export:
 //   setup(context)   before the page opens: stub the network with synthetic data (context.route)
@@ -11,6 +11,8 @@
 // own server serves synthetic data.
 // --crop measures the element once, after load, and trims the frames before that; keep it in view.
 // Needs `playwright` or `playwright-core` resolvable from the current project, and ffmpeg on PATH.
+// If Playwright's own video recorder is unavailable (its ffmpeg download can be blocked by a proxy),
+// the script falls back to screenshots every 200 ms stitched by the system ffmpeg (--frames forces this).
 // Set CHROME_PATH to use an installed Chrome instead of Playwright's own browser.
 // Synthetic data only: never record real accounts, secrets, account IDs or personal data.
 import { execFileSync } from "node:child_process";
@@ -20,7 +22,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const USAGE = "Usage: node record.mjs <url> <out.mp4> [--steps steps.mjs] [--crop selector] [--viewport WxH] [--scheme light|dark] [--max 45] [--allow-network]";
+const USAGE = "Usage: node record.mjs <url> <out.mp4> [--steps steps.mjs] [--crop selector] [--viewport WxH] [--scheme light|dark] [--max 45] [--allow-network] [--frames]";
 const usage = (why) => {
   if (why) console.error(why);
   console.error(USAGE);
@@ -41,6 +43,7 @@ const opt = (name, fallback) => {
   return value;
 };
 const allowNetwork = flag("allow-network");
+const forceFrames = flag("frames");
 const stepsPath = opt("steps");
 const crop = opt("crop");
 const viewport = opt("viewport", "1280x800");
@@ -64,18 +67,26 @@ const steps = stepsPath ? await import(pathToFileURL(resolve(stepsPath)).href) :
 mkdirSync(dirname(resolve(out)), { recursive: true });
 const videoDir = mkdtempSync(join(tmpdir(), "demo-video-"));
 const blocked = new Set();
-let webm;
 let box = null;
 let trimStart = 0;
 let seconds = 0;
+let input; // ffmpeg input arguments
 try {
   const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
   try {
-    const context = await browser.newContext({
-      viewport: { width: vw, height: vh },
-      colorScheme,
-      recordVideo: { dir: videoDir, size: { width: vw, height: vh } },
-    });
+    const contextOptions = { viewport: { width: vw, height: vh }, colorScheme, reducedMotion: "no-preference" };
+    let context;
+    let frames = false; // true: no Playwright video, take screenshots instead
+    try {
+      if (forceFrames) throw new Error("--frames given");
+      context = await browser.newContext({ ...contextOptions, recordVideo: { dir: videoDir, size: { width: vw, height: vh } } });
+      await (await context.newPage()).close(); // fails here when Playwright's ffmpeg is missing
+    } catch (e) {
+      if (context) await context.close().catch(() => {});
+      console.error(`Playwright video unavailable (${e.message.split("\n")[0]}); recording screenshots every 200 ms instead.`);
+      context = await browser.newContext(contextOptions);
+      frames = true;
+    }
     if (!allowNetwork) {
       // Registered first, so it runs last: only requests the steps file didn't handle reach it.
       await context.route("**/*", (route) => {
@@ -104,11 +115,34 @@ try {
       if (!box) throw new Error(`--crop ${crop}: element not visible`);
       trimStart = (Date.now() - started) / 1000; // drop the frames from before the scroll
     }
-    await page.waitForTimeout(800); // let the first frame settle so the video opens on the real screen
-    if (steps.default) await steps.default(page);
-    await page.waitForTimeout(800);
-    seconds = (Date.now() - started) / 1000 - trimStart;
-    webm = await page.video().path();
+    let shooting = false;
+    let shots = 0;
+    const shooter = frames && (async () => {
+      shooting = true;
+      while (shooting) {
+        const next = Date.now() + 200;
+        await page.screenshot({ path: join(videoDir, `f${String(shots++).padStart(5, "0")}.png`) });
+        await new Promise((r) => setTimeout(r, Math.max(0, next - Date.now())));
+      }
+    })();
+    const shootStart = Date.now();
+    try {
+      await page.waitForTimeout(800); // let the first frame settle so the video opens on the real screen
+      if (steps.default) await steps.default(page);
+      await page.waitForTimeout(800);
+    } finally {
+      shooting = false;
+      if (shooter) await shooter;
+    }
+    if (frames) {
+      seconds = (Date.now() - shootStart) / 1000;
+      // Frame rate from the real capture pace, so the video plays at real speed.
+      input = ["-framerate", (shots / seconds).toFixed(3), "-i", join(videoDir, "f%05d.png")];
+      trimStart = 0;
+    } else {
+      seconds = (Date.now() - started) / 1000 - trimStart;
+      input = ["-i", await page.video().path()];
+    }
     await context.close(); // finishes writing the video file
   } finally {
     await browser.close();
@@ -122,16 +156,16 @@ try {
   }
   filters.push("scale=trunc(iw/2)*2:trunc(ih/2)*2");
   try {
-    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", webm, "-ss", trimStart.toFixed(2), "-t", String(maxSeconds),
-      "-vf", filters.join(","), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an", resolve(out)],
+    execFileSync("ffmpeg", ["-y", "-loglevel", "error", ...input, "-ss", trimStart.toFixed(2), "-t", String(maxSeconds),
+      "-vf", filters.join(","), "-r", "24", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an", resolve(out)],
       { stdio: "inherit" });
   } catch {
-    if (box) {
+    if (box || input[0] !== "-i") {
       // An uncropped recording could show parts of the screen the crop was meant to leave out.
-      console.error("ffmpeg failed or is missing, and --crop needs it; no video was saved. Install ffmpeg and run again.");
+      console.error("ffmpeg failed or is missing, and this recording needs it; no video was saved. Install ffmpeg and run again.");
     } else {
       const fallback = resolve(out).replace(/\.mp4$/i, "") + ".webm";
-      renameSync(webm, fallback);
+      renameSync(input[1], fallback);
       console.error(`ffmpeg failed or is missing; kept the raw WebM at ${fallback}.`);
     }
     process.exitCode = 1;
