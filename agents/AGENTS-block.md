@@ -1,4 +1,4 @@
-<!-- gemsforge:agents-block:start v0.7.0 (managed by GemsForge/platform; edit it there, not here) -->
+<!-- gemsforge:agents-block:start v0.9.0 (managed by GemsForge/platform; edit it there, not here) -->
 ## GemsForge shared rules
 
 These rules apply in every GemsForge repository and to every AI agent (Claude Code, Codex or any other). The project section of this file adds local facts: stack, commands, environments, release branch. Where the two differ, the **project section wins** for local facts, and **this block wins** for safety and approval boundaries.
@@ -7,6 +7,9 @@ Source of truth: [GemsForge/platform](https://github.com/GemsForge/platform). Pa
 
 ### Roles
 Three roles (owner decision, 12 Dec 2026, `decisions/0004`): the **Builder** (`builder.agent.md`) writes and plans the story, designs, builds, keeps repository policy and merges into `staging`; the **Reviewer** (`reviewer.agent.md`, also called QA or QA-PP) reviews every story PR, records the verdict and never merges; the **Owner** decides, reviews `staging` and approves releases. The Scrum Master is an automation, not a role (`agents/automations/scrum-master.md`).
+- **Read your role file before you act:** `.github/agents/builder.agent.md` when you build, `.github/agents/reviewer.agent.md` when you review. Your tool may not load them by itself (Codex doesn't); this block is not a substitute for them.
+- **Skills** named in this block (`refine-story`, `verify-ui`, `design-brief`, `setup-repo-board`) are folders with a `SKILL.md`: `.agents/skills/<name>/` for Codex and `.claude/skills/<name>/` for Claude Code, whichever exists. If your tool doesn't load skills, open the `SKILL.md` and follow it.
+- **Platform paths** (`standards/…`, `decisions/…`, `agents/…`) aren't in this repository. GemsForge/platform is public: read them at `https://github.com/GemsForge/platform/blob/staging/<path>`. The rules you need every time are in this block.
 
 ### Work only from a story
 - Every change starts from a GitHub issue. The owner gives the goal, in a story or in plain words in a chat; when the owner gives it in words, the agent writes the story itself (**Story**, **Outcome**, optional **Acceptance criteria** and **Notes**, the default Story template in GemsForge/.github), quotes the owner's request in Notes, and goes ahead without asking for approval of the story. Create stories with the shared story script and this repository's own milestone and Project.
@@ -46,6 +49,14 @@ Three roles (owner decision, 12 Dec 2026, `decisions/0004`): the **Builder** (`b
 - Migrations and imports are preview-first, approval-gated and backed up, and are tested on a copy before touching real data.
 - Existing code is never authorization to run a destructive operation.
 
+### Working rules and definition of done (see `standards/definition-of-done.md`)
+- **Keep what works.** Preserve existing behavior unless the story authorizes the change; name any behavior you changed in the PR.
+- **Fix causes, not symptoms.** Find the root cause before you patch, and fix the defects you find before you report, or list them as open.
+- **Decide routine choices yourself** within the story's scope. Ask the owner only when an ambiguity changes architecture, security, cost or what the feature is meant to do; then state the smallest safe assumption and the exact decision needed.
+- **No unnecessary dependencies or frameworks.** Use what the repository already has; justify any new dependency in the PR (a new major one needs the owner).
+- **Done for review** means: every acceptance criterion met or its exception documented; existing behavior preserved; this repository's checks pass with commands and results named; UI inspected in a running app (`verify-ui`); accessibility, responsive behavior, privacy and security reviewed; docs changed with the behavior; and a delivery report that names anything not verified and any owner approval still needed.
+- **Done** means the Reviewer approved, the Builder merged into `staging` and the story closed. Implementation, verification, deployment and acceptance are separate states: report each one with evidence.
+
 ### Design contract locations
 | File | Purpose |
 |---|---|
@@ -70,4 +81,28 @@ Use semantic tokens (`--surface`, `--ink`, `--accent`, …), not raw hex colours
 - Lead with the outcome. Separate verified facts, assumptions, recommendations and confirmed decisions.
 - Delivery report: what changed, files, checks run with results, what remains, decisions and assumptions (with where each decision is recorded), and how it connects.
 - **How it connects** (required whenever an app, automation, script, workflow or integration is built, changed or explained): what triggers it, what it reads, what it writes, where the live copy runs (installed copy in a repo, scheduled task prompt, Apps Script project, deployed Worker), and whether merging the change reaches that live copy. If it doesn't, name the step that does and who takes it. Never assume a repository, document or template is read live; see the platform README, "How changes reach other repositories".
+
+## Code Review Rules
+Codex reads this section when it reviews a pull request; the Reviewer (`reviewer.agent.md`) uses it as its checklist too. Review the diff against its linked story (the `## Plan` acceptance criteria) and the rules above. A repository's project section may add rules under `### Code Review Rules (this repository)`.
+
+### Flag as P0
+- Secrets, tokens, credentials, client data or personal data in code, fixtures, logs, screenshots or docs.
+- A migration, import or cleanup that can destroy or corrupt real data without preview, backup and the owner's approval.
+- An authentication or authorization bypass, injection, or private data exposed to the wrong user.
+
+### Flag as P1
+- A story PR that doesn't target `staging`, or a PR into `master`/`main` that isn't a `chore/<issue>-release-<date>` release PR.
+- A title not in `type(scope): #issue imperative description` form, a body without `Closes #<issue>`, or no linked story.
+- AI attribution in commits: AI co-author trailers, session links, or an AI name as author.
+- Existing behavior changed or broken without the story authorizing it, or an acceptance criterion with no test or verification step.
+- Verification claimed but not shown: no commands and results, or a UI change without screenshots, accessibility check and demo video (or a stated reason there is none).
+- UI: raw hex colours instead of semantic tokens, hand edits to generated `design/tokens.css`, a parallel component where a shared one exists, missing accessible names, labels or keyboard access.
+- A new dependency without a reason, or a new major dependency without the owner's approval.
+- .NET data access other than Dapper (EF Core only for ASP.NET Identity).
+- A changed public contract or behavior without an accurate documentation comment, or docs left stale.
+- Unrelated changes mixed into the story's PR.
+
+### Don't flag
+- Style the linter or formatter already enforces.
+- A "Generated by" footer on the PR body or comments that the cloud environment added (the footer-cleanup workflow removes it); flag it only in commits.
 <!-- gemsforge:agents-block:end -->

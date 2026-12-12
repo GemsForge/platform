@@ -97,3 +97,15 @@ test("retired role files are removed only when the installer wrote them", () => 
   assert.ok(existsSync(join(dir, ".github/agents/reviewer.agent.md")));
   assert.deepEqual(apply(dir).changed, []);
 });
+
+test("the block carries the Code Review Rules heading Codex reads", () => {
+  const dir = fresh();
+  apply(dir);
+  const agents = readFileSync(join(dir, "AGENTS.md"), "utf8");
+  const block = agents.slice(agents.indexOf("gemsforge:agents-block:start"), agents.indexOf("agents-block:end"));
+  assert.match(block, /^## Code Review Rules$/m);
+  assert.match(block, /^### Flag as P0$/m);
+  assert.match(block, /^### Flag as P1$/m);
+  // The project section must still follow the block, so Codex's review section ends at it.
+  assert.ok(agents.indexOf("## Project section") > agents.indexOf("## Code Review Rules"));
+});
