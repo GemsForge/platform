@@ -41,7 +41,8 @@
 ## 3. How visuals are made
 
 - **Notion and GitHub:** a `mermaid` code block, which both render natively.
-- **Google Docs:** the Mermaid source is rendered to an image and inserted with a bold title and caption; the Mermaid source is kept beside it (repo or Notion copy) so it can be edited.
+- **Google Docs:** the Mermaid source is rendered to a PNG and inserted with a bold title and caption; the Mermaid source is kept beside it (repo or Notion copy) so it can be edited.
+- **Where Google Docs images live** (decided 12 Dec 2026, owner decision card): on the portfolio Worker under an unguessable path, `/charts/<random id>.png`. Docs copy the image in once when it is inserted. Anyone holding the exact link can view the chart, so charts never show secrets, client data or personal details. No index page lists them.
 - **Style:** brand greens (#365e3c lines and borders, #e3ede4 fills, #1f2a22 text); top-to-bottom for procedures, left-to-right for data flows; 12 boxes at most, split bigger flows.
 
 ## 4. Example
