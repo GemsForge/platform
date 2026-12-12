@@ -67,7 +67,7 @@ flowchart LR
 | **On palette** | Every hex colour is in the brand table | `check-visual.mjs` |
 | **Small** | 12 boxes at most (12 events for timelines); split bigger ones | `check-visual.mjs` |
 | **Short labels** | Each label line 6 words or fewer, 3 lines at most; first line is the label in `<b>`, second line is where it lives or what it is | `check-visual.mjs` |
-| **Plain layout** | Rectangles (a cylinder only for a data store; no rounded or pill shapes), straight lines, top to bottom for anything with levels; show real items (story numbers, names) rather than generic labels | Your look at the image |
+| **Plain layout** | Rectangles (a cylinder only for a data store; no rounded or pill shapes), straight lines, top to bottom for anything with levels; show real items (story numbers, names) rather than generic labels (owner decision, 12 Dec 2026, #88) | Your look at the image |
 | **One lead** | Exactly one `:::key` box: where the reader starts | Your look at the image |
 | **Readable** | Text at least 13 px at the size it's shown; no overlaps or crossing tangles | Your look at the image |
 | **Safe to share** | No secrets, account IDs, client data or personal details; images may sit at a public-if-you-know-the-link URL | You |
