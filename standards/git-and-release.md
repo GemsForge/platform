@@ -4,15 +4,15 @@
 - Branch: `<type>/<issue>-<short-description>`; types `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `ci`.
 - Commit subject and PR title: `type(scope): #issue imperative description`. PR body: `Closes #<issue>`.
 - PR bases: the default branch, or `ALLOWED_BASE_BRANCHES` when a repository sets it.
-- No AI attribution on GitHub: no AI co-author or `Claude-Session` trailers, no "Generated with/by" lines or session links in PRs, issues or comments, and no AI name as commit author or committer. Commits use the repository owner's git identity.
+- No AI attribution on GitHub: no AI co-author or `Claude-Session` trailers, no "Generated with/by" lines or session links in PRs, issues or comments, and no AI name as commit author or committer. Commits use the repository owner's git identity. Work runs in cloud sessions; a footer a cloud environment appends to an issue, PR or comment doesn't block the work, and the GemsForge/.github footer-cleanup workflow removes it (owner decision, 12 Dec 2026).
 - Tools that add attribution by default are configured off: for Claude Code, `.claude/settings.json` has `"attribution": {"commit": "", "pr": "", "sessionUrl": false}` (installed by `scripts/install.mjs`); on each machine, set the same in `~/.claude/settings.json`.
 - Never commit to a default or release branch directly; never force-push or rewrite shared history.
 
 ## Release model (required in every repository, decision 0002)
 Every repository uses the same three-step flow:
 
-1. **Story branch → `staging`.** Each `<type>/<issue>-…` branch opens a PR into `staging`. Checks run; a human merges.
-2. **`staging` is checked.** Where the repository deploys, merging into `staging` deploys the staging environment and runs a smoke check.
+1. **Story branch → `staging`.** Each `<type>/<issue>-…` branch opens a PR into `staging`. Checks run and the Reviewer records its verdict; once the Reviewer has approved and CI is green, the Builder merges it with a merge commit. No human signs off a story PR into `staging`, and the Reviewer never merges (owner decision, 12 Dec 2026, `decisions/0003`, `decisions/0004`).
+2. **`staging` is checked.** Where the repository deploys, merging into `staging` deploys the staging environment and runs a smoke check. The owner reviews `staging` (pulling it locally or on the staging site) and sends any bugs back as stories.
 3. **Release PR → `master`.** A `chore/<issue>-release-<date>` branch cut from `staging` opens a PR into `master`. A human merges it; that is the production release. The shared branch policy rejects a PR straight from `staging`, so the release branch carries it.
 
 Rules:

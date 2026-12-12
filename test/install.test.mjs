@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -45,7 +45,7 @@ test("project files are never overwritten", () => {
 test("managed files carry the managed note after front matter", () => {
   const dir = fresh();
   apply(dir);
-  const qa = readFileSync(join(dir, ".github/agents/qa.agent.md"), "utf8");
+  const qa = readFileSync(join(dir, ".github/agents/reviewer.agent.md"), "utf8");
   assert.match(qa, /^---\n[\s\S]*?\n---\n<!-- Managed by GemsForge\/platform v/);
 });
 
@@ -79,4 +79,21 @@ test("a dry run reports changes and writes nothing", () => {
   const result = apply(dir, { dryRun: true });
   assert.ok(result.changed.includes("AGENTS.md"));
   assert.deepEqual(readdirSync(dir), []);
+});
+
+test("retired role files are removed only when the installer wrote them", () => {
+  const dir = fresh();
+  mkdirSync(join(dir, ".github/agents"), { recursive: true });
+  writeFileSync(join(dir, ".github/agents/qa.agent.md"), "---\nname: QA\n---\n<!-- Managed by GemsForge/platform v0.6.0 (agents/roles/qa.agent.md). Edit it there, not here. -->\nold\n");
+  writeFileSync(join(dir, ".github/agents/ux.agent.md"), "a role this repository wrote itself\n");
+  const dry = apply(dir, { dryRun: true });
+  assert.ok(dry.changed.includes(".github/agents/qa.agent.md (removed)"));
+  assert.ok(existsSync(join(dir, ".github/agents/qa.agent.md")));
+  const result = apply(dir);
+  assert.ok(result.changed.includes(".github/agents/qa.agent.md (removed)"));
+  assert.ok(!existsSync(join(dir, ".github/agents/qa.agent.md")));
+  assert.ok(existsSync(join(dir, ".github/agents/ux.agent.md")));
+  assert.ok(existsSync(join(dir, ".github/agents/builder.agent.md")));
+  assert.ok(existsSync(join(dir, ".github/agents/reviewer.agent.md")));
+  assert.deepEqual(apply(dir).changed, []);
 });
