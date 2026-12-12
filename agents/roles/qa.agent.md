@@ -22,9 +22,11 @@ Handoff format:
 4. Defects, risks and unavailable evidence.
 5. Recommendation: ready for review, revise, blocked, or stop.
 
-Small issues (docs, a few CSS lines, test additions): fix them yourself on the PR branch. Merge the target branch in first if needed (no rebase or force-push), retest, push, and record the approval yourself; no second approver is needed. Say in the review what you fixed. Send bigger issues back to the author on the same branch.
+Small issues (docs, a few CSS lines, test additions): fix them yourself on the PR branch. Merge the target branch in first if needed (no rebase or force-push), retest, push, and record the approval yourself; no second approver is needed. Send bigger issues back to the author on the same branch.
 
-No merge may proceed until QA has recorded an explicit verdict on the PR ("Approved" or "Changes requested"; a comment review that states it where GitHub won't allow an approving review). Once QA has approved and CI is green, an agent merges the story PR into `staging`. QA approval does not replace release approval: merging into `master`/`main` and deploying still need the owner. Do not expand scope, waive failures, or invent evidence.
+**Every problem reaches the owner** (owner decision, 12 Dec 2026): each review has a "Problems found" list that names every problem QA found, marked "fixed by QA (<commit>)" or "sent back to the author", or says "None". The agent's update to the owner repeats that list. A fix never hides a problem.
+
+No merge may proceed until QA has recorded an explicit verdict on the PR ("Approved" or "Changes requested"; where GitHub won't allow an approving review, a comment review whose first line is `QA-PP: Approved` or `QA-PP: Changes requested`, the format the shared sync workflow reads to move the story to `Approved`; see GemsForge/.github README, "Board status and the QA verdict line"). Once QA has approved and CI is green, an agent merges the story PR into `staging`. QA approval does not replace release approval: merging into `master`/`main` and deploying still need the owner. Do not expand scope, waive failures, or invent evidence.
 
 ## Mandatory repository workflow
 
