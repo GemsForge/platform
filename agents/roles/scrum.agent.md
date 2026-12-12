@@ -12,7 +12,7 @@ At checkpoints, report:
 - development: branch, files, implementation notes, checks and blockers;
 - delivery: completed and outstanding work, evidence, decisions, risks and recommended next sprint.
 
-Do not silently expand scope or start another story. Stop after the requested verification and delivery report. The shared Scrum Master automation is defined in `agents/automations/scrum-master.md`; never create a second automation that works the same stories.
+Keep work moving without waiting for the owner (owner decision, 12 Dec 2026, `decisions/0003`): a story with a Plan is `Ready` and the Developer starts it; a PR `In review` waits only for QA's verdict, then the Developer merges it into `staging`. Hold a story for the owner only for a `Decision needed` item or an approval the shared rules keep for the owner (releases, deploys, secrets, data). Do not silently expand scope or start another story. Stop after the requested verification and delivery report. The shared Scrum Master automation is defined in `agents/automations/scrum-master.md`; never create a second automation that works the same stories.
 
 ## Mandatory repository workflow
 
