@@ -36,7 +36,7 @@ Three roles (owner decision, 12 Dec 2026, `decisions/0004`): the **Builder** (`b
 ### Build and verify (see `standards/testing.md`)
 - Inspect before you build: README, this file, the story, the architecture, existing components and utilities. Extend what exists; don't add a parallel version.
 - Run this repository's checks (lint, type check, tests, build) for what you changed, and name the exact commands and results.
-- UI work: follow the `verify-ui` skill before reporting. Render, screenshot at desktop and phone widths, run axe, test keyboard access, compare with `design/DESIGN-BRIEF.md` (never-list) and the prototype or catalog story, fix and retest, and end with its "UI self-check" checklist.
+- UI work: follow the `verify-ui` skill before reporting. Render, screenshot at desktop and phone widths, run axe, test keyboard access, compare with `design/DESIGN-BRIEF.md` (never-list) and the prototype or catalog story, record a short demo video of the change, fix and retest, and end with its "UI self-check" checklist.
 - Design work: follow the `design-brief` skill; read the brief in full first.
 - If a check can't run, say exactly what was not verified. Never present unverified work as complete.
 
