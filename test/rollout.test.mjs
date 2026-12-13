@@ -4,10 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { apply } from "../scripts/install.mjs";
-import { branchName, readTargets, rolloutRepo, title } from "../scripts/rollout.mjs";
+import { branchName, failureDetail, readTargets, rolloutRepo, title } from "../scripts/rollout.mjs";
 
 /** A fake GitHub: each checkout is a fresh folder, optionally pre-installed so it is current. */
 function fakeHost({ open = [], current = false, fail } = {}) {
+  const failPush = fail === "push";
   const calls = [];
   return {
     calls,
@@ -22,7 +23,8 @@ function fakeHost({ open = [], current = false, fail } = {}) {
     },
     createIssue: (repo, t, body) => (calls.push(["issue", t, body]), 41),
     setIssueTitle: (repo, n, t) => calls.push(["title", n, t]),
-    commitAndPush: (dir, branch, message) => calls.push(["push", branch, message, readFileSync(join(dir, "CLAUDE.md"), "utf8")]),
+    closeIssue: (repo, n, comment) => calls.push(["close", n, comment]),
+    commitAndPush: (dir, branch, message) => (failPush ? (() => { const e = new Error("Command failed: git commit"); e.stderr = "error: gpg failed to sign the data\nsecond line"; throw e; })() : calls.push(["push", branch, message, readFileSync(join(dir, "CLAUDE.md"), "utf8")])),
     createPr: (repo, pr) => (calls.push(["pr", pr]), "https://example.test/pr/1"),
     cleanup: () => calls.push(["cleanup"]),
   };
@@ -67,12 +69,23 @@ test("an older rollout PR is named as superseded, and a dry run writes nothing",
   assert.ok(!dry.calls.some((c) => ["issue", "push", "pr"].includes(c[0])));
 });
 
-test("a failure is reported on one line and doesn't throw", () => {
+test("a failure is reported in one row and doesn't throw", () => {
   const result = rolloutRepo("GemsForge/x", { version: "v1.2.3", host: fakeHost({ fail: "checkout" }) });
-  assert.deepEqual(result, { repo: "GemsForge/x", status: "failed", detail: "clone refused" });
+  assert.deepEqual(result, { repo: "GemsForge/x", status: "failed", detail: "clone refused more detail" });
 });
 
 test("branch and title follow the shared naming rules", () => {
   assert.match(branchName(12, "v0.10.0"), /^chore\/12-[a-z0-9-]+$/);
   assert.match(title(12, "v0.10.0"), /^chore\(agents\): #12 [a-z]/);
+});
+
+test("a failure shows the tool's own error and closes the story it created", () => {
+  const host = fakeHost({ fail: "push" });
+  const result = rolloutRepo("GemsForge/x", { version: "v1.2.3", host });
+  assert.equal(result.status, "failed");
+  assert.equal(result.detail, "error: gpg failed to sign the data second line");
+  const close = host.calls.find((c) => c[0] === "close");
+  assert.equal(close[1], 41);
+  assert.match(close[2], /could not open its PR/);
+  assert.equal(failureDetail(new Error("plain")), "plain");
 });
