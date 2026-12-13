@@ -88,10 +88,10 @@ export function prBody(issue, version, changed, superseded) {
   return `${lines.join("\n")}\n`;
 }
 
-/** One line explaining a failed command: its stderr when it has one, else the error message. Never the command line. */
+/** One line explaining a failed command: its stderr or stdout when it has any (git prints some errors on stdout), else the error message. Never the command line. */
 export function failureDetail(error) {
-  const stderr = String(error?.stderr ?? "").trim();
-  const text = stderr || String(error?.message ?? error);
+  const output = String(error?.stderr ?? "").trim() || String(error?.stdout ?? "").trim();
+  const text = output || String(error?.message ?? error);
   return text.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 2).join(" ").slice(0, 300);
 }
 
@@ -111,6 +111,8 @@ export function rolloutRepo(repo, { version, host, dryRun = false }) {
     dir = host.checkout(repo, base);
     const { changed } = apply(dir, { dryRun });
     if (changed.length === 0) return { repo, status: "current", detail: base };
+    // The installer may only touch files this repository git-ignores (for example `.agents/`); then there is nothing to commit.
+    if (!dryRun && !host.hasChanges(dir)) return { repo, status: "current", detail: `${base}; only git-ignored files differ` };
     if (dryRun) return { repo, status: "would open", detail: `${changed.length} file(s) into ${base}` };
     issue = host.createIssue(repo, `chore(agents): ${marker(version)}`, storyBody(version, base, changed));
     host.setIssueTitle(repo, issue, title(issue, version));
@@ -167,6 +169,10 @@ export function githubHost() {
     },
     setIssueTitle(repo, issue, issueTitle) {
       gh("api", "-X", "PATCH", `repos/${repo}/issues/${issue}`, "-f", `title=${issueTitle}`, "--silent");
+    },
+    hasChanges(dir) {
+      git(dir, "add", "-A");
+      return git(dir, "status", "--porcelain") !== "";
     },
     commitAndPush(dir, branch, message) {
       git(dir, "checkout", "--quiet", "-b", branch);

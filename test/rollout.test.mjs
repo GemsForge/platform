@@ -7,7 +7,7 @@ import { apply } from "../scripts/install.mjs";
 import { branchName, failureDetail, readTargets, rolloutRepo, title } from "../scripts/rollout.mjs";
 
 /** A fake GitHub: each checkout is a fresh folder, optionally pre-installed so it is current. */
-function fakeHost({ open = [], current = false, fail } = {}) {
+function fakeHost({ open = [], current = false, fail, ignored = false } = {}) {
   const failPush = fail === "push";
   const calls = [];
   return {
@@ -23,6 +23,7 @@ function fakeHost({ open = [], current = false, fail } = {}) {
     },
     createIssue: (repo, t, body) => (calls.push(["issue", t, body]), 41),
     setIssueTitle: (repo, n, t) => calls.push(["title", n, t]),
+    hasChanges: () => !ignored,
     closeIssue: (repo, n, comment) => calls.push(["close", n, comment]),
     commitAndPush: (dir, branch, message) => (failPush ? (() => { const e = new Error("Command failed: git commit"); e.stderr = "error: gpg failed to sign the data\nsecond line"; throw e; })() : calls.push(["push", branch, message, readFileSync(join(dir, "CLAUDE.md"), "utf8")])),
     createPr: (repo, pr) => (calls.push(["pr", pr]), "https://example.test/pr/1"),
@@ -88,4 +89,14 @@ test("a failure shows the tool's own error and closes the story it created", () 
   assert.equal(close[1], 41);
   assert.match(close[2], /could not open its PR/);
   assert.equal(failureDetail(new Error("plain")), "plain");
+});
+
+test("a repository whose only differences are git-ignored is current and gets no story", () => {
+  const host = fakeHost({ ignored: true });
+  const result = rolloutRepo("GemsForge/x", { version: "v1.2.3", host });
+  assert.equal(result.status, "current");
+  assert.match(result.detail, /git-ignored/);
+  assert.ok(!host.calls.some((c) => c[0] === "issue"));
+  const stdoutOnly = Object.assign(new Error("Command failed: git commit"), { stderr: "", stdout: "nothing to commit, working tree clean\n" });
+  assert.equal(failureDetail(stdoutOnly), "nothing to commit, working tree clean");
 });
