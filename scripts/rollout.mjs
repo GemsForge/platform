@@ -88,6 +88,13 @@ export function prBody(issue, version, changed, superseded) {
   return `${lines.join("\n")}\n`;
 }
 
+/** One line explaining a failed command: its stderr when it has one, else the error message. Never the command line. */
+export function failureDetail(error) {
+  const stderr = String(error?.stderr ?? "").trim();
+  const text = stderr || String(error?.message ?? error);
+  return text.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 2).join(" ").slice(0, 300);
+}
+
 /**
  * Rolls the rules out to one repository through `host`, which does the GitHub and git work
  * (see githubHost). Returns { repo, status, detail } where status is
@@ -95,6 +102,7 @@ export function prBody(issue, version, changed, superseded) {
  */
 export function rolloutRepo(repo, { version, host, dryRun = false }) {
   let dir;
+  let issue = null;
   try {
     const base = host.baseBranch(repo);
     const open = host.openRolloutPrs(repo);
@@ -104,14 +112,23 @@ export function rolloutRepo(repo, { version, host, dryRun = false }) {
     const { changed } = apply(dir, { dryRun });
     if (changed.length === 0) return { repo, status: "current", detail: base };
     if (dryRun) return { repo, status: "would open", detail: `${changed.length} file(s) into ${base}` };
-    const issue = host.createIssue(repo, `chore(agents): ${marker(version)}`, storyBody(version, base, changed));
+    issue = host.createIssue(repo, `chore(agents): ${marker(version)}`, storyBody(version, base, changed));
     host.setIssueTitle(repo, issue, title(issue, version));
     const branch = branchName(issue, version);
     host.commitAndPush(dir, branch, title(issue, version));
     const url = host.createPr(repo, { title: title(issue, version), head: branch, base, body: prBody(issue, version, changed, open.map((pr) => pr.number)) });
     return { repo, status: "opened", detail: url };
   } catch (error) {
-    return { repo, status: "failed", detail: String(error.message ?? error).split("\n")[0] };
+    const detail = failureDetail(error);
+    // Leave no stray story behind when the PR could not be opened.
+    if (issue !== null) {
+      try {
+        host.closeIssue(repo, issue, `The rollout could not open its PR (${detail}). Closing this story; the next rollout opens a new one.`);
+      } catch {
+        // Best effort: the failure itself is already reported.
+      }
+    }
+    return { repo, status: "failed", detail };
   } finally {
     if (dir) host.cleanup(dir);
   }
@@ -156,6 +173,10 @@ export function githubHost() {
       git(dir, "add", "-A");
       git(dir, "-c", `user.name=${COMMITTER.name}`, "-c", `user.email=${COMMITTER.email}`, "commit", "--quiet", "-m", message);
       git(dir, "push", "--quiet", "origin", branch);
+    },
+    closeIssue(repo, issue, comment) {
+      gh("api", `repos/${repo}/issues/${issue}/comments`, "-f", `body=${comment}`, "--silent");
+      gh("api", "-X", "PATCH", `repos/${repo}/issues/${issue}`, "-f", "state=closed", "-f", "state_reason=not_planned", "--silent");
     },
     createPr(repo, { title: prTitle, head, base, body }) {
       return gh("api", `repos/${repo}/pulls`, "-f", `title=${prTitle}`, "-f", `head=${head}`, "-f", `base=${base}`, "-f", `body=${body}`, "--jq", ".html_url");
