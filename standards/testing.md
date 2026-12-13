@@ -12,7 +12,8 @@
 4. Test the interactions and navigation the story touches, including keyboard access and focus.
 5. Run an automated accessibility check (axe) and fix serious or critical findings.
 6. Capture screenshots as evidence.
-7. Fix defects, retest, and report.
+7. Record a short demo video of the change working (`verify-ui` skill, "Record a demo video"): one change, 10 to 45 seconds, synthetic data only, nothing real on screen. Name it `<issue>-<what-it-shows>.mp4` and attach it to the delivery report; don't commit it. Owner request, 12 Dec 2026 (GemsForge/platform#71): the owner checks UI by watching it work before anything merges.
+8. Fix defects, retest, and report.
 
 Passing tests or builds do not prove the UI is visually correct.
 

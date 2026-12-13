@@ -8,5 +8,11 @@ Format: `NNNN-short-title.md` with status, date, context, decision, consequences
 |---|---|---|
 | [0001](0001-dev-engine-ownership.md) | Dev engine ownership: one owner per shared thing | Accepted |
 | [0002](0002-staging-then-master.md) | Every repository releases through staging, then master | Accepted |
+| [0003](0003-no-owner-signoff-before-staging.md) | No owner sign-off between a planned story and its staging merge | Accepted |
+| [0004](0004-three-roles.md) | Three roles: Builder, Reviewer, Owner; the Scrum Master task reads platform each run | Accepted |
+| [0005](0005-no-hotfixes-into-master.md) | No hotfixes straight into master | Accepted |
+| [0006](0006-ask-only-when-unclear.md) | Agents ask only when a story is unclear; otherwise they plan and start | Accepted |
+| [0007](0007-scannable-documents.md) | Every document is scannable: labels, short blocks, flowcharts for processes | Accepted |
+| [0008](0008-examples-in-informational-docs.md) | Standards, SOPs, how-tos, references and explainers include concrete examples | Accepted |
 
 Earlier records to move here: the UI library direction (GemsForge/dev-wiki-api PR #77, `docs/roadmap/GemsForge-UI-Library-Milestone.md`).
