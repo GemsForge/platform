@@ -43,7 +43,7 @@
 | Shared layout | Projects reuse card components and area order; routes can be bookmarked | Add a project using config only; verify URLs and mobile tab scrolling |
 | Config | Each project specifies GitHub repos, Cloudflare projects, Notion goal page and task database, Time Log label, and optional-section flags | Validate scope and only read configured sources |
 | Source states | Missing source hides its card; configured but unreadable data warns; zero requires a complete successful read | Exercise absent, failed, empty, and partial responses |
-| Branding | Use GemsForge tokens, Georgia headings, Verdana body, a white logo tile, and sparing bold | Compare desktop and phone in light and dark; body is not Comfortaa |
+| Branding | Use GemsForge tokens, Georgia headings, Verdana body, a white logo tile, and sparing bold; statuses, times and numbers use the dashboard kit in the `gemsforge-visuals` skill (`references/dashboards.md`, #105) | Compare desktop and phone in light and dark; body is not Comfortaa; every status has an icon, a word and a key |
 | Contrast | Both themes meet contrast requirements; yellow Needs you cards keep dark text on light yellow | Run axe and check real text contrast in both themes |
 | Labels | Use Current, In progress, and Future only as work-lane labels | Check legends and headings; Stalled is a warning, not a lane |
 
