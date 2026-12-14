@@ -1,6 +1,6 @@
 # AGENTS.md
 
-<!-- gemsforge:agents-block:start v0.16.0 (managed by GemsForge/platform; edit it there, not here) -->
+<!-- gemsforge:agents-block:start v0.16.1 (managed by GemsForge/platform; edit it there, not here) -->
 ## GemsForge shared rules
 
 These rules apply in every GemsForge repository and to every AI agent (Claude Code, Codex or any other). The project section of this file adds local facts: stack, commands, environments, release branch. Where the two differ, the **project section wins** for local facts, and **this block wins** for safety and approval boundaries.
@@ -92,7 +92,7 @@ Use semantic tokens (`--surface`, `--ink`, `--accent`, …), not raw hex colours
 - When the owner decides something (in chat, on a decision card, or in an issue or PR comment), write it in the same session to the file that decision governs, with the date and a link to where it was decided:
   - **Engineering-wide:** `decisions/` or `standards/` in GemsForge/platform.
   - **One product or repository:** its story, PR or that repository's docs.
-  - **Brand:** the Decision log in `BRAND.md` (Drive › GemsForge Templates).
+  - **Brand:** the Decision log in the Google Doc **BRAND** (Drive › GemsForge Templates; agents edit it with the Google Docs connector). The old `BRAND.md` file is a superseded history copy.
   - **A business template, process or workspace:** that template, or the Notion page it lives on.
 - AI memory, chat history and handoff notes may point to a decision, never be its only copy. A draft or "proposed" entry doesn't count as recorded.
 - If you can't write to the home (no access, or it needs a PR the owner must approve), say so in the delivery report and name the file and the step.

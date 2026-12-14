@@ -22,7 +22,7 @@ Every efficient AI workspace has these layers. Each has exactly one home.
 | Automation instructions | What a scheduled task does each run | `agents/automations/<name>.prompt.md` here | The scheduled task, through a one-line pointer prompt |
 | The work | What to build and why | GitHub issues: the owner's Story and Outcome, then the agent's Plan | Agents and the board |
 | Enforcement | Rules that must never be skipped: branch names, commit format, labels, board status | Reusable workflows in GemsForge/.github `@v1` | GitHub, on every event |
-| Brand | Colours, type, voice, templates | `BRAND.md` and the template library in Drive (GemsForge Templates) | Business skills and document work |
+| Brand | Colours, type, voice, templates | The Google Doc [BRAND](https://docs.google.com/document/d/1IltdRiHmGQZbzRMXBiH0Hfmc56eP2eb7fiTCk2Jka5I/edit) and the template library in Drive (GemsForge Templates) | Business skills and document work |
 | Tool setup | Which connectors each tool has, cloud environments, and which actions still ask a person first | Each tool's own settings (see "Permissions" below) | That tool |
 
 Business knowledge, client delivery and personal notes are outside this standard.
