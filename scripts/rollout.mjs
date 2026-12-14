@@ -85,6 +85,8 @@ ${changed.map((p) => `  - \`${p}\``).join("\n")}
 export function prBody(issue, version, changed, superseded) {
   const lines = [`Closes #${issue}`, "", `Installs the GemsForge shared agent rules ${version} from GemsForge/platform with \`scripts/install.mjs\`. Opened by the platform rollout workflow; review and merge it like any story PR.`, "", "## Files", ...changed.map((p) => `- \`${p}\``)];
   if (superseded.length) lines.push("", `Supersedes ${superseded.map((n) => `#${n}`).join(", ")} (an older rollout).`);
+  // The shared block asks every story PR body to end with this line (decisions/0010); the workflow reads no role or skill.
+  lines.push("", `Rules used: block ${version} · role none · skills none · agent rollout workflow`);
   return `${lines.join("\n")}\n`;
 }
 

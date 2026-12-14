@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { apply } from "../scripts/install.mjs";
-import { branchName, failureDetail, readTargets, rolloutRepo, title } from "../scripts/rollout.mjs";
+import { branchName, failureDetail, prBody, readTargets, rolloutRepo, title } from "../scripts/rollout.mjs";
 
 /** A fake GitHub: each checkout is a fresh folder, optionally pre-installed so it is current. */
 function fakeHost({ open = [], current = false, fail, ignored = false } = {}) {
@@ -99,4 +99,9 @@ test("a repository whose only differences are git-ignored is current and gets no
   assert.ok(!host.calls.some((c) => c[0] === "issue"));
   const stdoutOnly = Object.assign(new Error("Command failed: git commit"), { stderr: "", stdout: "nothing to commit, working tree clean\n" });
   assert.equal(failureDetail(stdoutOnly), "nothing to commit, working tree clean");
+});
+
+test("a rollout PR body ends with the Rules used line the shared block asks for", () => {
+  const body = prBody(7, "v1.2.3", ["AGENTS.md"], []);
+  assert.match(body, /\nRules used: block v1\.2\.3 · role none · skills none · agent rollout workflow\n$/);
 });
