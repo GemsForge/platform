@@ -15,5 +15,6 @@ Format: `NNNN-short-title.md` with status, date, context, decision, consequences
 | [0007](0007-scannable-documents.md) | Every document is scannable: labels, short blocks, flowcharts for processes | Accepted |
 | [0008](0008-examples-in-informational-docs.md) | Standards, SOPs, how-tos, references and explainers include concrete examples | Accepted |
 | [0009](0009-release-branch-name-enforced.md) | CI enforces the release branch name; policy callers use `pull_request` | Accepted |
+| [0010](0010-rules-used-line.md) | Reports and PRs name the rules an agent used; a Claude Code hook records them | Accepted |
 
 Earlier records to move here: the UI library direction (GemsForge/dev-wiki-api PR #77, `docs/roadmap/GemsForge-UI-Library-Milestone.md`).
