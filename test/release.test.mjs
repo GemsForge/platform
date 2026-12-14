@@ -62,6 +62,9 @@ test("checkState sums check runs and statuses, and can keep only newer checks", 
   assert.equal(checkState([{ name: "ci", status: "in_progress", conclusion: null }]).state, "pending");
   assert.equal(checkState([], [{ context: "deploy", state: "error" }]).state, "failed");
   assert.equal(checkState([{ name: "self", status: "in_progress" }], [], ["self"]).state, "none");
+  const superseded = [{ name: "policy", status: "completed", conclusion: "cancelled", started_at: "2026-12-14T11:00:00Z" }, { name: "policy", status: "completed", conclusion: "success", started_at: "2026-12-14T11:01:00Z" }];
+  assert.equal(checkState(superseded).state, "passed", "a cancelled run replaced by a newer one doesn't block");
+  assert.equal(checkState([superseded[0]]).state, "failed", "a cancelled run with nothing newer blocks");
   const old = { name: "push", status: "completed", conclusion: "success", started_at: "2026-12-14T10:00:00Z" };
   assert.equal(checkState([old], [], [], "2026-12-14T11:00:00Z").state, "none");
 });

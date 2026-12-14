@@ -155,8 +155,14 @@ export function checkState(checkRuns = [], statuses = [], ignore = [], since = "
   const failed = [];
   const pending = [];
   let seen = 0;
+  // A newer run of the same check replaces an older one (concurrency groups cancel superseded policy runs).
+  const newest = new Map();
   for (const run of checkRuns) {
     if (ignore.includes(run.name) || !fresh(run.started_at)) continue;
+    const prior = newest.get(run.name);
+    if (!prior || String(run.started_at ?? "") > String(prior.started_at ?? "")) newest.set(run.name, run);
+  }
+  for (const run of newest.values()) {
     seen += 1;
     if (run.status !== "completed") pending.push(run.name);
     else if (BAD.has(run.conclusion)) failed.push(run.name);
