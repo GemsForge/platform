@@ -14,10 +14,13 @@
  * - .claude/skills/<name>/ and .agents/skills/<name>/: the shared skills, marked as managed. Claude Code reads
  *   the first and Codex the second; both get the same files.
  * - design/: the brief template and skeleton, created only when missing; never overwritten.
- * - .claude/settings.json: sets `attribution` so Claude Code adds no AI attribution. Other keys are kept.
+ * - .claude/settings.json: sets `attribution` so Claude Code adds no AI attribution, and adds the "Rules used"
+ *   PostToolUse hook (decisions/0010). Other keys and other hooks are kept.
+ * - .claude/hooks/rules-used.mjs: the hook script (source: scripts/hooks/rules-used.mjs), marked as managed.
  *
  * Run on GemsForge/platform itself (`node scripts/install.mjs .`), it writes only AGENTS.md, CLAUDE.md and
- * .claude/settings.json: the roles and skills are already in agents/roles/ and skills/, and the platform has no design/.
+ * .claude/settings.json: the roles, skills and hook script are already in agents/roles/, skills/ and scripts/hooks/,
+ * and the platform has no design/. Its settings point the hook at scripts/hooks/rules-used.mjs.
  *
  * It does not commit, push, or change repository settings. Review the diff and open a PR.
  */
@@ -97,10 +100,26 @@ const MANAGED_NOTE = "<!-- Managed by GemsForge/platform";
 /** Claude Code attribution off: no co-author trailer, no PR footer, no session link. */
 export const NO_ATTRIBUTION = { commit: "", pr: "", sessionUrl: false };
 
-/** Returns .claude/settings.json content with attribution turned off; other keys are preserved. */
-export function mergeSettings(existing) {
+/** Where the "Rules used" hook script lives in the platform, and where the installer copies it in other repositories. */
+export const HOOK_SOURCE = "scripts/hooks/rules-used.mjs";
+export const HOOK_TARGET = ".claude/hooks/rules-used.mjs";
+
+/** The Claude Code command that runs the hook script at `scriptPath` (relative to the repository root). */
+export const hookCommand = (scriptPath) => `node "$CLAUDE_PROJECT_DIR/${scriptPath}" record`;
+
+/**
+ * Returns .claude/settings.json content with attribution turned off and the "Rules used" PostToolUse hook in place.
+ * Other keys and other hooks are preserved; an earlier copy of this hook (any command naming rules-used.mjs) is replaced,
+ * so a second run changes nothing.
+ */
+export function mergeSettings(existing, scriptPath = HOOK_TARGET) {
   const settings = existing == null || existing.trim() === "" ? {} : JSON.parse(existing);
   settings.attribution = { ...NO_ATTRIBUTION };
+  const entry = { matcher: "Skill|Read", hooks: [{ type: "command", command: hookCommand(scriptPath) }] };
+  const isOurs = (e) => (e?.hooks ?? []).some((h) => String(h?.command ?? "").includes("rules-used.mjs"));
+  const hooks = settings.hooks ?? {};
+  const post = (hooks.PostToolUse ?? []).filter((e) => !isOurs(e));
+  settings.hooks = { ...hooks, PostToolUse: [...post, entry] };
   return `${JSON.stringify(settings, null, 2)}\n`;
 }
 
@@ -132,13 +151,23 @@ export function plan(target, root = platformRoot) {
   if (claudeText === null || OLD_CLAUDE_POINTERS.includes(claudeText.trim())) {
     writes.push({ path: claude, content: CLAUDE_POINTER });
   }
+  const isPlatform = resolve(target) === resolve(root);
   const settingsPath = join(target, ".claude/settings.json");
   writes.push({
     path: settingsPath,
-    content: mergeSettings(existsSync(settingsPath) ? readFileSync(settingsPath, "utf8") : null),
+    content: mergeSettings(
+      existsSync(settingsPath) ? readFileSync(settingsPath, "utf8") : null,
+      isPlatform ? HOOK_SOURCE : HOOK_TARGET,
+    ),
   });
-  // The platform is its own source: copying roles, skills and the design skeleton into it would only add drift.
-  if (resolve(target) === resolve(root)) return { version, writes };
+  // The platform is its own source: copying roles, skills, the hook and the design skeleton into it would only add drift.
+  if (isPlatform) return { version, writes };
+
+  const hookText = readFileSync(join(root, HOOK_SOURCE), "utf8");
+  writes.push({
+    path: join(target, HOOK_TARGET),
+    content: hookText.replace(/^(#!.*\n)/, `$1// Managed by GemsForge/platform ${version} (${HOOK_SOURCE}). Edit it there, not here.\n`),
+  });
 
   for (const file of listFiles(join(root, "agents/roles"))) {
     const source = relative(root, file);
