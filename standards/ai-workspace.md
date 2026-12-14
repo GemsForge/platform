@@ -35,6 +35,7 @@ Business knowledge, client delivery and personal notes are outside this standard
 |---|---|---|---|
 | Codex | The GemsForge block in that repository's `AGENTS.md` | The project section of the same `AGENTS.md` | `~/.codex/AGENTS.md` |
 | Claude Code | The same `AGENTS.md`, loaded by the repository's `CLAUDE.md` | The same `AGENTS.md` | `~/.claude/CLAUDE.md` |
+| ChatGPT and other chat assistants | Can't read repositories: the paste-in text in `standards/style.md` §4, in Custom instructions or a ChatGPT Project | Project files uploaded to that ChatGPT Project | The same Custom instructions boxes |
 
 - **One copy.** The shared rules live in `agents/AGENTS-block.md` here and reach each repository through the installer. Never paste them into a global file: a laptop file doesn't reach cloud sessions or scheduled tasks, and copies drift.
 - **`CLAUDE.md` holds one line: `@AGENTS.md`.** That import makes Claude Code load the whole `AGENTS.md` at the start of every session. A sentence such as "See AGENTS.md." isn't enough: when a repository has a `CLAUDE.md`, Claude Code reads only that file. The installer writes the import and upgrades the old sentence.
