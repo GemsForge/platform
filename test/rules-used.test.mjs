@@ -43,6 +43,16 @@ test("report says none when nothing was recorded", () => {
   assert.equal(formatLine({ roles: [], skills: ["a"], standards: ["security"] }, "v1"), "Rules used: block v1 · role none · skills a · standards security · agent Claude Code");
 });
 
+test("a damaged session log is started over by record and read as empty by report", () => {
+  const dir = repo();
+  const logs = join(dir, ".git/gemsforge/rules-used");
+  mkdirSync(logs, { recursive: true });
+  writeFileSync(join(logs, "bad.json"), "{not json");
+  assert.equal(report(dir), "Rules used: block v9.1.0 · role none · skills none · agent Claude Code");
+  record({ session_id: "bad", cwd: dir, tool_name: "Skill", tool_input: { skill: "verify-ui" } });
+  assert.equal(report(dir, "bad"), "Rules used: block v9.1.0 · role none · skills verify-ui · agent Claude Code");
+});
+
 test("a worktree's .git file is followed to its git directory", () => {
   const dir = repo();
   const wt = mkdtempSync(join(tmpdir(), "gf-wt-"));

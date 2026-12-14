@@ -13,7 +13,7 @@
 ## Decision
 
 - **One line per report:** every delivery report and story PR body ends with `Rules used: block <version> · role <name> · skills <names> · agent <tool>`, plus `· standards <names>` when any were read.
-- **Claude Code fills it from a hook:** the installer adds a `PostToolUse` hook on `Skill` and `Read` that logs role files, skills and standards to `.git/gemsforge/rules-used/<session>.json` (never committed). `node .claude/hooks/rules-used.mjs report` prints the line.
+- **Claude Code logs it by hook:** the installer adds a `PostToolUse` hook on `Skill` and `Read` that logs role files, skills and standards to `.git/gemsforge/rules-used/<session>.json` (never committed). `node .claude/hooks/rules-used.mjs report` prints the line.
 - **Other tools write it by hand:** Codex has no hooks, so it writes the line from the files it opened, with `agent Codex`.
 - **The Reviewer checks it:** a story PR body without the line is a P1 finding.
 

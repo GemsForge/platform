@@ -63,6 +63,16 @@ export function classify(toolName, toolInput = {}) {
   return null;
 }
 
+/** Reads a session log, or returns null when it is missing or unreadable (a damaged log is treated as empty). */
+function readLog(path) {
+  try {
+    const log = JSON.parse(readFileSync(path, "utf8"));
+    return ["roles", "skills", "standards"].every((k) => Array.isArray(log?.[k])) ? log : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Adds one hook event to its session log. Returns the log path, or null when nothing was recorded. */
 export function record(event) {
   const hit = classify(event?.tool_name, event?.tool_input);
@@ -70,9 +80,7 @@ export function record(event) {
   if (!hit || !session) return null;
   const dir = logDir(event.cwd || process.cwd());
   const path = join(dir, `${session}.json`);
-  const log = existsSync(path)
-    ? JSON.parse(readFileSync(path, "utf8"))
-    : { session, started: new Date().toISOString(), roles: [], skills: [], standards: [] };
+  const log = (existsSync(path) && readLog(path)) || { session, started: new Date().toISOString(), roles: [], skills: [], standards: [] };
   if (!log[hit.kind].includes(hit.name)) log[hit.kind].push(hit.name);
   log.updated = new Date().toISOString();
   mkdirSync(dir, { recursive: true });
@@ -117,7 +125,7 @@ export function report(cwd, session) {
       .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
     path = newest ?? null;
   }
-  const log = path && existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
+  const log = path && existsSync(path) ? readLog(path) : null;
   return formatLine(log, blockVersion(cwd));
 }
 
