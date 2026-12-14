@@ -21,6 +21,7 @@
 | **Page criteria** | The 11 checks a Google Doc passes before handoff | [Notion page criteria](https://app.notion.com/p/434aeadaba77813a9d08f3daf753e4b5) |
 | **Scannability standard** | Labels, paragraph length, emphasis key, flowcharts, examples | [standards/scannability.md](scannability.md) |
 | **Email master** | Every styled email: signature-greens card, signature inside the card | [Email master](https://drive.google.com/file/d/1XbtIofmg2ZhmZBMYiDNBpN7LixwlYRm7/view) and [Gmail-safe signature v2](https://drive.google.com/file/d/1HIJsbVxx1YLqQtCadHXAmmi7DOqXxQoF/view); the `gemsforge-email` skill |
+| **Email and docs skills** | The step-by-step procedures for email and documents, for every agent | [skills/gemsforge-email](../skills/gemsforge-email/SKILL.md) and [skills/gemsforge-docs](../skills/gemsforge-docs/SKILL.md) |
 | **Visuals skill** | Mermaid theme, diagrams, dashboard kit | [skills/gemsforge-visuals](../skills/gemsforge-visuals/SKILL.md) |
 
 ## 2. Rules by output
