@@ -54,8 +54,15 @@
 
   /** Formats an hour and minute as "8:39 AM". */
   const clock = (h, m) => `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
-  /** Formats hours from now as "45m", "1h 31m" or "4d 21h". */
-  const dur = (t) => (t < 1 ? `${Math.round(t * 60)}m` : t < 24 ? `${Math.floor(t)}h ${Math.round((t % 1) * 60)}m` : `${Math.floor(t / 24)}d ${Math.round(t % 24)}h`);
+  /** Rounds the whole duration before splitting units; invalid input has no scheduled time. */
+  const dur = (hours) => {
+    if (!Number.isFinite(hours) || hours < 0) return "Not scheduled";
+    const minutes = Math.round(hours * 60);
+    if (minutes < 60) return `${minutes}m`;
+    if (minutes < 24 * 60) return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+    const roundedHours = Math.round(minutes / 60);
+    return `${Math.floor(roundedHours / 24)}d ${roundedHours % 24}h`;
+  };
   /** The current weekday (0 = Sunday) and hour (with minutes as a fraction) in Eastern time. */
   function nowET() {
     const p = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "numeric", weekday: "short", hourCycle: "h23" }).formatToParts(new Date());
@@ -80,9 +87,11 @@
     time: (text) => `<span class="gf-time">${icon("clock")}${esc(text)}</span>`,
     /** Who takes the next step: "you" or "agent". */
     who: (kind, text) => `<span class="gf-who ${kind === "you" ? "you" : "agent"}">${icon(kind === "you" ? "user" : "bot")}${kind === "you" ? "You" : "An agent"}: ${esc(text)}</span>`,
-    /** Countdown chip: name, icon, hours until the next run, status outline. */
-    next: ({ name, icon: ic = "clock", hours, status = "ok" }) =>
-      `<span class="gf-next ${st(status)}"><span class="gf-av">${icon(ic)}</span>${esc(name)} in <b>${dur(hours)}</b></span>`,
+    /** Countdown chip: unavailable times are labeled rather than shown as a healthy countdown. */
+    next: ({ name, icon: ic = "clock", hours, status = "ok" }) => {
+      const scheduled = Number.isFinite(hours) && hours >= 0;
+      return `<span class="gf-next ${st(!scheduled && status === "ok" ? "watch" : status)}"><span class="gf-av">${icon(ic)}</span>${esc(name)}${scheduled ? " in" : " ·"} <b>${dur(hours)}</b></span>`;
+    },
     /** Big number on light ground. */
     big: ({ value, label, note = "", status = "" }) =>
       `<div class="gf-bn ${STATUS[status] ? status : ""}"><b>${esc(value)}</b><span>${esc(label)}</span>${note ? `<small>${esc(note)}</small>` : ""}</div>`,
@@ -96,7 +105,7 @@
       `<div class="gf-sh"><span class="gf-badge ${status === "broken" ? "broken" : ""}">${icon(ic)}</span><h2>${esc(title)}</h2></div>${sub ? `<p class="gf-sub">${esc(sub)}</p>` : ""}`,
     /**
      * Day timeline. lanes: [{name, icon, status, note, times: [[h, m], ...], days?: [0-6]}]. Renders the axis, lanes and "now" marker.
-     * Returns { html, next } where next lists each lane's hours until its next run, soonest first.
+     * Returns { html, next } where next lists scheduled lanes by hours until their next run, soonest first.
      */
     day: (lanes) => {
       const n = nowET();
@@ -110,7 +119,7 @@
           for (const [h, m] of l.times) { const t = o * 24 + h + m / 60 - n.hour; if (t > 0 && t < best) best = t; }
         }
         return { name: l.name, icon: l.icon, status: l.status, hours: best };
-      }).sort((a, b) => a.hours - b.hours);
+      }).filter(({ hours }) => Number.isFinite(hours)).sort((a, b) => a.hours - b.hours);
       const html = `<div class="gf-day"><div class="gf-axis">${axis}<div class="gf-now" data-gf-now style="left:${(n.hour / 24) * 100}%"><b>now ${clock(Math.floor(n.hour), Math.floor((n.hour % 1) * 60))}</b></div></div><div class="gf-lanes">${rows}</div></div>`;
       return { html, next };
     },

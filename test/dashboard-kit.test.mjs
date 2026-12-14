@@ -53,3 +53,19 @@ test("helpers escape the text they are given and keep the status trio", () => {
   assert.equal(next.length, 2);
   assert.ok(next.every((n) => n.hours > 0 && n.hours <= 24 * 7));
 });
+
+test("countdowns omit unscheduled lanes and round across unit boundaries", () => {
+  const GF = loadGF();
+  assert.equal(GF.dur(0.999), "1h 0m");
+  assert.equal(GF.dur(1.999), "2h 0m");
+  assert.equal(GF.dur(47.999), "2d 0h");
+  assert.equal(GF.dur(Infinity), "Not scheduled");
+  const { next } = GF.day([
+    { name: "No times", times: [], status: "ok" },
+    { name: "No days", times: [[8, 0]], days: [], status: "ok" },
+    { name: "Scheduled", times: [[8, 0]], status: "ok" },
+  ]);
+  assert.equal(next.length, 1);
+  assert.equal(next[0].name, "Scheduled");
+  assert.match(GF.next({ name: "Unknown", hours: Infinity }), /gf-next watch.*Not scheduled/);
+});
