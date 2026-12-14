@@ -1,0 +1,46 @@
+# Opens a shared-rules install PR in every repository in agents/rollout-targets.json (story #52).
+# Runs by itself when a push to staging changes the version line of agents/AGENTS-block.md, so the
+# owner never has to start it. "Run workflow" on the Actions page is only a fallback.
+name: Roll out shared agent rules
+on:
+  push:
+    branches: [staging]
+    paths: [agents/AGENTS-block.md]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Report what would change without opening anything
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: rollout-agent-rules
+  cancel-in-progress: false
+jobs:
+  rollout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Did the rules version change?
+        id: version
+        run: |
+          now=$(grep -o 'agents-block:start v[0-9.]*' agents/AGENTS-block.md | cut -d' ' -f2)
+          before=$(git show HEAD~1:agents/AGENTS-block.md 2>/dev/null | grep -o 'agents-block:start v[0-9.]*' | cut -d' ' -f2 || true)
+          echo "now=$now" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$now" != "$before" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Rules stayed at $now; nothing to roll out." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.version.outputs.changed == 'true'
+        with:
+          node-version: 22
+      - name: Open install PRs
+        if: steps.version.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RULES_ROLLOUT_TOKEN }}
+        run: node scripts/rollout.mjs ${{ inputs.dry_run && '--dry-run' || '' }}

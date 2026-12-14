@@ -1,0 +1,218 @@
+#!/usr/bin/env node
+/**
+ * Roll the shared agent rules out to every repository in agents/rollout-targets.json.
+ *
+ * Usage: node scripts/rollout.mjs [--dry-run] [--only owner/repo]
+ * Needs GH_TOKEN with Contents, Issues and Pull requests write on every target (the workflow passes
+ * the RULES_ROLLOUT_TOKEN secret), and the gh and git commands.
+ *
+ * For each repository it clones the `staging` branch (the default branch where there is none), runs
+ * scripts/install.mjs, and when files change opens a story and a PR into that branch. The PR then
+ * follows the usual Reviewer and Builder flow; this script never merges. A repository that is already
+ * current, or that already has an open PR for this version, is skipped, so a second run opens nothing.
+ * A failure in one repository is reported and the others still run; the exit code is 1 if any failed.
+ */
+import { execFileSync } from "node:child_process";
+import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { apply, readBlock } from "./install.mjs";
+
+const platformRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+/** The owner's git identity; GemsForge commits carry no AI attribution (shared block). */
+export const COMMITTER = { name: "Gem Code", email: "114959173+GemsForge@users.noreply.github.com" };
+
+/** Reads the target list. Throws when it is missing, empty or holds something that isn't owner/repo. */
+export function readTargets(root = platformRoot) {
+  const { repositories } = JSON.parse(readFileSync(join(root, "agents/rollout-targets.json"), "utf8"));
+  if (!Array.isArray(repositories) || repositories.length === 0) throw new Error("rollout-targets.json lists no repositories.");
+  for (const repo of repositories) {
+    if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(repo)) throw new Error(`Not an owner/repo name: ${repo}`);
+  }
+  if (new Set(repositories).size !== repositories.length) throw new Error("rollout-targets.json lists a repository twice.");
+  return repositories;
+}
+
+/** The text every rollout PR and story title carries for a version; also how duplicates are found. */
+export const marker = (version) => `install shared agent rules ${version}`;
+
+/** Story and PR title, in the shared `type(scope): #issue description` form. */
+export const title = (issue, version) => `chore(agents): #${issue} ${marker(version)}`;
+
+/** Story branch name, `<type>/<issue>-<description>`, with dots in the version turned into dashes. */
+export const branchName = (issue, version) => `chore/${issue}-install-agent-rules-${version.replace(/\./g, "-")}`;
+
+/** The story body: the owner layout plus a Plan, so the story counts as planned and `Ready`. */
+export function storyBody(version, base, changed) {
+  return `## Story
+As the owner, I want this repository on the shared agent rules ${version}, so every agent here follows the current GemsForge rules.
+
+## Outcome
+\`AGENTS.md\`, \`CLAUDE.md\`, \`.github/agents/\` and the skills match GemsForge/platform ${version}.
+
+## Notes
+Opened by the platform rollout workflow (GemsForge/platform \`scripts/rollout.mjs\`, story GemsForge/platform#52) when the shared rules changed version. Owner, 12 Dec 2026: "I don't want to have to be on GitHub web to run a script."
+
+## Plan
+### Scope
+- Files the installer changed:
+${changed.map((p) => `  - \`${p}\``).join("\n")}
+
+### Non-goals
+- The project section of \`AGENTS.md\` and any file the installer doesn't manage.
+
+### Acceptance criteria
+- [ ] Only installer-managed files change.
+- [ ] This repository's checks pass.
+
+### Verification
+- [ ] CI on the PR.
+
+### Risks
+- A new shared rule can conflict with this repository's project section; the Reviewer checks the diff.
+
+### Delivery checks
+- [ ] PR into \`${base}\` with \`Closes\` for this story.
+
+### Relationships
+- Related: GemsForge/platform#52
+`;
+}
+
+/** The PR body. */
+export function prBody(issue, version, changed, superseded) {
+  const lines = [`Closes #${issue}`, "", `Installs the GemsForge shared agent rules ${version} from GemsForge/platform with \`scripts/install.mjs\`. Opened by the platform rollout workflow; review and merge it like any story PR.`, "", "## Files", ...changed.map((p) => `- \`${p}\``)];
+  if (superseded.length) lines.push("", `Supersedes ${superseded.map((n) => `#${n}`).join(", ")} (an older rollout).`);
+  return `${lines.join("\n")}\n`;
+}
+
+/** One line explaining a failed command: its stderr or stdout when it has any (git prints some errors on stdout), else the error message. Never the command line. */
+export function failureDetail(error) {
+  const output = String(error?.stderr ?? "").trim() || String(error?.stdout ?? "").trim();
+  const text = output || String(error?.message ?? error);
+  return text.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 2).join(" ").slice(0, 300);
+}
+
+/**
+ * Rolls the rules out to one repository through `host`, which does the GitHub and git work
+ * (see githubHost). Returns { repo, status, detail } where status is
+ * "opened", "would open", "current", "already open" or "failed".
+ */
+export function rolloutRepo(repo, { version, host, dryRun = false }) {
+  let dir;
+  let issue = null;
+  try {
+    const base = host.baseBranch(repo);
+    const open = host.openRolloutPrs(repo);
+    const same = open.find((pr) => pr.title.includes(marker(version)));
+    if (same) return { repo, status: "already open", detail: same.url };
+    dir = host.checkout(repo, base);
+    const { changed } = apply(dir, { dryRun });
+    if (changed.length === 0) return { repo, status: "current", detail: base };
+    // The installer may only touch files this repository git-ignores (for example `.agents/`); then there is nothing to commit.
+    if (!dryRun && !host.hasChanges(dir)) return { repo, status: "current", detail: `${base}; only git-ignored files differ` };
+    if (dryRun) return { repo, status: "would open", detail: `${changed.length} file(s) into ${base}` };
+    issue = host.createIssue(repo, `chore(agents): ${marker(version)}`, storyBody(version, base, changed));
+    host.setIssueTitle(repo, issue, title(issue, version));
+    const branch = branchName(issue, version);
+    host.commitAndPush(dir, branch, title(issue, version));
+    const url = host.createPr(repo, { title: title(issue, version), head: branch, base, body: prBody(issue, version, changed, open.map((pr) => pr.number)) });
+    return { repo, status: "opened", detail: url };
+  } catch (error) {
+    const detail = failureDetail(error);
+    // Leave no stray story behind when the PR could not be opened.
+    if (issue !== null) {
+      try {
+        host.closeIssue(repo, issue, `The rollout could not open its PR (${detail}). Closing this story; the next rollout opens a new one.`);
+      } catch {
+        // Best effort: the failure itself is already reported.
+      }
+    }
+    return { repo, status: "failed", detail };
+  } finally {
+    if (dir) host.cleanup(dir);
+  }
+}
+
+/** The real host: gh for the GitHub API, git for the clone and push. */
+export function githubHost() {
+  const gh = (...args) => execFileSync("gh", args, { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }).trim();
+  const ghJson = (...args) => JSON.parse(gh(...args));
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }).trim();
+  return {
+    baseBranch(repo) {
+      try {
+        gh("api", `repos/${repo}/branches/staging`, "--jq", ".name");
+        return "staging";
+      } catch {
+        return gh("api", `repos/${repo}`, "--jq", ".default_branch");
+      }
+    },
+    openRolloutPrs(repo) {
+      return ghJson("api", `repos/${repo}/pulls?state=open&per_page=100`, "--jq", '[.[] | select(.title | contains("install shared agent rules")) | {number, title, url: .html_url}]');
+    },
+    checkout(repo, base) {
+      const dir = mkdtempSync(join(tmpdir(), "gf-rollout-"));
+      git(dir, "clone", "--quiet", "--depth", "1", "--branch", base, `https://github.com/${repo}.git`, ".");
+      return dir;
+    },
+    createIssue(repo, issueTitle, body) {
+      const number = Number(gh("api", `repos/${repo}/issues`, "-f", `title=${issueTitle}`, "-f", `body=${body}`, "--jq", ".number"));
+      try {
+        gh("api", "-X", "POST", `repos/${repo}/issues/${number}/assignees`, "-f", "assignees[]=GemsForge", "--silent");
+      } catch {
+        // Best effort: the story is still valid without an assignee.
+      }
+      return number;
+    },
+    setIssueTitle(repo, issue, issueTitle) {
+      gh("api", "-X", "PATCH", `repos/${repo}/issues/${issue}`, "-f", `title=${issueTitle}`, "--silent");
+    },
+    hasChanges(dir) {
+      git(dir, "add", "-A");
+      return git(dir, "status", "--porcelain") !== "";
+    },
+    commitAndPush(dir, branch, message) {
+      git(dir, "checkout", "--quiet", "-b", branch);
+      git(dir, "add", "-A");
+      git(dir, "-c", `user.name=${COMMITTER.name}`, "-c", `user.email=${COMMITTER.email}`, "commit", "--quiet", "-m", message);
+      git(dir, "push", "--quiet", "origin", branch);
+    },
+    closeIssue(repo, issue, comment) {
+      gh("api", `repos/${repo}/issues/${issue}/comments`, "-f", `body=${comment}`, "--silent");
+      gh("api", "-X", "PATCH", `repos/${repo}/issues/${issue}`, "-f", "state=closed", "-f", "state_reason=not_planned", "--silent");
+    },
+    createPr(repo, { title: prTitle, head, base, body }) {
+      return gh("api", `repos/${repo}/pulls`, "-f", `title=${prTitle}`, "-f", `head=${head}`, "-f", `base=${base}`, "-f", `body=${body}`, "--jq", ".html_url");
+    },
+    cleanup(dir) {
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+/** One summary line per repository, as Markdown. */
+export const summary = (version, results) =>
+  [`### Shared agent rules ${version}`, "", "| Repository | Result | Detail |", "|---|---|---|", ...results.map((r) => `| ${r.repo} | ${r.status} | ${r.detail} |`)].join("\n");
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2);
+  const dryRun = args.includes("--dry-run");
+  const only = args.includes("--only") ? args[args.indexOf("--only") + 1] : null;
+  if (!process.env.GH_TOKEN) {
+    console.error("GH_TOKEN is not set. In GitHub Actions, save a token as the RULES_ROLLOUT_TOKEN secret (see README). Nothing was changed.");
+    process.exit(2);
+  }
+  // git pushes through gh's credentials, so the same token is used for the API and the push.
+  execFileSync("gh", ["auth", "setup-git"], { stdio: "inherit" });
+  const { version } = readBlock(platformRoot);
+  const targets = readTargets().filter((repo) => !only || repo === only);
+  const host = githubHost();
+  const results = targets.map((repo) => rolloutRepo(repo, { version, host, dryRun }));
+  const text = summary(version, results);
+  console.log(text);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
+  process.exit(results.some((r) => r.status === "failed") ? 1 : 0);
+}
