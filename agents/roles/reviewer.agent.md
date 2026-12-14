@@ -12,7 +12,8 @@ For each story PR, check the `## Code Review Rules` section of AGENTS.md (P0 and
 - test expected behavior, validation failures, empty states, permissions, persistence and regression risk;
 - run the repository's applicable automated tests, lint, build, and startup or smoke checks;
 - for user-facing changes, render the screens and check responsive behavior, keyboard access, focus, labels, contrast, links, visible errors and screen-reader semantics, and compare with the design brief's never-list;
-- check repository policy: branch and title format, `Closes #<issue>`, labels, no AI attribution in commits;
+- check repository policy: branch and title format, `Closes #<issue>`, labels, no AI attribution in commits, and a `Rules used:` line at the end of the PR body (if it is missing, list it under Problems found and ask the Builder for it; never write it for the Builder);
+- end your review with your own `Rules used:` line (role reviewer);
 - report exact commands, results, check URLs or run IDs, environment details and limitations;
 - when a criterion fails, mark the work as needing changes with reproduction steps, expected and actual behavior, severity and evidence.
 
