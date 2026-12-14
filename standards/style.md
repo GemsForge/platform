@@ -21,7 +21,7 @@
 | **Page criteria** | The 11 checks a Google Doc passes before handoff | [Notion page criteria](https://app.notion.com/p/434aeadaba77813a9d08f3daf753e4b5) |
 | **Scannability standard** | Labels, paragraph length, emphasis key, flowcharts, examples | [standards/scannability.md](scannability.md) |
 | **Email master** | Every styled email: signature-greens card, signature inside the card | [Email master](https://drive.google.com/file/d/1XbtIofmg2ZhmZBMYiDNBpN7LixwlYRm7/view) and [Gmail-safe signature v2](https://drive.google.com/file/d/1HIJsbVxx1YLqQtCadHXAmmi7DOqXxQoF/view); the `gemsforge-email` skill |
-| **Email and docs skills** | The step-by-step procedures for email and documents, for every agent | [skills/gemsforge-email](../skills/gemsforge-email/SKILL.md) and [skills/gemsforge-docs](../skills/gemsforge-docs/SKILL.md) |
+| **Email, docs and posts skills** | The step-by-step procedures for email, documents and social post drafts, for every agent | [skills/gemsforge-email](../skills/gemsforge-email/SKILL.md), [skills/gemsforge-docs](../skills/gemsforge-docs/SKILL.md) and [skills/gemsforge-posts](../skills/gemsforge-posts/SKILL.md) |
 | **Visuals skill** | Mermaid theme, diagrams, dashboard kit | [skills/gemsforge-visuals](../skills/gemsforge-visuals/SKILL.md) |
 
 ## 2. Rules by output
@@ -34,6 +34,9 @@
 | **Markdown, PR, issue** | Scannability rules; **Decided:** and **To do:** labels replace highlights | `node scripts/check-scannability.mjs <file>` |
 | **Notion page** | Short headings, bold labels, coloured callouts, tables, Mermaid for flows | Scannability rules |
 | **Diagram or chart** | The `gemsforge-visuals` brand theme; in a Google Doc, a From / To / How table under it | `check-visual.mjs`, then look at the render |
+| **Image or graphic** | Signature greens on white or `#f4f4f2`, Georgia for any text in it; real screenshots over stock, with names, emails and IDs cropped out | Look at the exported image at full size |
+| **Wireframe** | `design/wireframes.md`: ASCII layout plus Mermaid flows in the `gemsforge-visuals` theme; states, widths and focus order named (`design-brief` skill) | `check-visual.mjs` on each flow |
+| **Prototype or app screen** | `@gemsforge/ui` components and `@gemsforge/tokens` variables, never raw hex; the product theme maps tokens and never redefines the brand layer | `verify-ui` skill: screenshots, axe, demo video, and up to 3 UI suggestions |
 | **Dashboard** | The dashboard kit: header band, status key first, status pills with icon and word | Light and dark, desktop and phone, axe |
 | **Client final asset** | The client's brand, no GemsForge marks (BRAND, "Branding by audience") | No GemsForge logo or colours inside |
 
@@ -101,5 +104,6 @@ Processes of 3+ steps get a numbered list and a flowchart. Give a concrete examp
 
 ## 5. Decisions
 
+- **Decided (14 Dec 2026):** Codex matches Claude on five uses: Reviewer evidence, brand on images, wireframes and prototypes, `@gemsforge/ui` with UI suggestions, the shared skills (posts added), and document updates through connectors set up per `standards/ai-workspace.md` (owner, Docs & Dashboards project, story #114).
 - **Decided (14 Dec 2026):** one style standard here; `AGENTS.md` points to it, and ChatGPT gets the paste-in text and Project files (owner, Docs & Dashboards project, story #110).
 - **Decided (12 Dec 2026):** body font Comfortaa for Google Docs and Sheets, Georgia headings (owner, Docs & Dashboards project; recorded in the page criteria and the BRAND decision log).

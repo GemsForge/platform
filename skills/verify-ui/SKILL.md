@@ -67,4 +67,5 @@ UI self-check
 - Not verified: … (and why)
 - Screenshots: paths
 - Demo video: path, length, what it shows (or why there is none)
+- UI suggestions: up to 3 `@gemsforge/ui` or token improvements to offer (or none)
 ```

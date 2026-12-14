@@ -42,6 +42,25 @@ Business knowledge, client delivery and personal notes are outside this standard
 - **Global files are for personal preferences only**, such as tone or editor habits. Nothing a cloud session, a scheduled task or another tool needs goes there.
 - **Size.** Codex stops adding instruction files after 32 KiB in total, and Claude Code follows a file best when it's short. Keep `AGENTS.md` well under 32 KiB; put detail in `standards/` and point to it.
 
+## Codex: connectors and skills outside a repository
+
+**Why this exists:** inside a GemsForge repository Codex already gets the block, the roles and every shared skill from the installer. To update documents, or to use the skills outside a repository, Codex needs the setup below on the owner's machine. Added 14 Dec 2026 (platform #114); checked against [Notion's MCP guide](https://developers.notion.com/docs/get-started-with-mcp) and [Google's Workspace MCP guide](https://developers.google.com/workspace/guides/configure-mcp-servers).
+
+| Setup | What to do | What it unlocks |
+|---|---|---|
+| **Notion** | Add `[mcp_servers.notion]` with `url = "https://mcp.notion.com/mcp"` to `~/.codex/config.toml`, then run `codex mcp login notion` | Reading and updating Notion pages, the Doc Catalog and the page criteria |
+| **Google Drive, Docs, Sheets** | Create an OAuth client for an AI agent in a Google Cloud project, enable the Drive, Docs and Sheets MCP services, then add `drivemcp`, `docsmcp` and `sheetsmcp` (`https://<name>.googleapis.com/mcp/v1`) to `~/.codex/config.toml` with that client ID and run `codex mcp login` for each | Copying the Notes template and editing Docs and Sheets, as the `gemsforge-docs` skill expects |
+| **Skills outside a repository** | Copy `skills/*` from this repository into `~/.agents/skills/` | The same skills when Codex runs in a folder that isn't a GemsForge repository |
+| **Without connectors** | Nothing to set up | The `gemsforge-docs` skill falls back to a styled `.docx` the owner uploads; Codex says it couldn't update the live document |
+
+**Never in these files:** client secrets or tokens. OAuth sign-in stores them in Codex, not in `config.toml`, and none of it goes into a repository.
+
+### Example
+
+- **Request to Codex:** "Mark the ChatGPT setup doc as reviewed today."
+- **With the Notion server set up:** Codex finds the row in the Doc Catalog and sets Last reviewed to today.
+- **Without it:** Codex replies that it can't reach Notion and names the row and field for the owner to change.
+
 ## How a change reaches the live copy
 
 A file being right in this repository is not enough. Most layers above are **copies**. A change is done only when it has reached every live copy, and the PR or delivery report says which copies were updated and which were not. See the README, "How changes reach other repositories".
