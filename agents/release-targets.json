@@ -1,0 +1,13 @@
+{
+  "$comment": "Repositories the release workflow (.github/workflows/release-to-production.yml, scripts/release.mjs, story #122) may release from staging to main/master. Each needs a staging branch and a main or master branch. GemsForge repositories use the RELEASE_TOKEN secret; GemsForge-LLC repositories use RELEASE_TOKEN_GEMSFORGE_LLC, because a fine-grained token covers one owner. Add a repository here through a PR.",
+  "repositories": [
+    "GemsForge/platform",
+    "GemsForge/professional-portfolio",
+    "GemsForge/ui",
+    "GemsForge/GemsForgeAPI",
+    "GemsForge/aura-logbook-api",
+    "GemsForge/dev-wiki-api",
+    "GemsForge/repo-template",
+    "GemsForge-LLC/tax-client-platform"
+  ]
+}
