@@ -17,6 +17,12 @@ Every repository uses the same three-step flow:
 2. **`staging` is checked.** Where the repository deploys, merging into `staging` deploys the staging environment and runs a smoke check. The owner reviews `staging` (pulling it locally or on the staging site) and sends any bugs back as stories.
 3. **Release PR → `master`.** A `chore/<issue>-release-<date>` branch cut from `staging` opens a PR into `master`. A human merges it; that is the production release. The shared branch policy rejects a PR straight from `staging`, so the release branch carries it.
 
+**Release button** (owner decision, 14 Dec 2026, `decisions/0011`): the owner releases from the Owner Dashboard.
+- **How it runs:** the button dispatches `.github/workflows/release-to-production.yml` here with `owner/repo@<staging sha>`; `scripts/release.mjs` opens the release story, branch and PR, waits for checks and merges with a merge commit.
+- **What stops it:** a moved `staging`, red checks or a refused merge leave that repository's PR open.
+- **Which repositories:** only those in `agents/release-targets.json`.
+- **Example:** `GemsForge/ui@3f9c…` releases `ui` only if `staging` is still at `3f9c…` and its checks are green.
+
 Rules:
 - `staging` is the default branch; `master` is production. Set `ALLOWED_BASE_BRANCHES=staging,master`.
 - Never open a story PR into `master`. Never merge `master` work that didn't pass through `staging`.

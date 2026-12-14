@@ -1,0 +1,68 @@
+# Releases staging to production (main/master) in the repositories the owner picked (story #122).
+# Started by the Owner Dashboard's "Release to production" button (GemsForge/professional-portfolio #399),
+# which passes the exact staging commits the owner saw. "Run workflow" on the Actions page works too.
+# Never runs on a schedule. Each repository's own merge workflow deploys it, as before.
+#
+# Secrets (repository secrets of GemsForge/platform; agents never handle their values):
+#   RELEASE_TOKEN                fine-grained token, owner GemsForge, every GemsForge target:
+#                                Contents, Pull requests, Issues: read and write; Commit statuses, Checks: read
+#   RELEASE_TOKEN_GEMSFORGE_LLC  the same for GemsForge-LLC targets (optional)
+#
+# The dashboard reads each job's result: job name = the repository; a successful job with the
+# "Released" step run is a release, with the "Nothing to release" step run is a no-op, a failed job is blocked.
+name: Release to production
+on:
+  workflow_dispatch:
+    inputs:
+      releases:
+        description: "owner/repo@<40-character staging commit>, comma separated"
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: release-to-production
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the request
+        id: plan
+        env:
+          RELEASES: ${{ inputs.releases }}
+        run: node scripts/release.mjs plan "$RELEASES"
+  release:
+    needs: plan
+    name: ${{ matrix.repo }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Release
+        id: run
+        env:
+          RELEASE: ${{ matrix.release }}
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          RELEASE_TOKEN_GEMSFORGE_LLC: ${{ secrets.RELEASE_TOKEN_GEMSFORGE_LLC }}
+        run: node scripts/release.mjs run "$RELEASE"
+      - name: Released
+        if: steps.run.outputs.result == 'released'
+        run: echo "Released."
+      - name: Nothing to release
+        if: steps.run.outputs.result == 'nothing'
+        run: echo "Nothing to release."
