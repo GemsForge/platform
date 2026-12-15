@@ -44,18 +44,18 @@ Business knowledge, client delivery and personal notes are outside this standard
 
 ## Claude Code and Codex: closing the gaps
 
-**Why this exists:** both tools read the same `AGENTS.md`, yet on 15 December 2026 Codex was still stopping at the PR and leaving no "Rules used" record. Each cause was a place where the two tools work differently and the setup only covered Claude Code. Making them behave alike means closing each gap below, not repeating the rules louder (owner request, 15 Dec 2026, #140).
+**Why this exists:** both tools read the same `AGENTS.md`, yet on 15 December 2026 Codex still stopped at the PR and left no "Rules used" line. Each cause was a place where the tools differ and the setup covered only Claude Code. Close each gap below instead of repeating the rules louder (owner request, 15 Dec 2026, #140).
 
 | Where they differ | Claude Code | Codex | What closes the gap |
 |---|---|---|---|
-| **Instructions** | Reads `CLAUDE.md`, which imports `@AGENTS.md` | Reads `AGENTS.md` directly | The installer writes both; one copy of the rules |
-| **Skills** | `.claude/skills/<name>/` | `.agents/skills/<name>/` | The installer copies every skill into both folders |
-| **How it opens files** | A separate Read or Skill step | Usually a shell command (`cat`, `sed`) | The hook also scans shell commands for role, skill and standard files (#138) |
-| **Hooks** | `.claude/settings.json` | `.codex/hooks.json` | The installer writes both (block v0.20.0, #138) |
-| **Hook trust** | Runs once the repository's settings load | Runs only after the owner approves the repository's hooks once | **Owner step:** Codex Settings › Hooks (or `/hooks`), once per repository |
+| **Instructions** | Reads `CLAUDE.md`, which imports `@AGENTS.md` | Reads `AGENTS.md` directly | `scripts/install.mjs` writes both; one copy of the rules |
+| **Skills** | `.claude/skills/<name>/` | `.agents/skills/<name>/` | `scripts/install.mjs` copies every skill into both folders |
+| **How it opens files** | A separate Read or Skill step | Usually a shell command (`cat`, `sed`) | The Codex hook scans shell commands for role, skill and standard files; Claude Code's hook matches `Read` and `Skill` (`decisions/0010`, #138) |
+| **Hooks** | `.claude/settings.json` | `.codex/hooks.json` | `scripts/install.mjs` writes both (block v0.20.0, #138) |
+| **Hook trust** | Runs once the repository's settings load | Runs only in a trusted project, after the owner approves its hooks; a changed hook is skipped until approved again | **Owner step:** Codex Settings › Hooks (or `/hooks`), once per repository and again after an install changes the hook |
 | **Where a task ends** | A project thread stays open and carries the PR through review and merge | The task ends when the PR opens | The scheduled PR finisher reviews and merges in a new session (`decisions/0013`) |
-| **Code review on GitHub** | Follows `reviewer.agent.md` | Reads only the `## Code Review Rules` heading and flags P0/P1 | The shared block carries that heading in every `AGENTS.md` |
-| **Scheduled runs** | Cloud tasks clone the repository each run | Desktop tasks run on the Mac, which must be on, from the local clone | Pull the clone first; the finisher's preflight stops and names any missing setting |
+| **Code review on GitHub** | Follows `reviewer.agent.md` | Follows the `## Code Review Rules` section of the `AGENTS.md` files that cover each changed file, and flags only P0 and P1 | The shared block carries that heading in every `AGENTS.md` |
+| **Scheduled runs** | Cloud tasks clone the repository each run | Desktop tasks run on the Mac, which must be on, from the local clone | Fetch before work; the finisher's preflight (`pr-finisher.prompt.md`) stops and names any missing setting |
 | **No AI attribution** | `attribution` set empty in `.claude/settings.json` | No setting; commits use the owner's git identity | Both: commit as the owner, no AI trailers (shared block) |
 
 - **The lesson:** when a rule works for one tool and not the other, look for the gap in this table before rewriting the rule. A missing file or a one-time approval is the usual cause.
