@@ -74,7 +74,7 @@
     ICONS, STATUS, esc, icon, clock, dur, nowET,
     /** Header: logo data URI, title, one-line short answer, snapshot text. */
     header: ({ logo, title, answer, stamp }) =>
-      `<div class="gf-brand">${logo ? `<img src="${esc(logo)}" alt="GemsForge logo">` : ""}<div><h1>${esc(title)}</h1><p>${esc(answer)}</p></div></div>${stamp ? `<span class="gf-stamp">${icon("cal")}${esc(stamp)}</span>` : ""}`,
+      `<div class="gf-brand">${logo ? `<img src="${esc(logo)}" alt="GemsForge logo" width="64" height="64">` : ""}<div><h1>${esc(title)}</h1><p>${esc(answer)}</p></div></div>${stamp ? `<span class="gf-stamp">${icon("cal")}${esc(stamp)}</span>` : ""}`,
     /** Number tile for the header band. status is optional: ok, watch or broken colours the number. */
     tile: ({ value, label, icon: ic = "chart", status = "" }) =>
       `<div class="gf-tile ${STATUS[status] ? status : ""}"><span class="gf-ic">${icon(ic)}</span><b>${esc(value)}</b><span>${esc(label)}</span></div>`,
@@ -100,6 +100,13 @@
       const max = Math.max(1, ...rows.map((r) => r.value));
       return rows.map((r) => `<div class="gf-row ${STATUS[r.status] ? r.status : ""}"><span>${esc(r.label)}</span><span class="gf-t"><i style="width:${(r.value / max) * 100}%"></i></span><b>${esc(r.value)}</b></div>`).join("");
     },
+    /**
+     * Section nav: one plain anchor per section, in page order. Pass the same [id, label] pairs the page uses for its
+     * section ids, and place the result right after the header band, before <main>. Ids are letters, digits and hyphens;
+     * a pair with any other id is left out, so a link never points at nothing safe to write.
+     */
+    nav: (items) =>
+      `<nav class="gf-nav" aria-label="Sections"><div class="gf-wrap">${items.filter(([id]) => /^[A-Za-z0-9-]+$/.test(String(id))).map(([id, label]) => `<a href="#${id}">${esc(label)}</a>`).join("")}</div></nav>`,
     /** Section heading with an icon badge. */
     heading: ({ icon: ic, title, sub = "", status = "" }) =>
       `<div class="gf-sh"><span class="gf-badge ${status === "broken" ? "broken" : ""}">${icon(ic)}</span><h2>${esc(title)}</h2></div>${sub ? `<p class="gf-sub">${esc(sub)}</p>` : ""}`,

@@ -69,3 +69,19 @@ test("countdowns omit unscheduled lanes and round across unit boundaries", () =>
   assert.equal(next[0].name, "Scheduled");
   assert.match(GF.next({ name: "Unknown", hours: Infinity }), /gf-next watch.*Not scheduled/);
 });
+
+test("the section nav is plain anchors built from safe ids, and is styled sticky", () => {
+  const GF = loadGF();
+  const nav = GF.nav([["sites", "Sites <b>"], ["fix-list", "Fixes"], ['x" onclick="y', "Bad"]]);
+  assert.match(nav, /^<nav class="gf-nav" aria-label="Sections">/);
+  assert.match(nav, /<a href="#sites">Sites &lt;b&gt;<\/a><a href="#fix-list">Fixes<\/a>/);
+  assert.ok(!nav.includes("Bad") && !nav.includes("onclick"), "an id outside letters, digits and hyphens is left out");
+  assert.match(css, /\.gf-nav\{position:sticky;top:0/);
+  assert.match(css, /@media\(max-width:900px\)\{\.gf-nav\{position:static\}/);
+  assert.match(css, /\.gf-nav a\{[^}]*min-height:44px/);
+  // Every nav link in the example points at an id that exists exactly once.
+  const html = read(join(kit, "example.html"));
+  const ids = [...html.match(/GF\.nav\(\[(.*?)\]\)/)[1].matchAll(/\['([^']+)'/g)].map((m) => m[1]);
+  assert.ok(ids.length >= 3);
+  for (const id of ids) assert.equal(html.split(`id="${id}"`).length - 1, 1, id);
+});
