@@ -33,6 +33,7 @@ flowchart TB
 |---|---|---|
 | **Header band** | Logo, title, one-line short answer, ET snapshot stamp | `GF.header` in `.gf-header` |
 | **Number tiles** | 4 to 6 headline numbers, coloured by status when it matters | `GF.tile` in `.gf-tiles` |
+| **Section nav** | One link per section, in page order, with short sentence-case labels | `GF.nav` (`.gf-nav`), right after the header band and before `<main>` |
 | **Status key** | What each status means, before any data | `GF.key` |
 | **Sections** | One idea each, with an icon heading | `GF.heading` in `.gf-section` |
 | **Fix list** | What's broken and who fixes it | `.gf-card.broken` + `GF.who` |
@@ -53,6 +54,7 @@ flowchart TB
 | **Who acts** | Amber "You" tag or green "An agent" tag | `GF.who` |
 | **Sequence** | Numbered steps; the owner's step is amber | `.gf-steps`, `.gf-num.you` |
 | **Kind of thing** | Square icon avatar (agent, file, repo, task) | `.gf-av` + `GF.icon` |
+| **Where am I** | Sticky bar of section links under the header | `GF.nav` |
 
 **Status trio:**
 
@@ -77,6 +79,12 @@ flowchart TB
 | **Tokens only** | Colours come from the `--gf-*` tokens; no raw hex in page CSS |
 | **Both themes** | axe shows no serious or critical findings in light and dark, at 1280 and 390 wide |
 | **Snapshot honesty** | A page that isn't live says "Snapshot" with its date and time |
+| **Section nav** | A page with 3 or more sections has `GF.nav`, built from the same `[id, label]` list as its section ids (letters, digits, hyphens) |
+| **Nav behaviour** | Sticky above 900px; on phones it scrolls away and its links scroll sideways, never wrap; links are 44px tall with a visible focus ring; every link lands with its heading visible |
+| **Header logo** | The logo is 64 by 64 in the header band, left of the title, with alt text "GemsForge logo" |
+
+- **Decided:** the owner specified the section nav and the 64 by 64 logo on 15 Dec 2026 ("Add a sticky section navbar to this page, matching the GemsForge "Google Workspace" dashboard") and said yes to adding it to the kit in the [project thread](https://claude.ai/code/project/chan_01646MSAErh5e75ABpLum2Sm?thread=cmsg_01646MSAErh5e75ABpLum2SmWtoFCVdaH75u9JJFQqR81W) (#150). Plain anchors, no JavaScript, no shadow, no uppercase labels.
+- **Example:** a page with sections "Sites" and "Fix list" calls `GF.nav([["sites", "Sites"], ["fix-list", "Fixes"]])` and puts `id="sites"` and `id="fix-list"` on those two `<section>` tags.
 
 **Never:** jargon status words without a key (for example "Live / Copied / Gap"), plain grey tables for statuses, a wall of text, emoji as icons, colours outside the tokens.
 
