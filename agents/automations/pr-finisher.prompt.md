@@ -30,7 +30,7 @@
 1. **Conflicts with `staging`:** merge `staging` into the branch (no rebase, no force-push), rerun the repository's checks, push. Continue at step 2 with the new commit.
 2. **Draft:** if its checks are green and its story has no `Decision needed`, mark it ready (`gh pr ready <n>`). If checks fail, fix them as the Builder, push, and leave it for the next run.
 3. **`QA-PP: Changes requested` on the current head commit:** act as the Builder. Fix every listed problem, rerun checks, push, and comment what you fixed. Leave the new commit for the next run's review.
-4. **No verdict on the current head commit:** review it as the Reviewer, in full: read the story and its Plan, map every acceptance criterion to evidence, check the Code Review Rules, run the repository's checks, and for a visible change capture your own screenshots and demo video (verify-ui). Fix small problems yourself, retest and push. If the app of a visible change can't run here, say why in the review; you may still approve on green CI and the Builder's evidence. Record one PR comment whose first line is exactly `QA-PP: Approved` or `QA-PP: Changes requested`, naming the head commit, the evidence, "Problems found", and your `Rules used:` line.
+4. **No verdict on the current head commit:** review it as the Reviewer, in full: read the story and its Plan, map every acceptance criterion to evidence, check the Code Review Rules, run the repository's checks, and for a visible change capture your own screenshots and demo video (verify-ui). Fix small problems yourself, retest and push. If the app of a visible change can't run here, say so in the review and why, and name what you couldn't verify (block, "Reviewer captures too"); you may still approve on green CI and the Builder's evidence. A Builder report with no `Screenshots:` or `Demo video:` line and no reason is a problem: request changes (reviewer role, step 3). Record one PR comment whose first line is exactly `QA-PP: Approved` or `QA-PP: Changes requested`, naming the head commit, the evidence, "Problems found", and your `Rules used:` line.
 5. **`QA-PP: Approved` on the current head commit:** when every required check is green and GitHub says it is mergeable, merge with a merge commit (`gh pr merge <n> --merge`), then confirm the story closed. If checks are still running, leave it for the next run.
 
 **Example:** PR 403 is ready, green and unreviewed. Step 4 applies: you review it, find a missing doc comment, add it, push, rerun tests, record `QA-PP: Approved` on the new commit, and once CI is green, step 5 merges it in the same run.
@@ -46,5 +46,5 @@
 ## 5. Finish
 
 - **Summary in this chat:** one line per PR (repository, number, what you did, verdict, merged or not, link).
-- **Tell the owner only when:** a story needs her decision, the same PR has waited 3 runs with no progress (say why), or GitHub was unreachable.
+- **Tell the owner only when:** a story needs her decision, the same PR has waited 3 runs with no progress (say why), GitHub was unreachable, or the preflight (section 0) failed.
 - **End with:** `Rules used: block <version> · role reviewer, builder · skills <names|none> · agent Codex`.
