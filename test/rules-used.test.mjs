@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -98,4 +98,13 @@ test("an older copy of the hook entry is replaced, not duplicated", () => {
   const merged = JSON.parse(mergeSettings(old));
   assert.equal(merged.hooks.PostToolUse.length, 1);
   assert.equal(merged.hooks.PostToolUse[0].matcher, "Skill|Read");
+});
+
+test("the hook runs when started through a symlinked path, as on macOS /var temp folders", () => {
+  const real = mkdtempSync(join(tmpdir(), "gf-real-"));
+  const link = join(mkdtempSync(join(tmpdir(), "gf-link-")), "here");
+  symlinkSync(real, link);
+  copyFileSync(new URL("../scripts/hooks/rules-used.mjs", import.meta.url), join(real, "rules-used.mjs"));
+  const line = execFileSync(process.execPath, [join(link, "rules-used.mjs"), "report", "none"], { cwd: repo(), encoding: "utf8" }).trim();
+  assert.equal(line, "Rules used: block v9.1.0 · role none · skills none · agent Claude Code");
 });
