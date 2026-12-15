@@ -11,7 +11,7 @@
   If the window can't open (for example on an older Windows), the classic
   setup opens in a PowerShell window instead.
 
-  "Start Setup" in the kit folder starts this file. Windows PowerShell 5.1 or
+  "Start Setup (Windows)" in the kit folder starts this file. Windows PowerShell 5.1 or
   PowerShell 7 on Windows.
 #>
 [CmdletBinding()]
