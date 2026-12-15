@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node -e 'const p=process.argv[1];const h=require(\"crypto\").createHash(\"sha256\").update(require(\"fs\").readFileSync(p)).digest(\"hex\");if(h===\"0d6ea31d4107ea081c4884fbcfeb903d3ee6ab77248d425c7951a6cded1b53e9\")import(require(\"url\").pathToFileURL(p).href);else console.error(\"GemsForge hook not run: the script changed since this hook was installed.\")' \"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/hooks/rules-used.mjs\" record --agent Codex",
+            "command": "node -e 'const p=process.argv[1];let t=null;try{t=require(\"fs\").readFileSync(p,\"utf8\").split(\"\\r\\n\").join(\"\\n\")}catch{};if(t!==null&&require(\"crypto\").createHash(\"sha256\").update(t).digest(\"hex\")===\"537f254bd39458d2554d7592bb63f390fa85d21c28ad1ef31fae337acc79f1d7\")import(require(\"url\").pathToFileURL(p).href);else console.error(\"GemsForge hook not run: its script is missing or changed since this hook was installed.\")' \"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/hooks/rules-used.mjs\" record --agent Codex",
             "timeout": 10
           }
         ]

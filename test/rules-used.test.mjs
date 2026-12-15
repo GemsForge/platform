@@ -4,7 +4,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeF
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { classify, classifyAll, formatLine, gitDir, record, report } from "../scripts/hooks/rules-used.mjs";
+import { classify, classifyAll, currentSession, formatLine, gitDir, record, report } from "../scripts/hooks/rules-used.mjs";
 import { apply, codexHookCommand, mergeCodexHooks, mergeSettings, scriptHash } from "../scripts/install.mjs";
 
 /** A throwaway checkout with a .git folder and an AGENTS.md block marker. */
@@ -196,4 +196,45 @@ test("the platform's own Codex hook carries the current script's fingerprint", (
   const own = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
   assert.ok(own(".codex/hooks.json").includes(scriptHash(own("scripts/hooks/rules-used.mjs"))), "run `node scripts/install.mjs .`");
   assert.throws(() => codexHookCommand("x.mjs", undefined), /SHA-256/);
+});
+
+test("a missing hook script doesn't break the shell call", () => {
+  const dir = repo();
+  const run = spawnSync("/bin/sh", ["-c", codexHookCommand("gone.mjs", HASH)], { cwd: dir, input: "{}", encoding: "utf8" });
+  assert.equal(run.status, 0);
+  assert.equal(run.stderr.trim(), "GemsForge hook not run: its script is missing or changed since this hook was installed.");
+});
+
+test("a checkout with Windows line endings still runs the hook", () => {
+  const dir = repo();
+  apply(dir);
+  const command = JSON.parse(readFileSync(join(dir, ".codex/hooks.json"), "utf8")).hooks.PostToolUse.at(-1).hooks[0].command;
+  const script = join(dir, ".claude/hooks/rules-used.mjs");
+  writeFileSync(script, readFileSync(script, "utf8").replaceAll("\n", "\r\n"));
+  const event = { session_id: "cx-crlf", cwd: dir, tool_name: "Bash", tool_input: { command: "cat standards/testing.md" } };
+  const run = spawnSync("/bin/sh", ["-c", command], { cwd: dir, input: JSON.stringify(event), encoding: "utf8" });
+  assert.equal(run.stderr, "");
+  assert.ok(existsSync(join(dir, ".git/gemsforge/rules-used/cx-crlf.json")));
+});
+
+test("another command in the same hook entry is kept, for Codex and Claude Code", () => {
+  const mine = { type: "command", command: "echo mine" };
+  const shared = JSON.stringify({ hooks: { PostToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "node x/rules-used.mjs record" }, mine] }] } });
+  for (const merged of [mergeCodexHooks(shared, HASH), mergeSettings(shared)]) {
+    const post = JSON.parse(merged).hooks.PostToolUse;
+    assert.equal(post.length, 2);
+    assert.deepEqual(post[0], { matcher: "Bash", hooks: [mine] });
+  }
+});
+
+test("report uses the running session's log, and never another session's", () => {
+  const dir = repo();
+  const script = new URL("../scripts/hooks/rules-used.mjs", import.meta.url).pathname;
+  const { CODEX_THREAD_ID: _c, CLAUDE_CODE_SESSION_ID: _s, ...clean } = process.env;
+  const run = (env) => execFileSync(process.execPath, [script, "report"], { cwd: dir, env: { ...clean, ...env }, encoding: "utf8" }).trim();
+  record({ session_id: "claude-1", cwd: dir, tool_name: "Skill", tool_input: { skill: "verify-ui" } });
+  assert.equal(run({ CODEX_THREAD_ID: "codex-1" }), "Rules used: block v9.1.0 · role none · skills none · agent Codex");
+  assert.match(run({ CLAUDE_CODE_SESSION_ID: "claude-1" }), /skills verify-ui · agent Claude Code$/);
+  assert.match(run({}), /skills verify-ui · agent Claude Code$/, "run by hand, the newest log is used");
+  assert.deepEqual(currentSession({ CODEX_THREAD_ID: "c", CLAUDE_CODE_SESSION_ID: "s" }), { session: "c", agent: "Codex" });
 });

@@ -137,7 +137,8 @@ Local facts for GemsForge/platform. Where they differ from the shared block abov
 
 - **What this is:** the master copy of the GemsForge engine contract: the shared block (`agents/AGENTS-block.md`), roles, standards, decisions, skills and the installer. Other repositories get them only when `scripts/install.mjs` runs there and that PR merges.
 - **Paths are local here:** `standards/…`, `decisions/…` and `agents/…` are in this repository. Roles are in `agents/roles/` (not `.github/agents/`); skills are in `skills/<name>/SKILL.md` (not `.claude/skills/`). Read them there.
-- **The block above is a copy:** edit `agents/AGENTS-block.md`, then run `node scripts/install.mjs .` from the repository root (it rewrites only this file's block, `CLAUDE.md` and `.claude/settings.json` here) and commit both. `npm test` fails when the two differ.
+- **The block above is a copy:** edit `agents/AGENTS-block.md`, then run `node scripts/install.mjs .` from the repository root (it rewrites only this file's block, `CLAUDE.md`, `.claude/settings.json` and `.codex/hooks.json` here) and commit the result. `npm test` fails when the two differ.
+- **After editing `scripts/hooks/rules-used.mjs`:** run the same command, so `.codex/hooks.json` gets the script's new fingerprint (#152). Then the owner approves the hook again by running `codex` in this folder.
 - **Rules used line here:** the hook script is `scripts/hooks/rules-used.mjs` (not `.claude/hooks/`), so run `node scripts/hooks/rules-used.mjs report`.
 - **Stack and commands:** Node 20+, no dependencies. `npm test` runs `node --test test/*.test.mjs`.
 - **Stories:** there is no story script here; use `gh issue create` and set the metadata in the shared block (the type label from `GemsForge/.github` `labels.json`; scope labels such as `agents`, `standards` or `scripts` are this repository's own; a milestone from this repository).

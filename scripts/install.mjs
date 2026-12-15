@@ -100,26 +100,42 @@ export const RETIRED_ROLES = [
 
 const MANAGED_NOTE = "<!-- Managed by GemsForge/platform";
 
-/** Where Codex reads repository hooks (trusted projects only; the owner approves them once per repository). */
+/** Where Codex reads repository hooks (trusted projects only; the owner approves them once per repository, and again whenever the hook script changes, #152). */
 export const CODEX_HOOKS = ".codex/hooks.json";
 
-/** SHA-256 of a hook script's text, in hex: the fingerprint the Codex hook command checks. */
-export const scriptHash = (text) => createHash("sha256").update(text).digest("hex");
+/**
+ * SHA-256 of a hook script's text, in hex: the fingerprint the Codex hook command checks. Line endings are read as LF, so
+ * a Windows checkout (CRLF) of the same script has the same fingerprint.
+ */
+export const scriptHash = (text) => createHash("sha256").update(text.replaceAll("\r\n", "\n")).digest("hex");
+
+/**
+ * Takes the "Rules used" command out of a list of hook entries. Another command in the same entry is kept; an entry
+ * that held only ours is dropped.
+ */
+const withoutOurHook = (entries = []) =>
+  entries.flatMap((entry) => {
+    const all = entry?.hooks ?? [];
+    const others = all.filter((h) => !String(h?.command ?? "").includes("rules-used.mjs"));
+    if (others.length === all.length) return [entry];
+    return others.length ? [{ ...entry, hooks: others }] : [];
+  });
 
 /**
  * The Codex command that runs the hook script at `scriptPath`, from the checkout's root (or the current folder), only
  * when the script's SHA-256 is `sha256`. Codex's approval covers this command and not the script file, so the
  * fingerprint is what ties the two: a changed script is not run, and the new fingerprint makes Codex ask again (#152).
- * A mismatch prints a notice and exits 0, because a hook must never break the agent's tool call.
+ * A changed or missing script prints a notice and exits 0, because a hook must never break the agent's tool call.
  * The JavaScript contains no single quotes, since the shell command wraps it in them.
  */
 export const codexHookCommand = (scriptPath, sha256) => {
   if (!/^[0-9a-f]{64}$/.test(sha256 ?? "")) throw new Error("codexHookCommand needs the hook script's SHA-256.");
   const check = [
     "const p=process.argv[1]",
-    'const h=require("crypto").createHash("sha256").update(require("fs").readFileSync(p)).digest("hex")',
-    `if(h==="${sha256}")import(require("url").pathToFileURL(p).href)`,
-    'else console.error("GemsForge hook not run: the script changed since this hook was installed.")',
+    "let t=null",
+    'try{t=require("fs").readFileSync(p,"utf8").split("\\r\\n").join("\\n")}catch{}',
+    `if(t!==null&&require("crypto").createHash("sha256").update(t).digest("hex")==="${sha256}")import(require("url").pathToFileURL(p).href)`,
+    'else console.error("GemsForge hook not run: its script is missing or changed since this hook was installed.")',
   ].join(";");
   return `node -e '${check}' "$(git rev-parse --show-toplevel 2>/dev/null || pwd)/${scriptPath}" record --agent Codex`;
 };
@@ -132,9 +148,8 @@ export const codexHookCommand = (scriptPath, sha256) => {
 export function mergeCodexHooks(existing, sha256, scriptPath = HOOK_TARGET) {
   const config = existing == null || existing.trim() === "" ? {} : JSON.parse(existing);
   const entry = { matcher: "Bash", hooks: [{ type: "command", command: codexHookCommand(scriptPath, sha256), timeout: 10 }] };
-  const isOurs = (e) => (e?.hooks ?? []).some((h) => String(h?.command ?? "").includes("rules-used.mjs"));
   const hooks = config.hooks ?? {};
-  const post = (hooks.PostToolUse ?? []).filter((e) => !isOurs(e));
+  const post = withoutOurHook(hooks.PostToolUse);
   config.hooks = { ...hooks, PostToolUse: [...post, entry] };
   return `${JSON.stringify(config, null, 2)}\n`;
 }
@@ -158,9 +173,8 @@ export function mergeSettings(existing, scriptPath = HOOK_TARGET) {
   const settings = existing == null || existing.trim() === "" ? {} : JSON.parse(existing);
   settings.attribution = { ...NO_ATTRIBUTION };
   const entry = { matcher: "Skill|Read", hooks: [{ type: "command", command: hookCommand(scriptPath) }] };
-  const isOurs = (e) => (e?.hooks ?? []).some((h) => String(h?.command ?? "").includes("rules-used.mjs"));
   const hooks = settings.hooks ?? {};
-  const post = (hooks.PostToolUse ?? []).filter((e) => !isOurs(e));
+  const post = withoutOurHook(hooks.PostToolUse);
   settings.hooks = { ...hooks, PostToolUse: [...post, entry] };
   return `${JSON.stringify(settings, null, 2)}\n`;
 }
