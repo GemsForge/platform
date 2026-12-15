@@ -10,6 +10,7 @@ The playbook for every GemsForge repository: how work is done, by people and by 
 | `skills/` | Provider-neutral skills: `design-brief`, `refine-story`, `setup-repo-board`, `verify-ui` (screenshots, axe and a demo video), `gemsforge-visuals` (brand diagrams and visual assets) |
 | `templates/design/` | The design brief template and design prompt |
 | `templates/project/` | `STACK.md`, the tech stack profile a project fills before building |
+| `clients/kit/` | The client AI kit (#144): a client's own Codex rules, 7 job skills, the Windows setup script `Setup-MyAI.ps1` and its guide. Client-safe: no GemsForge-internal rules, no client details. Copied for a client, never installed by `install.mjs` |
 | `scripts/install.mjs` | The installer |
 | `scripts/hooks/rules-used.mjs` | The Claude Code hook that logs the role files, skills and standards an agent loads, and prints the `Rules used:` line (`decisions/0010`) |
 | `scripts/check-scannability.mjs` | Checks Markdown against `standards/scannability.md` (`node scripts/check-scannability.mjs <file.md>`) |

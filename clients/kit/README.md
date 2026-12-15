@@ -1,0 +1,56 @@
+# Your AI helper: setup guide (Windows)
+
+**What this is:** a kit that sets up Codex, the AI helper in the ChatGPT app, to work the way you want. It holds your own rules and 7 job skills: taxes, home, real estate, your Facebook shop, TikTok, organizing your files, and staying safe online.
+
+**What it never does:** it doesn't delete anything, ask for passwords or send anything over the internet. It only adds folders and files in your own user folder.
+
+## How setup works
+
+```mermaid
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Comfortaa, Verdana, sans-serif","fontSize":"15px","background":"#ffffff","textColor":"#1f2a22","primaryColor":"#f4f4f2","primaryTextColor":"#1f2a22","primaryBorderColor":"#365e3c","secondaryColor":"#ffffff","secondaryTextColor":"#1f2a22","secondaryBorderColor":"#5f6b66","tertiaryColor":"#ffffff","tertiaryTextColor":"#1f2a22","tertiaryBorderColor":"#5f6b66","lineColor":"#365e3c","clusterBkg":"#ffffff","clusterBorder":"#5f6b66","titleColor":"#1f2a22","edgeLabelBackground":"#ffffff","nodeTextColor":"#1f2a22","cScale0":"#365e3c","cScaleLabel0":"#ffffff","cScale1":"#e3ede4","cScaleLabel1":"#1f2a22","cScale2":"#f4f4f2","cScaleLabel2":"#1f2a22","cScale3":"#e3ede4","cScaleLabel3":"#1f2a22","cScale4":"#f4f4f2","cScaleLabel4":"#1f2a22","cScale5":"#e3ede4","cScaleLabel5":"#1f2a22","cScale6":"#f4f4f2","cScaleLabel6":"#1f2a22","cScale7":"#e3ede4","cScaleLabel7":"#1f2a22","cScale8":"#f4f4f2","cScaleLabel8":"#1f2a22","cScale9":"#e3ede4","cScaleLabel9":"#1f2a22","cScale10":"#f4f4f2","cScaleLabel10":"#1f2a22","cScale11":"#e3ede4","cScaleLabel11":"#1f2a22","cScalePeer0":"#365e3c","cScalePeer1":"#365e3c","cScalePeer2":"#365e3c","cScalePeer3":"#365e3c","cScalePeer4":"#365e3c","cScalePeer5":"#365e3c","cScalePeer6":"#365e3c","cScalePeer7":"#365e3c","cScalePeer8":"#365e3c","cScalePeer9":"#365e3c","cScalePeer10":"#365e3c","cScalePeer11":"#365e3c","cScaleInv0":"#365e3c","cScaleInv1":"#365e3c","cScaleInv2":"#365e3c","cScaleInv3":"#365e3c","cScaleInv4":"#365e3c","cScaleInv5":"#365e3c","cScaleInv6":"#365e3c","cScaleInv7":"#365e3c","cScaleInv8":"#365e3c","cScaleInv9":"#365e3c","cScaleInv10":"#365e3c","cScaleInv11":"#365e3c"},"flowchart":{"curve":"linear","padding":14,"nodeSpacing":36,"rankSpacing":44,"htmlLabels":true,"wrappingWidth":300,"useMaxWidth":false},"themeCSS":".cluster-label, .cluster-label span, .titleText, .section text, b, strong { font-family: Georgia, 'Times New Roman', serif; } .cluster-label span { font-weight: 700; } .edgeLabel { color: #5f6b66; } .eventWrapper { filter: none; }","timeline":{"useMaxWidth":false,"padding":8}}}%%
+%% title: Setting up your AI helper
+%% caption: Five steps, about 10 minutes. You can run the setup again any time; it only updates what changed.
+flowchart LR
+  A[<b>Install the ChatGPT app</b><br/>Microsoft Store]:::key --> B[<b>Run the setup</b><br/>Setup-MyAI.ps1]
+  B --> C[<b>Workspace made</b><br/>My AI Workspace]
+  C --> D[<b>Rules and skills added</b><br/>Codex reads them]
+  D --> E[<b>Try your first request</b>]:::done
+  classDef key fill:#365e3c,stroke:#365e3c,color:#ffffff,font-weight:bold
+  classDef done fill:#e3ede4,stroke:#365e3c,color:#1f2a22
+```
+
+1. **Install the app:** get the ChatGPT app from the [Microsoft Store page for ChatGPT](https://get.microsoft.com/installer/download/9PLM9XGG6VKS?cid=website_cta_psi), sign in, and open Codex once.
+2. **Unzip the kit:** keep `Setup-MyAI.ps1` next to the `codex` folder.
+3. **Run the setup:** right-click `Setup-MyAI.ps1` and choose **Run with PowerShell**. Press Enter after each step. If Windows says scripts are blocked, see "If something goes wrong" below.
+4. **Open your workspace:** in Codex, open the folder **My AI Workspace** in your user folder.
+5. **Turn on asking first:** under the message box, choose **Ask for approval**, so Codex checks with you before it changes anything.
+
+## What the setup adds
+
+| Where | What |
+|---|---|
+| `My AI Workspace` | **Your folders:** Taxes, Home, Real estate, Shop, Content, Personal, To sort (with a To delete folder inside, which only you empty), plus a copy of your rules |
+| `.codex\AGENTS.md` | **Your rules:** Codex follows them in every chat |
+| `.agents\skills` | **Your 7 job skills:** Codex picks the right one for each request |
+
+**Already had rules?** If you had your own Codex rules file, the setup keeps it as `AGENTS.md.backup-<date>` next to the new one.
+
+## Try these first
+
+- **Taxes:** "Help me make a checklist of my tax documents for this year."
+- **Files:** "Look at my Downloads folder and suggest a folder plan. Do not move anything yet."
+- **Shop:** "Write a Facebook Marketplace listing for a wooden side table."
+- **TikTok:** "Give me 3 TikTok video ideas for this week."
+- **Safety:** "Help me set up two-step login on my email, one step at a time."
+
+## Your safety rules, in short
+
+- **Codex asks first:** before it deletes, moves, sends, posts, pays or installs anything.
+- **No secrets in chat:** never type passwords, codes, your full Social Security number or bank numbers into Codex.
+- **Not a professional:** Codex helps you prepare and understand. Your tax preparer, agent or lawyer makes the final call.
+
+## If something goes wrong
+
+- **"Running scripts is disabled":** open PowerShell and run `powershell -ExecutionPolicy Bypass -File .\Setup-MyAI.ps1` from the kit folder. This allows only this one run.
+- **"The ChatGPT app wasn't found":** install it, open Codex once, then run the setup again.
+- **"Something went wrong":** the window stays open with the message. Nothing was deleted. Run the setup again; if it still fails, send GemsForge a screenshot of the message.
