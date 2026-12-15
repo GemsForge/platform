@@ -6,7 +6,8 @@
 
 ## 0. Preflight: can this run work?
 
-- **Check before any PR:** you can run a shell command, `gh api user` answers, and you can `git clone` or `git fetch` a GemsForge repository into the working folder and run its tests.
+- **Check before any PR:** you can run a shell command, `gh api user` answers, and you can `git clone` or `git fetch` a GemsForge repository into the working folder and run a command in it (for example `npm ci`). Preflight checks that the setup works, not that tests pass.
+- **A failing test is not a preflight failure.** On a PR branch it is a review finding (step 4). If the same test also fails on `staging`, say so in the review and in the summary, and keep going with the other PRs.
 - **If any check fails, stop.** Post no PR comments. Say in this chat exactly which one failed and the setting that fixes it: the task must run on this Mac (not cloud), in `~/GitRepositories`, with full access (network, and writes outside the workspace).
 
 **Example:** `git fetch` fails with a sandbox network error. You reply "Preflight failed: no network. Give the task full access in its settings." and end the run.
