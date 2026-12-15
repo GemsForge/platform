@@ -21,7 +21,7 @@ flowchart LR
 
 1. **Install the app:** get the ChatGPT app from the [Microsoft Store page for ChatGPT](https://get.microsoft.com/installer/download/9PLM9XGG6VKS?cid=website_cta_psi), sign in, and open Codex once.
 2. **Unzip the kit:** keep `Setup-MyAI.ps1` next to the `codex` folder.
-3. **Run the setup:** right-click `Setup-MyAI.ps1` and choose **Run with PowerShell**. Press Enter after each step. If Windows says scripts are blocked, see "If something goes wrong" below.
+3. **Run the setup:** double-click `Start Setup` in the kit folder (or right-click `Setup-MyAI.ps1` and choose **Run with PowerShell**). Press Enter after each step. It also makes a starter project in `My AI Workspace\Projects` and offers to open ChatGPT at the end. If Windows says scripts are blocked, see "If something goes wrong" below.
 4. **Open your workspace:** in Codex, open the folder **My AI Workspace** in your user folder.
 5. **Turn on asking first:** under the message box, choose **Ask for approval**, so Codex checks with you before it changes anything.
 

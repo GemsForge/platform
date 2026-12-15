@@ -59,7 +59,24 @@ $Summary = New-Object System.Collections.Generic.List[string]
 # Prints a step heading in plain words.
 function Show-Step([int]$Number, [string]$Title) {
   Write-Host ''
-  Write-Host ("Step {0} of 5: {1}" -f $Number, $Title) -ForegroundColor Green
+  Write-Host ("  ----------------------------------------------------------") -ForegroundColor DarkGreen
+  Write-Host ("  Step {0} of 6   {1}" -f $Number, $Title) -ForegroundColor Green
+  Write-Host ("  ----------------------------------------------------------") -ForegroundColor DarkGreen
+}
+
+# Prints a friendly "done" line for a step.
+function Show-Done([string]$Text) {
+  Write-Host ("  [ok] {0}" -f $Text) -ForegroundColor Cyan
+}
+
+# Copies one file only when the target doesn't exist yet, so the owner's own
+# edits (a project note, for example) are never replaced.
+function Add-KitFile([string]$From, [string]$To) {
+  if (Test-Path -LiteralPath $To) { return }
+  $dir = Split-Path -Parent $To
+  if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+  Copy-Item -LiteralPath $From -Destination $To
+  $Summary.Add("Added: $To")
 }
 
 # Waits for Enter unless -NoPause was given.
@@ -90,9 +107,21 @@ if (-not $HomeDir -or -not (Test-Path -LiteralPath $HomeDir)) {
   throw "Couldn't find your user folder ($HomeDir)."
 }
 
-Write-Host 'Welcome! This sets up your AI helper, step by step.' -ForegroundColor Green
-Write-Host 'It only adds folders and files in your own user folder. It never deletes anything,'
-Write-Host 'never asks for passwords and never sends anything over the internet.'
+Write-Host ''
+Write-Host '  ==========================================================' -ForegroundColor DarkGreen
+Write-Host '     G E M S F O R G E      Your AI helper setup' -ForegroundColor Green
+Write-Host '     https://gemsforge.com' -ForegroundColor Cyan
+Write-Host '  ==========================================================' -ForegroundColor DarkGreen
+Write-Host ''
+Write-Host '  Hi! I will set up your AI helper in 6 short steps.' -ForegroundColor White
+Write-Host '  I explain each step, then wait for you. You only press Enter.'
+Write-Host ''
+Write-Host '  My promises:' -ForegroundColor Yellow
+Write-Host '    * I only add folders and files in your own user folder.'
+Write-Host '    * I never delete anything.'
+Write-Host '    * I never ask for a password.'
+Write-Host '    * I never send anything over the internet.'
+Write-Host ''
 Wait-Next
 
 # Step 1: is the ChatGPT app (which includes Codex) installed?
@@ -105,7 +134,7 @@ if (Get-Command Get-AppxPackage -ErrorAction SilentlyContinue) {
 }
 if (-not $app) { $app = Get-Command codex -ErrorAction SilentlyContinue }
 if ($app) {
-  Write-Host 'Found it. Good.'
+  Show-Done 'Found the ChatGPT app.'
 } else {
   Write-Host "I couldn't find the ChatGPT app yet. Install it from the Microsoft Store, sign in, open Codex once, then run this setup again."
   Write-Host "Download page: $StoreUrl"
@@ -127,7 +156,8 @@ foreach ($name in $Folders) {
     $Summary.Add("Made folder: $path")
   }
 }
-Write-Host "Your workspace is at: $Workspace"
+Show-Done "Your workspace is at: $Workspace"
+Write-Host '  This is the one folder Codex works in. Find it in File Explorer under your name.'
 Wait-Next
 
 # Step 3: rules.
@@ -135,7 +165,9 @@ Show-Step 3 'Give Codex your rules'
 $rules = Join-Path $KitDir 'AGENTS.md'
 Copy-KitFile $rules (Join-Path $Workspace 'AGENTS.md')
 Copy-KitFile $rules (Join-Path $CodexHome 'AGENTS.md')
-Write-Host 'Codex will now follow your rules in every chat: plain words, ask before changing or sending anything, keep your private things private.'
+Show-Done 'Codex has your rules.'
+Write-Host '  In every chat it will use plain words, ask before it changes or sends anything,'
+Write-Host '  and keep your private things private.'
 Wait-Next
 
 # Step 4: skills.
@@ -150,10 +182,25 @@ Get-ChildItem -LiteralPath $SkillsFrom -Directory | ForEach-Object {
   }
   Write-Host ("  - {0}" -f $skill.Name)
 }
+
+Show-Done 'Codex has your 7 job skills.'
 Wait-Next
 
-# Step 5: first steps.
-Show-Step 5 'Try it'
+# Step 5: a starter project (added only when missing; never replaces the owner's notes).
+Show-Step 5 'Set up your first project'
+$StarterFrom = Join-Path $KitDir 'workspace'
+if (Test-Path -LiteralPath $StarterFrom) {
+  Get-ChildItem -LiteralPath $StarterFrom -File -Recurse | ForEach-Object {
+    $relative = $_.FullName.Substring($StarterFrom.Length).TrimStart('\', '/')
+    Add-KitFile $_.FullName (Join-Path $Workspace $relative)
+  }
+}
+Show-Done "Your first project is ready in: $(Join-Path $Workspace 'Projects')"
+Write-Host "  It has a project note for Codex to read, and a short guide called 'How projects work'."
+Wait-Next
+
+# Step 6: first steps.
+Show-Step 6 'Try it'
 Write-Host '1. Open the ChatGPT app and choose Codex.'
 Write-Host "2. Open your workspace folder as the project: $Workspace"
 Write-Host "3. Under the message box, choose 'Ask for approval' so Codex checks with you before it changes anything."
@@ -168,5 +215,19 @@ Write-Host ''
 Write-Host 'What changed:' -ForegroundColor Green
 foreach ($line in $Summary) { Write-Host "  $line" }
 Write-Host ''
-Write-Host 'All done. You can run this setup again any time; it only updates what changed.' -ForegroundColor Green
+Write-Host '  All done! You can run this setup again any time; it only updates what changed.' -ForegroundColor Green
+
+# Offer to open the workspace folder and the ChatGPT app. Skipped with -NoPause.
+if (-not $NoPause) {
+  $answer = Read-Host 'Open your workspace folder and the ChatGPT app now? (y/n)'
+  if ($answer -match '^(y|yes)$') {
+    try { Start-Process explorer.exe -ArgumentList ('"{0}"' -f $Workspace) } catch { Write-Host "Couldn't open the folder. Find it at: $Workspace" }
+    $opened = $false
+    try {
+      $start = Get-StartApps | Where-Object { $_.Name -like 'ChatGPT*' } | Select-Object -First 1
+      if ($start) { Start-Process ("shell:AppsFolder\{0}" -f $start.AppID); $opened = $true }
+    } catch { $opened = $false }
+    if (-not $opened) { Write-Host "I couldn't open ChatGPT for you. Open it from the Start menu, then choose Codex." }
+  }
+}
 Wait-Next
