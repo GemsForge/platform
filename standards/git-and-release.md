@@ -13,7 +13,7 @@
 ## Release model (required in every repository, decision 0002)
 Every repository uses the same three-step flow:
 
-1. **Story branch → `staging`.** Each `<type>/<issue>-…` branch opens a PR into `staging`. Checks run and the Reviewer records its verdict; once the Reviewer has approved and CI is green, the Builder merges it with a merge commit. No human signs off a story PR into `staging`, and the Reviewer never merges (owner decision, 12 Dec 2026, `decisions/0003`, `decisions/0004`).
+1. **Story branch → `staging`.** Each `<type>/<issue>-…` branch opens a PR into `staging`. The lead performs or delegates a documented review. Once the verdict is approved and CI is green, the lead merges with a merge commit and verifies the story closes. Owner sign-off is reserved for production (decisions/0012).
 2. **`staging` is checked.** Where the repository deploys, merging into `staging` deploys the staging environment and runs a smoke check. The owner reviews `staging` (pulling it locally or on the staging site) and sends any bugs back as stories.
 3. **Release PR → `master`.** A `chore/<issue>-release-<date>` branch cut from `staging` opens a PR into `master`. A human merges it; that is the production release. The shared branch policy rejects a PR straight from `staging`, so the release branch carries it.
 
@@ -26,7 +26,7 @@ Every repository uses the same three-step flow:
 Rules:
 - `staging` is the default branch; `master` is production. Set `ALLOWED_BASE_BRANCHES=staging,master`.
 - Never open a story PR into `master`. Never merge `master` work that didn't pass through `staging`.
-- **No hotfixes straight into `master`** (owner decision, 12 Dec 2026, `decisions/0005`). A fix found in production goes through the same flow: a `fix/<issue>-…` story PR into `staging`, the Reviewer's verdict and the Builder's merge, then a release PR into `master`, which can be cut as soon as the fix lands in `staging`.
+- **No hotfixes straight into `master`** (owner decision, 12 Dec 2026, `decisions/0005`). A fix found in production goes through the same flow: a `fix/<issue>-…` story PR into `staging`, the review verdict and the lead's merge, then a release PR into `master`, which can be cut as soon as the fix lands in `staging`.
 - Production deploys stay behind explicit gates, with a documented rollback.
 
 Reference implementation: the tax client platform's `docs/deployment/release-flow.md`. Cloudflare Worker sites get this flow from the shared workflows in GemsForge/.github; see `cloudflare-site-lifecycle.md`. Each repository documents its own environments, deploy trigger, smoke check and rollback in its AGENTS.md project section. Repositories that don't deploy yet still use the same branches.
