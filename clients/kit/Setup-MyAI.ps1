@@ -110,7 +110,7 @@ if (-not $HomeDir -or -not (Test-Path -LiteralPath $HomeDir)) {
 Write-Host ''
 Write-Host '  ==========================================================' -ForegroundColor DarkGreen
 Write-Host '     G E M S F O R G E      Your AI helper setup' -ForegroundColor Green
-Write-Host '     gemsforge.com' -ForegroundColor DarkGray
+Write-Host '     https://gemsforge.com' -ForegroundColor Cyan
 Write-Host '  ==========================================================' -ForegroundColor DarkGreen
 Write-Host ''
 Write-Host '  Hi! I will set up your AI helper in 6 short steps.' -ForegroundColor White
