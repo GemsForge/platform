@@ -4,8 +4,8 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeF
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { classify, formatLine, gitDir, record, report } from "../scripts/hooks/rules-used.mjs";
-import { apply, mergeSettings } from "../scripts/install.mjs";
+import { classify, classifyAll, formatLine, gitDir, record, report } from "../scripts/hooks/rules-used.mjs";
+import { apply, mergeCodexHooks, mergeSettings } from "../scripts/install.mjs";
 
 /** A throwaway checkout with a .git folder and an AGENTS.md block marker. */
 function repo() {
@@ -107,4 +107,49 @@ test("the hook runs when started through a symlinked path, as on macOS /var temp
   copyFileSync(new URL("../scripts/hooks/rules-used.mjs", import.meta.url), join(real, "rules-used.mjs"));
   const line = execFileSync(process.execPath, [join(link, "rules-used.mjs"), "report", "none"], { cwd: repo(), encoding: "utf8" }).trim();
   assert.equal(line, "Rules used: block v9.1.0 · role none · skills none · agent Claude Code");
+});
+
+test("classifyAll finds every rule file a Codex shell command opens", () => {
+  const cmd = "sed -n 1,80p .github/agents/builder.agent.md && cat .agents/skills/verify-ui/SKILL.md 'standards/testing.md'";
+  assert.deepEqual(classifyAll("Bash", { command: cmd }), [
+    { kind: "roles", name: "builder" },
+    { kind: "skills", name: "verify-ui" },
+    { kind: "standards", name: "testing" },
+  ]);
+  assert.deepEqual(classifyAll("Bash", { command: ["cat", "agents/roles/reviewer.agent.md"] }), [{ kind: "roles", name: "reviewer" }]);
+  assert.deepEqual(classifyAll("Bash", { command: "npm test" }), []);
+  assert.deepEqual(classifyAll("Bash", { command: "ls myskills/x/SKILL.md.bak" }), []);
+  assert.deepEqual(classifyAll("Skill", { skill: "refine-story" }), [{ kind: "skills", name: "refine-story" }]);
+});
+
+test("a Codex event is logged with agent Codex and reported that way", () => {
+  const dir = repo();
+  record({ session_id: "cx1", cwd: dir, tool_name: "Bash", tool_input: { command: "cat .github/agents/reviewer.agent.md" } }, "Codex");
+  assert.equal(report(dir, "cx1"), "Rules used: block v9.1.0 · role reviewer · skills none · agent Codex");
+});
+
+test("mergeCodexHooks adds the hook once and keeps other hooks", () => {
+  const other = { matcher: "apply_patch", hooks: [{ type: "command", command: "echo hi" }] };
+  const once = mergeCodexHooks(JSON.stringify({ description: "mine", hooks: { PostToolUse: [other], Stop: [] } }));
+  const config = JSON.parse(once);
+  assert.equal(config.description, "mine");
+  assert.deepEqual(config.hooks.Stop, []);
+  assert.deepEqual(config.hooks.PostToolUse[0], other);
+  assert.equal(config.hooks.PostToolUse[1].matcher, "Bash");
+  assert.match(config.hooks.PostToolUse[1].hooks[0].command, /\.claude\/hooks\/rules-used\.mjs" record --agent Codex$/);
+  assert.equal(mergeCodexHooks(once), once);
+  assert.equal(JSON.parse(mergeCodexHooks(null)).hooks.PostToolUse.length, 1);
+});
+
+test("the installer writes .codex/hooks.json, and the installed hook records a Codex event end to end", () => {
+  const dir = repo();
+  apply(dir);
+  const config = JSON.parse(readFileSync(join(dir, ".codex/hooks.json"), "utf8"));
+  const command = config.hooks.PostToolUse.at(-1).hooks[0].command;
+  assert.match(command, /record --agent Codex$/);
+  assert.deepEqual(apply(dir).changed, []);
+  const event = { session_id: "cx-e2e", cwd: dir, tool_name: "Bash", tool_input: { command: "cat .agents/skills/refine-story/SKILL.md" } };
+  execFileSync("/bin/sh", ["-c", command], { cwd: dir, input: JSON.stringify(event) });
+  const line = execFileSync(process.execPath, [join(dir, ".claude/hooks/rules-used.mjs"), "report", "cx-e2e"], { cwd: dir, encoding: "utf8" }).trim();
+  assert.match(line, /^Rules used: block v\d+\.\d+\.\d+ · role none · skills refine-story · agent Codex$/);
 });

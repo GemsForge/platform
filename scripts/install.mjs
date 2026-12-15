@@ -17,9 +17,10 @@
  * - .claude/settings.json: sets `attribution` so Claude Code adds no AI attribution, and adds the "Rules used"
  *   PostToolUse hook (decisions/0010). Other keys and other hooks are kept.
  * - .claude/hooks/rules-used.mjs: the hook script (source: scripts/hooks/rules-used.mjs), marked as managed.
+ * - .codex/hooks.json: the same hook for Codex, on shell (`Bash`) calls with `--agent Codex` (#138). Other hooks are kept.
  *
- * Run on GemsForge/platform itself (`node scripts/install.mjs .`), it writes only AGENTS.md, CLAUDE.md and
- * .claude/settings.json: the roles, skills and hook script are already in agents/roles/, skills/ and scripts/hooks/,
+ * Run on GemsForge/platform itself (`node scripts/install.mjs .`), it writes only AGENTS.md, CLAUDE.md,
+ * .claude/settings.json and .codex/hooks.json: the roles, skills and hook script are already in agents/roles/, skills/ and scripts/hooks/,
  * and the platform has no design/. Its settings point the hook at scripts/hooks/rules-used.mjs.
  *
  * It does not commit, push, or change repository settings. Review the diff and open a PR.
@@ -97,6 +98,27 @@ export const RETIRED_ROLES = [
 
 const MANAGED_NOTE = "<!-- Managed by GemsForge/platform";
 
+/** Where Codex reads repository hooks (trusted projects only; the owner approves them once per repository). */
+export const CODEX_HOOKS = ".codex/hooks.json";
+
+/** The Codex command that runs the hook script at `scriptPath`, from the checkout's root (or the current folder). */
+export const codexHookCommand = (scriptPath) =>
+  `node "$(git rev-parse --show-toplevel 2>/dev/null || pwd)/${scriptPath}" record --agent Codex`;
+
+/**
+ * Returns .codex/hooks.json content with the "Rules used" PostToolUse hook on shell calls (`Bash`, which is how Codex
+ * reports shell and unified exec calls). Other hooks are kept; an earlier copy of this hook is replaced.
+ */
+export function mergeCodexHooks(existing, scriptPath = HOOK_TARGET) {
+  const config = existing == null || existing.trim() === "" ? {} : JSON.parse(existing);
+  const entry = { matcher: "Bash", hooks: [{ type: "command", command: codexHookCommand(scriptPath), timeout: 10 }] };
+  const isOurs = (e) => (e?.hooks ?? []).some((h) => String(h?.command ?? "").includes("rules-used.mjs"));
+  const hooks = config.hooks ?? {};
+  const post = (hooks.PostToolUse ?? []).filter((e) => !isOurs(e));
+  config.hooks = { ...hooks, PostToolUse: [...post, entry] };
+  return `${JSON.stringify(config, null, 2)}\n`;
+}
+
 /** Claude Code attribution off: no co-author trailer, no PR footer, no session link. */
 export const NO_ATTRIBUTION = { commit: "", pr: "", sessionUrl: false };
 
@@ -159,6 +181,11 @@ export function plan(target, root = platformRoot) {
       existsSync(settingsPath) ? readFileSync(settingsPath, "utf8") : null,
       isPlatform ? HOOK_SOURCE : HOOK_TARGET,
     ),
+  });
+  const codexPath = join(target, CODEX_HOOKS);
+  writes.push({
+    path: codexPath,
+    content: mergeCodexHooks(existsSync(codexPath) ? readFileSync(codexPath, "utf8") : null, isPlatform ? HOOK_SOURCE : HOOK_TARGET),
   });
   // The platform is its own source: copying roles, skills, the hook and the design skeleton into it would only add drift.
   if (isPlatform) return { version, writes };
