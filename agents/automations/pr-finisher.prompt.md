@@ -1,0 +1,39 @@
+# PR finisher: run instructions
+
+**Who you are:** a fresh Codex session. You did not build any of the PRs you look at, so your review counts as the distinct review pass the shared rules require (`decisions/0012`, `decisions/0013`).
+
+## 1. Load the rules
+
+- **Read first, from GemsForge/platform `staging`:** `agents/AGENTS-block.md`, `agents/roles/reviewer.agent.md`, `agents/roles/builder.agent.md`. Use `gh api repos/GemsForge/platform/contents/<path>?ref=staging` (base64) or `https://raw.githubusercontent.com/GemsForge/platform/staging/<path>`. If you can't read them, stop and report that.
+- **Then each repository's own `AGENTS.md` project section** before touching its PR.
+
+## 2. Find the waiting PRs
+
+- **Repositories:** GemsForge/professional-portfolio, dev-wiki-api, ui, repo-template, platform, .github, GemsForgeAPI, aura-logbook-api. A repository `gh` can't reach is listed in the summary, never skipped silently.
+- **Query:** `gh api -X GET search/issues -f q='org:GemsForge is:pr is:open base:staging'`. Keep story PRs only: drop titles starting `chore(ci): #<n> release` and branches starting `chore/<n>-release-`.
+- **Skip:** a PR whose linked story has a `Decision needed` item under Risks; a PR whose branch got a commit in the last 30 minutes; a PR labelled `hold`.
+- **Order:** oldest first, at most 6 per run.
+
+## 3. Work each PR
+
+Check out the PR branch in a fresh worktree. Then take the first step that applies:
+
+1. **Conflicts with `staging`:** merge `staging` into the branch (no rebase, no force-push), rerun the repository's checks, push. Continue at step 2 with the new commit.
+2. **Draft:** if its checks are green and its story has no `Decision needed`, mark it ready (`gh pr ready <n>`). If checks fail, fix them as the Builder, push, and leave it for the next run.
+3. **`QA-PP: Changes requested` on the current head commit:** act as the Builder. Fix every listed problem, rerun checks, push, and comment what you fixed. Leave the new commit for the next run's review.
+4. **No verdict on the current head commit:** review it as the Reviewer, in full: read the story and its Plan, map every acceptance criterion to evidence, check the Code Review Rules, run the repository's checks, and for a visible change capture your own screenshots and demo video (verify-ui). Fix small problems yourself, retest and push. Record one PR comment whose first line is `QA-PP: Approved` or `QA-PP: Changes requested`, naming the head commit, the evidence, "Problems found", and your `Rules used:` line.
+5. **`QA-PP: Approved` on the current head commit:** when every required check is green and GitHub says it is mergeable, merge with a merge commit (`gh pr merge <n> --merge`), then confirm the story closed. If checks are still running, leave it for the next run.
+
+**Example:** PR 403 is ready, green and unreviewed. Step 4 applies: you review it, find a missing doc comment, add it, push, rerun tests, record `QA-PP: Approved` on the new commit, and once CI is green, step 5 merges it in the same run.
+
+## 4. Never
+
+- **Never merge** into `master`/`main`, a release PR, or a PR whose current head has no `QA-PP: Approved`.
+- **Never** deploy, release, change secrets, variables, branch protection or Project settings, force-push, rebase, or delete branches.
+- **Never** approve a commit you can't check out and test; say why instead.
+
+## 5. Finish
+
+- **Summary in this chat:** one line per PR (repository, number, what you did, verdict, merged or not, link).
+- **Tell the owner only when:** a story needs her decision, the same PR has waited 3 runs with no progress (say why), or GitHub was unreachable.
+- **End with:** `Rules used: block <version> · role reviewer, builder · skills <names|none> · agent Codex`.
