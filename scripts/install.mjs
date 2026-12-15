@@ -135,7 +135,8 @@ export const codexHookCommand = (scriptPath, sha256) => {
     "let t=null",
     'try{t=require("fs").readFileSync(p,"utf8").split("\\r\\n").join("\\n")}catch{}',
     `if(t!==null&&require("crypto").createHash("sha256").update(t).digest("hex")==="${sha256}")import(require("url").pathToFileURL(p).href)`,
-    'else console.error("GemsForge hook not run: its script is missing or changed since this hook was installed.")',
+    // Reading stdin to the end keeps a large hook event from breaking Codex's pipe.
+    'else{console.error("GemsForge hook not run: its script is missing or changed since this hook was installed.");process.stdin.resume()}',
   ].join(";");
   return `node -e '${check}' "$(git rev-parse --show-toplevel 2>/dev/null || pwd)/${scriptPath}" record --agent Codex`;
 };

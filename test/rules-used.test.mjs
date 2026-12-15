@@ -200,7 +200,8 @@ test("the platform's own Codex hook carries the current script's fingerprint", (
 
 test("a missing hook script doesn't break the shell call", () => {
   const dir = repo();
-  const run = spawnSync("/bin/sh", ["-c", codexHookCommand("gone.mjs", HASH)], { cwd: dir, input: "{}", encoding: "utf8" });
+  const run = spawnSync("/bin/sh", ["-c", codexHookCommand("gone.mjs", HASH)], { cwd: dir, input: "x".repeat(500_000), encoding: "utf8" });
+  assert.equal(run.error, undefined, "a large event must not break the pipe");
   assert.equal(run.status, 0);
   assert.equal(run.stderr.trim(), "GemsForge hook not run: its script is missing or changed since this hook was installed.");
 });
@@ -231,10 +232,15 @@ test("report uses the running session's log, and never another session's", () =>
   const dir = repo();
   const script = new URL("../scripts/hooks/rules-used.mjs", import.meta.url).pathname;
   const { CODEX_THREAD_ID: _c, CLAUDE_CODE_SESSION_ID: _s, ...clean } = process.env;
-  const run = (env) => execFileSync(process.execPath, [script, "report"], { cwd: dir, env: { ...clean, ...env }, encoding: "utf8" }).trim();
+  const run = (env, ...args) => execFileSync(process.execPath, [script, "report", ...args], { cwd: dir, env: { ...clean, ...env }, encoding: "utf8" }).trim();
   record({ session_id: "claude-1", cwd: dir, tool_name: "Skill", tool_input: { skill: "verify-ui" } });
   assert.equal(run({ CODEX_THREAD_ID: "codex-1" }), "Rules used: block v9.1.0 · role none · skills none · agent Codex");
   assert.match(run({ CLAUDE_CODE_SESSION_ID: "claude-1" }), /skills verify-ui · agent Claude Code$/);
   assert.match(run({}), /skills verify-ui · agent Claude Code$/, "run by hand, the newest log is used");
-  assert.deepEqual(currentSession({ CODEX_THREAD_ID: "c", CLAUDE_CODE_SESSION_ID: "s" }), { session: "c", agent: "Codex" });
+  const both = { CODEX_THREAD_ID: "codex-1", CLAUDE_CODE_SESSION_ID: "claude-1" };
+  assert.match(run(both), /skills none · agent Codex$/, "Codex started by Claude Code");
+  assert.match(run(both, "--agent", "Claude Code"), /skills verify-ui · agent Claude Code$/, "Claude Code started by Codex");
+  assert.match(run({ CODEX_THREAD_ID: "codex-1" }, "codex-1"), /skills none · agent Codex$/);
+  assert.match(run({}, "--agent", "Codex"), /skills none · agent Codex$/);
+  assert.deepEqual(currentSession({}), {});
 });
