@@ -11,7 +11,7 @@ const codex = join(kit, "codex");
 const skillsDir = join(codex, ".agents", "skills");
 const skills = readdirSync(skillsDir);
 const expected = ["facebook-merchant", "home-owner", "organize-workspace", "real-estate", "secure-digital-life", "tax-paperwork", "tiktok-content"];
-const kitText = () => [join(codex, "AGENTS.md"), join(kit, "README.md"), join(kit, "Setup-MyAI.ps1"), ...skills.map((s) => join(skillsDir, s, "SKILL.md"))]
+const kitText = () => [join(codex, "AGENTS.md"), join(kit, "README.md"), join(kit, "Setup-MyAI.ps1"), join(kit, "setup", "Setup-Window.ps1"), join(kit, "setup", "SetupOutput.ps1"), ...skills.map((s) => join(skillsDir, s, "SKILL.md"))]
   .map((f) => [f, readFileSync(f, "utf8")]);
 
 test("the kit has the rules file and one skill per job", () => {
@@ -82,4 +82,63 @@ test("setup stops with a plain message and no changes when the user folder is mi
   assert.notEqual(result.status, 0);
   assert.match(result.stdout + result.stderr, /Something went wrong: Couldn't find your user folder/);
   assert.ok(!existsSync(home));
+});
+
+// Setup window (#146): "Start Setup" opens a GemsForge window that runs Setup-MyAI.ps1 and reads what it prints.
+test("Start Setup opens the setup window, which ships with the logo", () => {
+  const cmd = readFileSync(join(kit, "Start Setup.cmd"), "utf8");
+  assert.match(cmd, /\r\n/, "Windows line endings");
+  assert.match(cmd, /-Sta -WindowStyle Hidden -File "%~dp0setup\\Setup-Window\.ps1"/);
+  const logo = readFileSync(join(kit, "setup", "gemsforge-logo.png"));
+  assert.equal(logo.subarray(1, 4).toString(), "PNG");
+  const window = readFileSync(join(kit, "setup", "Setup-Window.ps1"));
+  // Windows PowerShell 5.1 reads a file without a byte order mark as ANSI, which garbles the window's text.
+  assert.deepEqual([...window.subarray(0, 3)], [0xef, 0xbb, 0xbf], "UTF-8 byte order mark");
+  const text = window.toString("utf8");
+  assert.match(text, /Refined for real life\./);
+  assert.match(text, /gemsforge\.com/);
+  assert.match(text, /Start-ClassicSetup/, "falls back to the classic setup");
+});
+
+const pwshJson = (script) => {
+  const r = spawnSync(pwsh, ["-NoProfile", "-Command", script], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout);
+};
+const readRun = (outFile) => pwshJson(`. ./${kit}/setup/SetupOutput.ps1; Read-SetupOutput (Get-Content -LiteralPath '${outFile}') | ConvertTo-Json -Depth 5`);
+
+test("the setup window scripts parse in PowerShell", { skip: !pwsh && "PowerShell not installed" }, () => {
+  for (const f of ["Setup-Window.ps1", "SetupOutput.ps1"]) {
+    const errors = pwshJson(`$e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path '${join(kit, "setup", f)}'), [ref]$null, [ref]$e); ConvertTo-Json @($e | ForEach-Object { $_.Message })`);
+    assert.deepEqual(errors, [], f);
+  }
+});
+
+test("the window reads the steps, workspace and changes from a real setup run", { skip: !pwsh && "PowerShell not installed" }, () => {
+  const home = mkdtempSync(join(tmpdir(), "gf-client-"));
+  const out = join(home, "first.txt");
+  writeFileSync(out, run(home).stdout);
+  const first = readRun(out);
+  assert.equal(first.Steps.length, 6);
+  assert.deepEqual(first.Steps.slice(1).map((s) => s.Done), [true, true, true, true, true]);
+  assert.equal(first.Workspace, join(home, "My AI Workspace"));
+  assert.equal(first.Finished, true);
+  assert.equal(first.Error, null);
+  assert.ok(first.Changes.some((c) => c.startsWith("Made folder:")));
+  // The test machine has no ChatGPT app, so step 1 asks for attention.
+  assert.equal(first.AppMissing, true);
+  assert.equal(first.Steps[0].Done, false);
+  writeFileSync(out, run(home).stdout);
+  const second = readRun(out);
+  assert.ok(second.Changes.every((c) => !/^(Added|Updated|Made folder)/.test(c)), "second run changes nothing");
+});
+
+test("the window shows the plain error message when the setup stops", { skip: !pwsh && "PowerShell not installed" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "gf-client-"));
+  const out = join(dir, "error.txt");
+  const r = run(join(dir, "missing"));
+  writeFileSync(out, r.stdout + r.stderr);
+  const result = readRun(out);
+  assert.match(result.Error, /^Couldn't find your user folder/);
+  assert.equal(result.Finished, false);
 });

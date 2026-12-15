@@ -20,8 +20,9 @@ flowchart LR
 ```
 
 1. **Install the app:** get the ChatGPT app from the [Microsoft Store page for ChatGPT](https://get.microsoft.com/installer/download/9PLM9XGG6VKS?cid=website_cta_psi), sign in, and open Codex once.
-2. **Unzip the kit:** keep `Setup-MyAI.ps1` next to the `codex` folder.
-3. **Run the setup:** double-click `Start Setup` in the kit folder (or right-click `Setup-MyAI.ps1` and choose **Run with PowerShell**). Press Enter after each step. It also makes a starter project in `My AI Workspace\Projects` and offers to open ChatGPT at the end. If Windows says scripts are blocked, see "If something goes wrong" below.
+2. **Unzip the kit:** keep `Setup-MyAI.ps1` next to the `codex` and `setup` folders.
+3. **Run the setup:** double-click `Start Setup` in the kit folder. A GemsForge window with the logo opens; press **Start setup**. It runs the 6 steps, makes a starter project in `My AI Workspace\Projects`, and ends with buttons to open your workspace, ChatGPT and the walkthrough page (`Start-Here.html`). If Windows says scripts are blocked, see "If something goes wrong" below.
+   - **Classic setup:** if the window can't open, the same setup opens in a PowerShell window instead; press Enter after each step. You can also start it yourself: right-click `Setup-MyAI.ps1` and choose **Run with PowerShell**.
 4. **Open your workspace:** in Codex, open the folder **My AI Workspace** in your user folder.
 5. **Turn on asking first:** under the message box, choose **Ask for approval**, so Codex checks with you before it changes anything.
 
@@ -53,4 +54,4 @@ flowchart LR
 
 - **"Running scripts is disabled":** open PowerShell and run `powershell -ExecutionPolicy Bypass -File .\Setup-MyAI.ps1` from the kit folder. This allows only this one run.
 - **"The ChatGPT app wasn't found":** install it, open Codex once, then run the setup again.
-- **"Something went wrong":** the window stays open with the message. Nothing was deleted. Run the setup again; if it still fails, send GemsForge a screenshot of the message.
+- **"Something went wrong":** the setup window (or the classic one) stays open with the message. Nothing was deleted. Run the setup again; if it still fails, send GemsForge a screenshot of the message.
