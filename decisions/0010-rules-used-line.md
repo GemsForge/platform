@@ -15,6 +15,7 @@
 - **One line per report:** every delivery report and story PR body ends with `Rules used: block <version> · role <name> · skills <names> · agent <tool>`, plus `· standards <names>` when any were read.
 - **Claude Code logs it by hook:** the installer adds a `PostToolUse` hook on `Skill` and `Read` that logs role files, skills and standards to `.git/gemsforge/rules-used/<session>.json` (never committed). `node .claude/hooks/rules-used.mjs report` prints the line.
 - **Other tools write it by hand:** Codex has no hooks, so it writes the line from the files it opened, with `agent Codex`.
+- **Update, 15 Dec 2026 (#138):** Codex does support hooks. The installer now also writes `.codex/hooks.json`, a `PostToolUse` hook on its shell tool that runs the same script with `record --agent Codex`. The owner trusts each repository's hooks once in Codex (Settings › Hooks or `/hooks`). Hand-written lines stay the fallback for other tools, or when the hook isn't trusted yet.
 - **The Reviewer checks it:** a story PR body without the line is a P1 finding.
 
 **Example:** `Rules used: block v0.17.0 · role builder · skills refine-story, verify-ui · standards testing · agent Claude Code`
@@ -22,6 +23,6 @@
 ## Consequences
 
 - **The dashboard can count it:** its refresh script reads the line from merged PRs to show skill use and Claude vs Codex.
-- **Hand-written lines are self-reported:** a Codex line is only as true as the agent's report. The hook line is recorded, not recalled.
-- **Shell reads aren't seen:** the hook sees the `Read` and `Skill` tools only, not a file opened with `cat`.
+- **Hand-written lines are self-reported:** a hand-written line is only as true as the agent's report. A hook line (Claude Code, and Codex since #138) is recorded, not recalled.
+- **Codex shell reads are seen since #138:** the Codex hook scans shell commands (`Bash`, `shell`, `exec_command`) for role files, `skills/<name>/SKILL.md` and `standards/<name>.md`, so a file Codex opens with `cat` or `sed` counts. A command that only names such a path (for example `git add`) counts too. Claude Code's hook still matches `Skill` and `Read` only, so its shell reads aren't seen.
 - **Rollout needs install PRs:** repositories get the hook and rule when the installer runs there and that PR merges.
