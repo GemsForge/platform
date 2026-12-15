@@ -42,6 +42,31 @@ Business knowledge, client delivery and personal notes are outside this standard
 - **Global files are for personal preferences only**, such as tone or editor habits. Nothing a cloud session, a scheduled task or another tool needs goes there.
 - **Size.** Codex stops adding instruction files after 32 KiB in total, and Claude Code follows a file best when it's short. Keep `AGENTS.md` well under 32 KiB; put detail in `standards/` and point to it.
 
+## Claude Code and Codex: closing the gaps
+
+**Why this exists:** both tools read the same `AGENTS.md`, yet on 15 December 2026 Codex still stopped at the PR and left no "Rules used" line. Each cause was a place where the tools differ and the setup covered only Claude Code. Close each gap below instead of repeating the rules louder (owner request, 15 Dec 2026, #140).
+
+| Where they differ | Claude Code | Codex | What closes the gap |
+|---|---|---|---|
+| **Instructions** | Reads `CLAUDE.md`, which imports `@AGENTS.md` | Reads `AGENTS.md` directly | `scripts/install.mjs` writes both; one copy of the rules |
+| **Skills** | `.claude/skills/<name>/` | `.agents/skills/<name>/` | `scripts/install.mjs` copies every skill into both folders |
+| **How it opens files** | A separate Read or Skill step | Usually a shell command (`cat`, `sed`) | The Codex hook scans shell commands for role, skill and standard files; Claude Code's hook matches `Read` and `Skill` (`decisions/0010`, #138) |
+| **Hooks** | `.claude/settings.json` | `.codex/hooks.json` | `scripts/install.mjs` writes both (block v0.20.0, #138) |
+| **Hook trust** | Runs once the repository's settings load | Runs only in a trusted project, after the owner approves its hooks; a changed hook is skipped until approved again | **Owner step:** Codex Settings › Hooks (or `/hooks`), once per repository and again after an install changes the hook |
+| **Where a task ends** | A project thread stays open and carries the PR through review and merge | The task ends when the PR opens | The scheduled PR finisher reviews and merges in a new session (`decisions/0013`) |
+| **Code review on GitHub** | Follows `reviewer.agent.md` | Follows the `## Code Review Rules` section of the `AGENTS.md` files that cover each changed file, and flags only P0 and P1 | The shared block carries that heading in every `AGENTS.md` |
+| **Scheduled runs** | Cloud tasks clone the repository each run | Desktop tasks run on the Mac, which must be on, from the local clone | Fetch before work; the finisher's preflight (`pr-finisher.prompt.md`) stops and names any missing setting |
+| **No AI attribution** | `attribution` set empty in `.claude/settings.json` | No setting; commits use the owner's git identity | Both: commit as the owner, no AI trailers (shared block) |
+
+- **The lesson:** when a rule works for one tool and not the other, look for the gap in this table before rewriting the rule. A missing file or a one-time approval is the usual cause.
+- **Adding a tool:** add a column here and close each row for it before counting it as set up.
+
+### Example
+
+- **Symptom:** the dashboard shows "Rules used" lines for Claude Code PRs but none for Codex PRs in one repository.
+- **Check the table:** the Hooks row says the installer writes `.codex/hooks.json`; the Hook trust row says Codex waits for approval.
+- **Fix:** confirm the repository merged its v0.20.0 install PR, then approve its hooks once in Codex Settings › Hooks. The next Codex PR carries the line.
+
 ## Codex: connectors and skills outside a repository
 
 **Why this exists:** inside a GemsForge repository Codex already gets the block, the roles and every shared skill from the installer. To update documents, or to use the skills outside a repository, Codex needs the setup below on the owner's machine. Added 14 Dec 2026 (platform #114); checked against [Notion's MCP guide](https://developers.notion.com/docs/get-started-with-mcp) and [Google's Workspace MCP guide](https://developers.google.com/workspace/guides/configure-mcp-servers).
@@ -125,3 +150,4 @@ A workspace meets this standard when the answer to each question is yes.
 5. Does every PR get a review from something other than the session that built it?
 6. Can the owner say, for each automation, what starts it, what it reads and writes, and where it runs?
 7. Did the owner's review time go down this month?
+8. Is every row in "Claude Code and Codex: closing the gaps" closed for each tool in use, including the one-time Codex hook approval per repository?
