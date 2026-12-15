@@ -83,9 +83,8 @@ flowchart TB
 | **Nav behaviour** | Sticky above 900px; on phones it scrolls away and its links scroll sideways, never wrap; links are 44px tall with a visible focus ring; every link lands with its heading visible |
 | **Header logo** | The logo is 64 by 64 in the header band, left of the title, with alt text "GemsForge logo" |
 
-**Decided:** the owner specified the section nav and the 64 by 64 logo on 15 Dec 2026 ("Add a sticky section navbar to this page, matching the GemsForge "Google Workspace" dashboard") and said yes to adding it to the kit in the [project thread](https://claude.ai/code/project/chan_01646MSAErh5e75ABpLum2Sm?thread=cmsg_01646MSAErh5e75ABpLum2SmWtoFCVdaH75u9JJFQqR81W) (#150). Plain anchors, no JavaScript, no shadow, no uppercase labels.
-
-**Example:** a page with sections "Sites" and "Fix list" calls `GF.nav([["sites", "Sites"], ["fix-list", "Fixes"]])` and puts `id="sites"` and `id="fix-list"` on those two `<section>` tags.
+- **Decided:** the owner specified the section nav and the 64 by 64 logo on 15 Dec 2026 ("Add a sticky section navbar to this page, matching the GemsForge "Google Workspace" dashboard") and said yes to adding it to the kit in the [project thread](https://claude.ai/code/project/chan_01646MSAErh5e75ABpLum2Sm?thread=cmsg_01646MSAErh5e75ABpLum2SmWtoFCVdaH75u9JJFQqR81W) (#150). Plain anchors, no JavaScript, no shadow, no uppercase labels.
+- **Example:** a page with sections "Sites" and "Fix list" calls `GF.nav([["sites", "Sites"], ["fix-list", "Fixes"]])` and puts `id="sites"` and `id="fix-list"` on those two `<section>` tags.
 
 **Never:** jargon status words without a key (for example "Live / Copied / Gap"), plain grey tables for statuses, a wall of text, emoji as icons, colours outside the tokens.
 
