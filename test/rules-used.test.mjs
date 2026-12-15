@@ -118,7 +118,8 @@ test("classifyAll finds every rule file a Codex shell command opens", () => {
   ]);
   assert.deepEqual(classifyAll("Bash", { command: ["cat", "agents/roles/reviewer.agent.md"] }), [{ kind: "roles", name: "reviewer" }]);
   assert.deepEqual(classifyAll("Bash", { command: "npm test" }), []);
-  assert.deepEqual(classifyAll("Bash", { command: "ls myskills/x/SKILL.md.bak" }), []);
+  assert.deepEqual(classifyAll("Bash", { command: "ls myskills/x/SKILL.md" }), []);
+  assert.deepEqual(classifyAll("Bash", { command: "cp skills/a/SKILL.md.bak x.agent.md.orig standards/t.md.orig" }), []);
   assert.deepEqual(classifyAll("Skill", { skill: "refine-story" }), [{ kind: "skills", name: "refine-story" }]);
 });
 

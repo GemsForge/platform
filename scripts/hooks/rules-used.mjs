@@ -83,9 +83,9 @@ export function classifyAll(toolName, toolInput = {}) {
   const add = (kind, name) => {
     if (!hits.some((h) => h.kind === kind && h.name === name)) hits.push({ kind, name });
   };
-  for (const m of command.matchAll(/([\w.-]+)\.agent\.md\b/g)) add("roles", m[1]);
-  for (const m of command.matchAll(/(?:^|[\s"'/=])skills\/([\w.-]+)\/SKILL\.md\b/g)) add("skills", m[1]);
-  for (const m of command.matchAll(/(?:^|[\s"'/=])standards\/([\w.-]+)\.md\b/g)) add("standards", m[1]);
+  for (const m of command.matchAll(/([\w.-]+)\.agent\.md(?![\w.-])/g)) add("roles", m[1]);
+  for (const m of command.matchAll(/(?:^|[\s"'/=])skills\/([\w.-]+)\/SKILL\.md(?![\w.-])/g)) add("skills", m[1]);
+  for (const m of command.matchAll(/(?:^|[\s"'/=])standards\/([\w.-]+)\.md(?![\w.-])/g)) add("standards", m[1]);
   return hits;
 }
 
