@@ -40,6 +40,16 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# On any error, explain it in plain words and keep the window open, so a
+# right-click "Run with PowerShell" run doesn't close before it can be read.
+trap {
+  Write-Host ''
+  Write-Host ("Something went wrong: {0}" -f $_.Exception.Message) -ForegroundColor Red
+  Write-Host 'Nothing was deleted. Take a screenshot of this window and send it to GemsForge.'
+  if (-not $NoPause) { [void](Read-Host 'Press Enter to close') }
+  break
+}
 $KitDir = Join-Path $PSScriptRoot 'codex'
 $Stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $Folders = @('Taxes', 'Home', 'Real estate', 'Shop', 'Content', 'Personal', 'To sort', (Join-Path 'To sort' 'To delete'))
@@ -90,7 +100,8 @@ Show-Step 1 'Check that the ChatGPT app with Codex is installed'
 $CodexHome = Join-Path $HomeDir '.codex'
 $app = $null
 if (Get-Command Get-AppxPackage -ErrorAction SilentlyContinue) {
-  $app = Get-AppxPackage -Name '*ChatGPT*' -ErrorAction SilentlyContinue | Select-Object -First 1
+  # PowerShell 7 can refuse Appx calls outright; treat that as "not found".
+  try { $app = Get-AppxPackage -Name '*ChatGPT*' -ErrorAction SilentlyContinue | Select-Object -First 1 } catch { $app = $null }
 }
 if (-not $app) { $app = Get-Command codex -ErrorAction SilentlyContinue }
 if ($app) {

@@ -41,7 +41,8 @@ test("the kit holds no personal data or GemsForge-internal rules", () => {
     assert.doesNotMatch(text, /[\w.+-]+@[\w-]+\.[\w.]+/, `${file}: email address`);
     assert.doesNotMatch(text, /\b\d{3}-\d{2}-\d{4}\b/, `${file}: SSN-like number`);
     assert.doesNotMatch(text, /\(?\d{3}\)?[ .-]\d{3}-\d{4}/, `${file}: phone number`);
-    assert.doesNotMatch(text, /Capital Tax|staging|QA-PP|pull request/i, `${file}: client name or internal rule`);
+    // Client names are kept out by review, not listed here: this repository is public.
+    assert.doesNotMatch(text, /staging|QA-PP|pull request|decisions\/0|Rules used/i, `${file}: GemsForge-internal rule`);
   }
 });
 
@@ -73,4 +74,12 @@ test("setup keeps a backup of a rules file it replaces and leaves other files al
   assert.equal(backups.length, 1);
   assert.equal(readFileSync(join(home, ".codex", backups[0]), "utf8"), "my old rules\n");
   assert.equal(readFileSync(join(home, ".codex", "config.toml"), "utf8"), "keep = true\n");
+});
+
+test("setup stops with a plain message and no changes when the user folder is missing", { skip: !pwsh && "PowerShell not installed" }, () => {
+  const home = join(mkdtempSync(join(tmpdir(), "gf-client-")), "missing");
+  const result = run(home);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout + result.stderr, /Something went wrong: Couldn't find your user folder/);
+  assert.ok(!existsSync(home));
 });

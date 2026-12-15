@@ -29,7 +29,7 @@ flowchart LR
 
 | Where | What |
 |---|---|
-| `My AI Workspace` | **Your folders:** Taxes, Home, Real estate, Shop, Content, Personal, To sort |
+| `My AI Workspace` | **Your folders:** Taxes, Home, Real estate, Shop, Content, Personal, To sort (with a To delete folder inside, which only you empty), plus a copy of your rules |
 | `.codex\AGENTS.md` | **Your rules:** Codex follows them in every chat |
 | `.agents\skills` | **Your 7 job skills:** Codex picks the right one for each request |
 
@@ -53,4 +53,4 @@ flowchart LR
 
 - **"Running scripts is disabled":** open PowerShell and run `powershell -ExecutionPolicy Bypass -File .\Setup-MyAI.ps1` from the kit folder. This allows only this one run.
 - **"The ChatGPT app wasn't found":** install it, open Codex once, then run the setup again.
-- **Anything else:** run the setup again; it's safe. If it still fails, send GemsForge a screenshot of the message.
+- **"Something went wrong":** the window stays open with the message. Nothing was deleted. Run the setup again; if it still fails, send GemsForge a screenshot of the message.
