@@ -12,7 +12,7 @@
 #     for Taxes, Home, Real estate, Shop, Content, Personal and To sort.
 #   - Your rules (AGENTS.md) in the workspace and in Codex's home folder
 #     (~/.codex), so Codex follows them in every chat.
-#   - Your 7 job skills in ~/.agents/skills, where Codex finds them.
+#   - Your 8 job skills in ~/.agents/skills, where Codex finds them.
 #   - A starter project in My AI Workspace/Projects (added only when missing).
 #
 # Double-click "Start Setup (Mac).command" in the kit folder to run it.
@@ -175,7 +175,7 @@ echo "  In every chat it will use plain words, ask before it changes or sends an
 echo "  and keep your private things private."
 
 # Step 4: skills.
-show_step 4 "Give Codex your 7 job skills"
+show_step 4 "Give Codex your 8 job skills"
 for skill in "$KIT_DIR/.agents/skills/"*/; do
   skill="${skill%/}"
   name="$(basename "$skill")"
@@ -186,7 +186,7 @@ $(find "$skill" -type f)
 EOF
   echo "  - $name"
 done
-show_done "Codex has your 7 job skills."
+show_done "Codex has your 8 job skills."
 
 # Step 5: a starter project (added only when missing; never replaces your notes).
 show_step 5 "Set up your first project"
@@ -199,6 +199,7 @@ EOF
 fi
 show_done "Your first project is ready in: $WORKSPACE/Projects"
 echo "  It has a project note for Codex to read, and a short guide called 'How projects work'."
+echo "  You also get an empty accounts list in Personal and a shop catalog in Shop. Codex keeps them up to date."
 
 # Step 6: first steps.
 show_step 6 "Try it"
@@ -211,6 +212,7 @@ echo '   - "Look at my Downloads folder and suggest a folder plan. Do not move a
 echo '   - "Write a Facebook Marketplace listing for a wooden side table."'
 echo '   - "Give me 3 TikTok video ideas for this week."'
 echo '   - "Help me set up two-step login on my email, one step at a time."'
+echo '   - "Help me connect my Google Calendar to ChatGPT and add it to my accounts list."'
 
 echo ""
 echo "What changed:"
