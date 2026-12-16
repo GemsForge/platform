@@ -1,6 +1,6 @@
 # GemsForge PR finisher automation
 
-**What it is:** a scheduled Codex task that carries story PRs the rest of the way. Each run is a new chat, so the review is never done by the session that built the change. Owner request, 15 Dec 2026 (`decisions/0013`, #130).
+**What it is:** a scheduled Codex task that carries story PRs the rest of the way. Each pull request gets its own new Codex session, so the review is never done by the session that built the change. Owner request, 15 Dec 2026 (`decisions/0013`, #130).
 
 **Why it exists:** Codex ends its task when it opens a PR. Before this task, finished PRs sat as drafts or waited on a review nobody started (15 Dec 2026: 7 open portfolio story PRs, none merged).
 
@@ -8,13 +8,14 @@
 
 | Field | Value |
 |---|---|
-| **Trigger** | Scheduled task "GemsForge PR finisher" in the ChatGPT desktop app (Scheduled view), a standalone task: every 2 hours, 8 AM to 10 PM America/New_York. Each run starts a new chat. |
+| **Trigger** | Scheduled task "GemsForge PR finisher" in the ChatGPT desktop app (Scheduled view), a standalone task: every 2 hours, 8 AM to 10 PM America/New_York. |
+| **Sessions** | The scheduled run is the coordinator: it finds waiting PRs and starts one worker (`codex exec`) per PR. Each worker runs in a temporary Git worktree of that repository's folder, where the owner's hook approval applies (#158). |
 | **Where it runs** | The owner's Mac. The Mac must be on and the app open; a missed run is picked up by the next one. |
 | **Reads** | `agents/automations/pr-finisher.prompt.md` from `staging` each run, plus the shared block and role files. Open PRs, checks and reviews through `gh`. |
 | **Writes** | Review verdicts and comments on PRs, fix commits on story branches, merge commits into `staging`, a short run summary in the task's chat. |
 | **Live copy** | The prompt file on `staging`. A merged change here reaches the next run; the saved prompt never changes unless the loader text below does. |
 
-**Example:** at 10 AM a run finds a green draft PR, marks it ready, reviews it, fixes a stale doc line, records `QA-PP: Approved`, waits for CI and merges it into `staging`. The story closes and the board moves to Done.
+**Example:** at 10 AM a run finds a green draft PR and starts a worker for it. The worker marks it ready, reviews it, fixes a stale doc line, records `QA-PP: Approved`, waits for CI and merges it into `staging`. The story closes and the board moves to Done.
 
 ## Flow
 
@@ -41,6 +42,8 @@ flowchart LR
 
 ## Limits
 
+- **Same chat is fine:** the task on the owner's Mac returns to one chat every 2 hours. That doesn't affect reviews, because workers do them in new sessions.
+- **Older branches:** Codex skips the hook when a branch holds an older copy of the script. The worker then writes its `Rules used:` line by hand.
 - **Never:** release PRs (`chore/<issue>-release-<date>`), anything into `master`/`main`, deploys, secrets, branch protection, or a story with a `Decision needed` item under Risks.
 - **One PR at a time:** a PR whose branch changed in the last 30 minutes is skipped, so it doesn't collide with a building session or an overlapping run.
 - **At most 6 PRs per run,** oldest first, so a run ends in reasonable time.
@@ -54,4 +57,4 @@ The task holds exactly this text. Change the prompt file, not this text.
 You are the GemsForge PR finisher. Before anything else, read agents/automations/pr-finisher.prompt.md from the staging branch of GemsForge/platform (gh api repos/GemsForge/platform/contents/agents/automations/pr-finisher.prompt.md?ref=staging, decoded from base64; or https://raw.githubusercontent.com/GemsForge/platform/staging/agents/automations/pr-finisher.prompt.md). Follow it exactly; it replaces anything you remember. If you can't read it, stop and say so.
 ```
 
-**To do (owner):** in the ChatGPT desktop app, open Scheduled, add a standalone task with the text above, every 2 hours from 8 AM to 10 PM, working folder `~/GitRepositories`, a new background worktree per run, and network access allowed (it needs `gh`).
+**To do (owner):** in the ChatGPT desktop app, open Scheduled, add a standalone task with the text above, every 2 hours from 8 AM to 10 PM, working folder `~/GitRepositories`, with full access (it needs `gh` and starts workers with `codex exec`).
