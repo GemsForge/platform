@@ -44,7 +44,7 @@ jobs:
             if ($p.ExitCode -ne 0) { Get-Content $log; throw "Install $n exit code $($p.ExitCode)" }
             # Silent installs hide the error box, so check the setup script's own result too.
             Select-String -Path $log -Pattern 'Setup script (exit code|result)' | ForEach-Object { $_.Line }
-            if (-not (Select-String -Path $log -Pattern 'Setup script result: ok' -Quiet)) { Get-Content $log; throw "Install $($n) - setup script failed" }
+            if (-not (Select-String -Path $log -Pattern 'Setup script result: ok' -Quiet)) { Get-Content (Join-Path $env:LOCALAPPDATA "GemsForge\My AI Kit\setup-log.txt"); throw "Install $($n) - setup script failed" }
           }
           function Test-Kit {
             $ws = Join-Path $env:USERPROFILE 'My AI Workspace'
