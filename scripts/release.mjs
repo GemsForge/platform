@@ -206,13 +206,32 @@ async function readChecks(api, repo, sha, ignore, since = "") {
 }
 
 /**
+ * Why `staging` couldn't be read (#169), as one exact cause. GitHub answers 404 both for a missing
+ * branch and for a repository the token can't see, so a 404 is followed by one read of the
+ * repository itself to tell them apart. Names the secret used, and for an owner other than GemsForge
+ * the `RELEASE_TOKEN_<OWNER>` secret to add; never a token value.
+ */
+export async function stagingProblem(api, repo, error, tokenName) {
+  const owner = repo.split("/")[0];
+  const specific = ownerTokenName(owner);
+  if (error?.status === 401) return `GitHub refused the ${tokenName} secret (expired or revoked). Make a new token and update the secret in GemsForge/platform.`;
+  const readable = error?.status === 404 ? await api.get(`repos/${repo}`).then(() => true, () => false) : false;
+  if (readable) return "No staging branch. Create staging from the production branch, then press the button again.";
+  if (error?.status !== 404 && error?.status !== 403) return `Couldn't read staging: ${String(error?.message ?? error).slice(0, 200)}`;
+  const fix = tokenName === specific
+    ? `Give the ${specific} token access to ${repo} (Contents, Pull requests and Issues: read and write; Commit statuses and Checks: read).`
+    : `Add a fine-grained token with resource owner ${owner} as the ${specific} secret in GemsForge/platform (Contents, Pull requests and Issues: read and write; Commit statuses and Checks: read), or give ${tokenName} access to ${repo}.`;
+  return `The ${tokenName} token can't read ${repo}, so staging couldn't be checked. ${fix}`;
+}
+
+/**
  * Releases one repository. Returns { repo, result, detail, url } where result is "released",
  * "nothing" (nothing to release) or "blocked". `wait` is injectable so tests don't sleep.
  */
-export async function releaseRepo({ repo, sha }, { api, now = new Date(), runUrl = "", wait = (ms) => new Promise((r) => setTimeout(r, ms)), pollMs = 20000, timeoutMs = 30 * 60 * 1000, ignoreChecks = [] }) {
+export async function releaseRepo({ repo, sha }, { api, now = new Date(), runUrl = "", wait = (ms) => new Promise((r) => setTimeout(r, ms)), pollMs = 20000, timeoutMs = 30 * 60 * 1000, ignoreChecks = [], tokenName = "RELEASE_TOKEN" }) {
   const blocked = (detail, url = "") => ({ repo, result: "blocked", detail, url });
-  const staging = await api.get(`repos/${repo}/branches/staging`).catch(() => null);
-  if (!staging) return blocked("No staging branch, or the token can't read this repository.");
+  const staging = await api.get(`repos/${repo}/branches/staging`).catch((error) => ({ error }));
+  if (staging.error) return blocked(await stagingProblem(api, repo, staging.error, tokenName));
   if (staging.commit.sha !== sha) return blocked(`staging moved from ${sha.slice(0, 7)} to ${staging.commit.sha.slice(0, 7)} after you looked. Open the dashboard's release dialog again to see the new commits.`);
   let production = "";
   for (const name of ["main", "master"]) {
@@ -303,7 +322,7 @@ async function main(argv, env) {
       const runUrl = env.GITHUB_RUN_ID ? `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}` : "";
       // When platform releases itself, its own release jobs are not checks on the release.
       const ignoreChecks = release.repo.toLowerCase() === String(env.GITHUB_REPOSITORY ?? "").toLowerCase() ? ["plan", release.repo] : [];
-      outcome = await releaseRepo(release, { api: github(token), runUrl, ignoreChecks })
+      outcome = await releaseRepo(release, { api: github(token), runUrl, ignoreChecks, tokenName: name })
         .catch((error) => ({ repo: release.repo, result: "blocked", detail: String(error.message).slice(0, 300), url: "" }));
     }
     console.log(`${release.repo}: ${LABEL[outcome.result]}. ${outcome.detail}${outcome.url ? ` ${outcome.url}` : ""}`);

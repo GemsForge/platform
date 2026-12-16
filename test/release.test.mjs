@@ -70,7 +70,7 @@ test("checkState sums check runs and statuses, and can keep only newer checks", 
 });
 
 /** A fake GitHub API for one repository. `checks` returns the check runs for each read in turn. */
-function fakeApi({ stagingSha = SHA, ahead = 2, branches = ["staging", "main"], open = [], checks = [], stagingChecks, mergeFails = false } = {}) {
+function fakeApi({ stagingSha = SHA, ahead = 2, branches = ["staging", "main"], open = [], checks = [], stagingChecks, mergeFails = false, readable = true, refused = false } = {}) {
   const calls = [];
   let read = 0;
   const pass = (at) => [{ name: "policy", status: "completed", conclusion: "success", started_at: at }];
@@ -78,6 +78,9 @@ function fakeApi({ stagingSha = SHA, ahead = 2, branches = ["staging", "main"], 
     calls,
     async get(path) {
       calls.push(["GET", path]);
+      if (refused) throw Object.assign(new Error("401"), { status: 401 });
+      if (!readable) throw Object.assign(new Error("404"), { status: 404 });
+      if (/^repos\/[^/]+\/[^/]+$/.test(path)) return { full_name: path.slice(6) };
       const branch = /branches\/(\w+)$/.exec(path);
       if (branch) { if (!branches.includes(branch[1])) throw Object.assign(new Error("404"), { status: 404 }); return { commit: { sha: branch[1] === "staging" ? stagingSha : "c".repeat(40) } }; }
       if (path.includes("/compare/")) return { ahead_by: ahead, commits: [{ commit: { message: "feat(ui): #11 add x (#12)" } }] };
@@ -169,4 +172,19 @@ test("checks that never finish time out without merging", async () => {
   const result = await releaseRepo({ repo: "GemsForge/x", sha: SHA }, { ...options(api), timeoutMs: 0 });
   assert.equal(result.result, "blocked");
   assert.match(result.detail, /didn't finish/);
+});
+
+test("#169 a blocked staging read names its one cause and the secret to fix", async () => {
+  const run = (api, repo = "GemsForge/x", tokenName = "RELEASE_TOKEN") => releaseRepo({ repo, sha: SHA }, { ...options(api), tokenName });
+  const missing = await run(fakeApi({ branches: ["main"] }));
+  assert.equal(missing.result, "blocked");
+  assert.match(missing.detail, /^No staging branch\./);
+  const hidden = await run(fakeApi({ readable: false }), "GemsForge-LLC/y");
+  assert.match(hidden.detail, /^The RELEASE_TOKEN token can't read GemsForge-LLC\/y/);
+  assert.match(hidden.detail, /RELEASE_TOKEN_GEMSFORGE_LLC secret in GemsForge\/platform/);
+  assert.doesNotMatch(hidden.detail, /No staging branch/);
+  const scoped = await run(fakeApi({ readable: false }), "GemsForge-LLC/y", "RELEASE_TOKEN_GEMSFORGE_LLC");
+  assert.match(scoped.detail, /Give the RELEASE_TOKEN_GEMSFORGE_LLC token access to GemsForge-LLC\/y/);
+  const refused = await run(fakeApi({ refused: true }));
+  assert.match(refused.detail, /^GitHub refused the RELEASE_TOKEN secret \(expired or revoked\)/);
 });
