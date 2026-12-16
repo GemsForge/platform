@@ -34,6 +34,14 @@ jobs:
           $version = "1.0.$env:GITHUB_RUN_NUMBER"
           & $env:ISCC "/DAppVersion=$version" clients\kit\installer\windows\MyAIKit.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
+      - name: DIAG setup script exit code
+        shell: pwsh
+        run: |
+          $ps = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+          $h = Join-Path $env:RUNNER_TEMP 'diaghome'; New-Item -ItemType Directory -Force $h | Out-Null
+          & $ps -NoProfile -ExecutionPolicy Bypass -File clients\kit\Setup-MyAI.ps1 -NoPause -HomeDir $h | Out-Null
+          Write-Host "FILE exit: $LASTEXITCODE"
+          & $ps -NoProfile -ExecutionPolicy Bypass -Command "& '.\clients\kit\Setup-MyAI.ps1' -NoPause -HomeDir '$h' | Out-Null; 'ERRCOUNT ' + `$Error.Count; foreach (`$e in `$Error) { 'ERR: ' + `$e.ToString(); `$e.InvocationInfo.PositionMessage }; 'LASTEXIT ' + `$LASTEXITCODE"
       - name: Install silently and check what it set up
         shell: pwsh
         run: |
