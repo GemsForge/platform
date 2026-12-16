@@ -4,6 +4,18 @@
 
 **What it never does:** it doesn't delete anything, ask for passwords or send anything over the internet. It only adds folders and files in your own user folder.
 
+## Easiest: the installer
+
+**One file, one wizard:** instead of the zip, you can get one installer file: `GemsForge-My-AI-Kit-Setup.exe` for Windows or `GemsForge-My-AI-Kit.pkg` for Mac. Double-click it and click through the GemsForge wizard. It runs the same setup as below, needs no admin password, and opens this guide (`Start-Here.html`) at the end.
+
+- **Windows warning:** the installer isn't signed yet, so Windows may say "Windows protected your PC". Click **More info**, then **Run anyway**.
+- **Mac warning:** the Mac may say it can't check the installer. Click **Done**, open **System Settings › Privacy & Security**, scroll down, click **Open Anyway** and confirm. Then double-click the installer again and keep **Install for me only**.
+- **Removing the kit (Windows):** **Settings › Apps › GemsForge My AI Kit › Uninstall** removes only the kit's own copy. Your workspace, rules and skills stay.
+
+**Example:** after the installer finishes on a Mac, the kit's own copy is in `/Users/sam/Library/Application Support/GemsForge/My AI Kit` and a log is in `/Users/sam/Library/Logs/GemsForge-My-AI-Kit.log`. On Windows they are in `C:\Users\Sam\AppData\Local\GemsForge\My AI Kit` (log: `setup-log.txt`).
+
+**For GemsForge (building the installers):** the workflow `.github/workflows/client-kit-installers.yml` builds both on GitHub's Windows and Mac runners, installs each silently to check the workspace, rules and 7 skills, and uploads them as run artifacts. Sources: `installer/windows/MyAIKit.iss` (Inno Setup 6) and `installer/mac/build-pkg.sh`. Unsigned by owner decision (16 Dec 2026, GemsForge/platform#162).
+
 ## How setup works
 
 ```mermaid

@@ -1,0 +1,41 @@
+#!/bin/bash
+# Runs after the Mac installer copies the kit to
+# ~/Library/Application Support/GemsForge/My AI Kit ($2 is that folder).
+# It runs the kit's own Setup-MyAI.sh, which makes "My AI Workspace" and adds
+# the rules and 7 skills. It never deletes anything. Output goes to
+# ~/Library/Logs/GemsForge-My-AI-Kit.log.
+set -u
+KIT="${2:-}"
+[ -d "$KIT" ] || KIT="$HOME/Library/Application Support/GemsForge/My AI Kit"
+
+# A home-folder install runs as the person installing. If an install ever runs
+# as root (it shouldn't: the package only allows "for me only"), set up the
+# person signed in at the screen, never root's own home.
+if [ "$(id -u)" -eq 0 ]; then
+  USER_NAME="$(stat -f%Su /dev/console)"
+  USER_HOME="$(dscl . -read "/Users/$USER_NAME" NFSHomeDirectory | awk '{print $2}')"
+  RUN_AS=(sudo -u "$USER_NAME")
+else
+  USER_HOME="$HOME"
+  RUN_AS=()
+fi
+
+LOG="$USER_HOME/Library/Logs/GemsForge-My-AI-Kit.log"
+mkdir -p "$(dirname "$LOG")"
+{
+  echo "=== GemsForge My AI Kit setup $(date) ==="
+  ${RUN_AS[@]+"${RUN_AS[@]}"} /bin/bash "$KIT/Setup-MyAI.sh" --no-pause --home "$USER_HOME"
+} >> "$LOG" 2>&1
+STATUS=$?
+[ -n "${RUN_AS[*]-}" ] && chown "$USER_NAME" "$LOG"
+
+if [ "$STATUS" -ne 0 ]; then
+  echo "Setup failed; see $LOG" >&2
+  exit "$STATUS"
+fi
+
+# Open the guide, except in silent command-line installs (tests).
+if [ -z "${COMMAND_LINE_INSTALL:-}" ]; then
+  ${RUN_AS[@]+"${RUN_AS[@]}"} /usr/bin/open "$KIT/Start-Here.html" || true
+fi
+exit 0

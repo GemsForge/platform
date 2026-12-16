@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  GemsForge "My AI Kit" installer for Mac (productbuild distribution).
+  Installs into the current user's home folder only: no admin password.
+  build-pkg.sh fills in __VERSION__.
+-->
+<installer-gui-script minSpecVersion="2">
+  <title>GemsForge My AI Kit</title>
+  <organization>com.gemsforge</organization>
+  <welcome file="welcome.html" mime-type="text/html"/>
+  <conclusion file="conclusion.html" mime-type="text/html"/>
+  <background file="background.png" alignment="bottomleft" scaling="none"/>
+  <background-darkAqua file="background.png" alignment="bottomleft" scaling="none"/>
+  <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
+  <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+  <choices-outline>
+    <line choice="default"/>
+  </choices-outline>
+  <choice id="default" title="My AI Kit">
+    <pkg-ref id="com.gemsforge.my-ai-kit"/>
+  </choice>
+  <pkg-ref id="com.gemsforge.my-ai-kit" version="__VERSION__" onConclusion="none">my-ai-kit.pkg</pkg-ref>
+</installer-gui-script>
