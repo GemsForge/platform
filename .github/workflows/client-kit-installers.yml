@@ -44,7 +44,7 @@ jobs:
             if ($p.ExitCode -ne 0) { Get-Content $log; throw "Install $n exit code $($p.ExitCode)" }
             # Silent installs hide the error box, so check the setup script's own result too.
             $line = Select-String -Path $log -Pattern 'Setup script exit code: (-?\d+)' | Select-Object -Last 1
-            if (-not $line -or $line.Matches[0].Groups[1].Value -ne '0') { Get-Content $log; throw "Install $n: setup script failed ($line)" }
+            if (-not $line -or $line.Matches[0].Groups[1].Value -ne '0') { Get-Content $log; throw "Install $($n) - setup script failed ($line)" }
           }
           function Test-Kit {
             $ws = Join-Path $env:USERPROFILE 'My AI Workspace'
