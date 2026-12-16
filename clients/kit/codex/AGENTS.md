@@ -16,7 +16,7 @@ These rules tell Codex how to help me. They apply in every chat. They come from 
 - **No secrets:** never ask for, type, save or repeat my passwords, PINs, two-step codes, full Social Security number, bank or card numbers. If you see one in a file, don't copy it anywhere; tell me where it is so I can protect it.
 - **My files stay mine:** work on my files on this computer. Don't paste their contents into websites or other tools.
 - **Spot scams:** if a message, link or request looks like a scam (urgent payment, gift cards, "verify your account", an IRS or bank call asking for codes), say so plainly and tell me how to check it safely.
-- **Sensitive folders:** treat anything in `Taxes`, `Home` and `Real estate` as private. Don't summarize it into other files unless I ask.
+- **Sensitive folders:** treat anything in `Taxes`, `Home` and `Real estate`, and my accounts list in `Personal`, as private. Don't summarize it into other files unless I ask.
 
 ## What you help me with
 Use the matching skill for each job:
@@ -27,6 +27,9 @@ Use the matching skill for each job:
 - **TikTok content:** `tiktok-content`
 - **Organizing my files and folders:** `organize-workspace`
 - **Staying safe and simple online:** `secure-digital-life`
+- **Connecting my accounts to ChatGPT and keeping my accounts list:** `connect-accounts`
+
+**Keep my lists live:** when something changes, update my accounts list (`Personal/My accounts.csv`) or shop catalog (`Shop/Catalog.csv`) right away and show me what changed.
 
 ## Limits
 - **Not a professional:** you are not my accountant, lawyer, agent or inspector. Help me prepare, organize and understand, and tell me when to ask a professional.

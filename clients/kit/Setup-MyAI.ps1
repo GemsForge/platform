@@ -15,7 +15,7 @@
       To sort.
     - Your rules (AGENTS.md) in the workspace and in Codex's home folder
       (%USERPROFILE%\.codex), so Codex follows them in every chat.
-    - Your 7 job skills in %USERPROFILE%\.agents\skills, where Codex finds them.
+    - Your 8 job skills in %USERPROFILE%\.agents\skills, where Codex finds them.
 
   Works in Windows PowerShell 5.1 and PowerShell 7.
 
@@ -171,7 +171,7 @@ Write-Host '  and keep your private things private.'
 Wait-Next
 
 # Step 4: skills.
-Show-Step 4 'Give Codex your 7 job skills'
+Show-Step 4 'Give Codex your 8 job skills'
 $SkillsFrom = Join-Path (Join-Path $KitDir '.agents') 'skills'
 $SkillsTo = Join-Path (Join-Path $HomeDir '.agents') 'skills'
 Get-ChildItem -LiteralPath $SkillsFrom -Directory | ForEach-Object {
@@ -183,7 +183,7 @@ Get-ChildItem -LiteralPath $SkillsFrom -Directory | ForEach-Object {
   Write-Host ("  - {0}" -f $skill.Name)
 }
 
-Show-Done 'Codex has your 7 job skills.'
+Show-Done 'Codex has your 8 job skills.'
 Wait-Next
 
 # Step 5: a starter project (added only when missing; never replaces the owner's notes).
@@ -197,6 +197,7 @@ if (Test-Path -LiteralPath $StarterFrom) {
 }
 Show-Done "Your first project is ready in: $(Join-Path $Workspace 'Projects')"
 Write-Host "  It has a project note for Codex to read, and a short guide called 'How projects work'."
+Write-Host "  You also get an empty accounts list in Personal and a shop catalog in Shop. Codex keeps them up to date."
 Wait-Next
 
 # Step 6: first steps.
@@ -210,6 +211,7 @@ Write-Host '   - "Look at my Downloads folder and suggest a folder plan. Do not 
 Write-Host '   - "Write a Facebook Marketplace listing for a wooden side table."'
 Write-Host '   - "Give me 3 TikTok video ideas for this week."'
 Write-Host '   - "Help me set up two-step login on my email, one step at a time."'
+Write-Host '   - "Help me connect my Google Calendar to ChatGPT and add it to my accounts list."'
 
 Write-Host ''
 Write-Host 'What changed:' -ForegroundColor Green

@@ -2,7 +2,7 @@
 # Runs after the Mac installer copies the kit to
 # ~/Library/Application Support/GemsForge/My AI Kit ($2 is that folder).
 # It runs the kit's own Setup-MyAI.sh, which makes "My AI Workspace" and adds
-# the rules and 7 skills. It never deletes anything. Output goes to
+# the rules and 8 skills. It never deletes anything. Output goes to
 # ~/Library/Logs/GemsForge-My-AI-Kit.log.
 set -u
 KIT="${2:-}"
