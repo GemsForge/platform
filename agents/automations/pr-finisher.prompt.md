@@ -58,7 +58,7 @@
 3. **Check the result on GitHub,** not only the worker's summary: the verdict comment, the head commit and whether it merged.
 4. **Remove the worktree** only when nothing is left in it: `git -C <dir> log --oneline origin/<branch>..HEAD` lists no commits, then `git -C <folder> worktree remove <dir>` succeeds. Otherwise keep it and name its path in the summary. Never force it.
 
-- **No owner's folder on this Mac:** don't start a worker. List the PR in the summary and name the missing folder.
+- **No owner's folder on this Mac:** clone the repository into a unique folder under `~/.gemsforge/pr-finisher/` and use that clone as `<folder>` for the steps above. The worker writes its `Rules used:` line by hand if no hook runs. Name the clone in the summary and keep it if work remains.
 - **A worker that fails or stops early:** leave its PR for the next run and report it. Don't finish the PR yourself.
 
 **Example:** `ui` PR 120 is waiting. You add a worktree from `~/GitRepositories/ui`, start a worker in it, see `QA-PP: Approved` and the merge on GitHub, then remove the worktree.

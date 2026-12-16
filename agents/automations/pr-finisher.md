@@ -9,7 +9,7 @@
 | Field | Value |
 |---|---|
 | **Trigger** | Scheduled task "GemsForge PR finisher" in the ChatGPT desktop app (Scheduled view), every 2 hours, 8 AM to 10 PM America/New_York. On the owner's Mac it returns to one chat; a task with a new chat per run works too. |
-| **Sessions** | The scheduled run is the coordinator: it finds waiting PRs and starts one worker (`codex exec`) per PR. Each worker runs in a temporary Git worktree of that repository's folder, where the owner's hook approval applies (#158). |
+| **Sessions** | The scheduled run is the coordinator: it finds waiting PRs and starts one worker (`codex exec`) per PR. Each worker runs in a Git worktree of that repository's folder, where the owner's hook approval applies. If the folder is missing, the run makes a separate clone and the worker writes its rules line by hand (#158). |
 | **Where it runs** | The owner's Mac. The Mac must be on and the app open; a missed run is picked up by the next one. |
 | **Reads** | `agents/automations/pr-finisher.prompt.md` from `staging` each run, plus the shared block and role files. Open PRs, checks and reviews through `gh`. |
 | **Writes** | Review verdicts and comments on PRs, fix commits on story branches, merge commits into `staging`, a short run summary in the task's chat. |
