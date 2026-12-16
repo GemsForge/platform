@@ -19,10 +19,11 @@ const since = new Date(Date.now() - DAYS * 864e5).toISOString().slice(0, 10);
 const errors = [];
 
 const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+/** Runs `gh api` and parses the JSON. maxBuffer is raised because 100 PR bodies pass the 1 MB default (#177). */
 function gh(path, fields = {}) {
   const args = ['api', '-X', 'GET', path];
   for (const [k, v] of Object.entries(fields)) args.push('-f', `${k}=${v}`);
-  try { return JSON.parse(execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })); }
+  try { return JSON.parse(execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 })); }
   catch (e) { errors.push(`${path} ${JSON.stringify(fields)}: ${String(e.stderr || e.message).trim().slice(0, 160)}`); return null; }
 }
 /** Search API: 30 calls a minute, so pace every call. */
