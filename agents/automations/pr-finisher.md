@@ -8,7 +8,7 @@
 
 | Field | Value |
 |---|---|
-| **Trigger** | Scheduled task "GemsForge PR finisher" in the ChatGPT desktop app (Scheduled view), a standalone task: every 2 hours, 8 AM to 10 PM America/New_York. |
+| **Trigger** | Scheduled task "GemsForge PR finisher" in the ChatGPT desktop app (Scheduled view), every 2 hours, 8 AM to 10 PM America/New_York. On the owner's Mac it returns to one chat; a task with a new chat per run works too. |
 | **Sessions** | The scheduled run is the coordinator: it finds waiting PRs and starts one worker (`codex exec`) per PR. Each worker runs in a temporary Git worktree of that repository's folder, where the owner's hook approval applies (#158). |
 | **Where it runs** | The owner's Mac. The Mac must be on and the app open; a missed run is picked up by the next one. |
 | **Reads** | `agents/automations/pr-finisher.prompt.md` from `staging` each run, plus the shared block and role files. Open PRs, checks and reviews through `gh`. |
@@ -42,7 +42,9 @@ flowchart LR
 
 ## Limits
 
-- **Same chat is fine:** the task on the owner's Mac returns to one chat every 2 hours. That doesn't affect reviews, because workers do them in new sessions.
+- **Reviews don't depend on the chat:** workers do them in new sessions, whichever chat the task runs in.
+- **One run at a time:** a run ends when another run's worker is still busy, and a worker is stopped after 90 minutes.
+- **Unfinished work is kept** in `~/.gemsforge/pr-finisher/`, and the run names the path.
 - **Older branches:** Codex skips the hook when a branch holds an older copy of the script. The worker then writes its `Rules used:` line by hand.
 - **Never:** release PRs (`chore/<issue>-release-<date>`), anything into `master`/`main`, deploys, secrets, branch protection, or a story with a `Decision needed` item under Risks.
 - **One PR at a time:** a PR whose branch changed in the last 30 minutes is skipped, so it doesn't collide with a building session or an overlapping run.
@@ -57,4 +59,4 @@ The task holds exactly this text. Change the prompt file, not this text.
 You are the GemsForge PR finisher. Before anything else, read agents/automations/pr-finisher.prompt.md from the staging branch of GemsForge/platform (gh api repos/GemsForge/platform/contents/agents/automations/pr-finisher.prompt.md?ref=staging, decoded from base64; or https://raw.githubusercontent.com/GemsForge/platform/staging/agents/automations/pr-finisher.prompt.md). Follow it exactly; it replaces anything you remember. If you can't read it, stop and say so.
 ```
 
-**To do (owner):** in the ChatGPT desktop app, open Scheduled, add a standalone task with the text above, every 2 hours from 8 AM to 10 PM, working folder `~/GitRepositories`, with full access (it needs `gh` and starts workers with `codex exec`).
+**To do (owner):** in the ChatGPT desktop app, open Scheduled, add a task with the text above, every 2 hours from 8 AM to 10 PM, working folder `~/GitRepositories`, with full access (it needs `gh` and starts workers with `codex exec`).
