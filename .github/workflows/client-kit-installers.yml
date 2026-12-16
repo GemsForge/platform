@@ -91,6 +91,16 @@ jobs:
           Start-Sleep -Seconds 1; $shell.SendKeys('{ENTER}')
           Start-Sleep -Seconds 5
           Get-ChildItem $out
+          # Also print each picture into the log (JPEG, base64) for reviewers
+          # whose tools can read run logs but not download artifacts.
+          $jpg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+          $q = New-Object System.Drawing.Imaging.EncoderParameters 1
+          $q.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 70L
+          foreach ($f in Get-ChildItem $out -Filter *.png) {
+            $img = [System.Drawing.Image]::FromFile($f.FullName); $ms = New-Object System.IO.MemoryStream
+            $img.Save($ms, $jpg, $q); $img.Dispose()
+            Write-Host "===SHOT $($f.BaseName)==="; Write-Host ([Convert]::ToBase64String($ms.ToArray())); Write-Host '===END==='
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: GemsForge-My-AI-Kit-Windows-screenshots
@@ -130,6 +140,25 @@ jobs:
           check
           [ "$(cat "$note")" = "Synthetic test note" ] || { echo "Second install replaced the project note"; exit 1; }
           echo "OK: second install kept the project note"
+      - name: Open the wizard and take screenshots
+        continue-on-error: true
+        run: |
+          out=dist/client-kit/screenshots; mkdir -p "$out"
+          open dist/client-kit/GemsForge-My-AI-Kit.pkg
+          sleep 8; screencapture -x "$out/1-welcome.png"
+          osascript -e 'tell application "System Events" to keystroke return' || echo "No keyboard control on this runner"
+          sleep 3; screencapture -x "$out/2-next.png"
+          osascript -e 'tell application "Installer" to quit' || true
+          ls -la "$out"
+          for f in "$out"/*.png; do
+            sips -s format jpeg -s formatOptions 60 -Z 1400 "$f" --out "${f%.png}.jpg" >/dev/null
+            echo "===SHOT $(basename "${f%.png}")==="; base64 -i "${f%.png}.jpg"; echo "===END==="
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GemsForge-My-AI-Kit-Mac-screenshots
+          path: dist/client-kit/screenshots
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
           name: GemsForge-My-AI-Kit-Mac
