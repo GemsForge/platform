@@ -1,0 +1,103 @@
+name: Client kit installers
+# Builds the client AI kit's click-through installers (Windows .exe with Inno
+# Setup, Mac .pkg with pkgbuild/productbuild), installs each silently into the
+# runner's own user folder to check what it sets up, and uploads both.
+# Unsigned by owner decision (16 Dec 2026, story #162).
+on:
+  pull_request:
+    paths:
+      - 'clients/kit/**'
+      - '.github/workflows/client-kit-installers.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Inno Setup when the runner has none
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          if (-not (Test-Path $iscc)) { throw "Inno Setup not found at $iscc" }
+          "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $version = "1.0.$env:GITHUB_RUN_NUMBER"
+          & $env:ISCC "/DAppVersion=$version" clients\kit\installer\windows\MyAIKit.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
+      - name: Install silently and check what it set up
+        shell: pwsh
+        run: |
+          $exe = "dist\client-kit\GemsForge-My-AI-Kit-Setup.exe"
+          function Install-Kit($n) {
+            $p = Start-Process $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=$env:RUNNER_TEMP\install-$n.log" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\install-$n.log"; throw "Install $n exit code $($p.ExitCode)" }
+          }
+          function Test-Kit {
+            $ws = Join-Path $env:USERPROFILE 'My AI Workspace'
+            $need = @(
+              (Join-Path $ws 'Taxes'), (Join-Path $ws 'To sort\To delete'), (Join-Path $ws 'AGENTS.md'),
+              (Join-Path $ws 'Projects\How projects work.md'),
+              (Join-Path $env:USERPROFILE '.codex\AGENTS.md'))
+            foreach ($p in $need) { if (-not (Test-Path -LiteralPath $p)) { throw "Missing: $p" } }
+            $skills = @(Get-ChildItem (Join-Path $env:USERPROFILE '.agents\skills') -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') })
+            if ($skills.Count -ne 7) { throw "Expected 7 skills, found $($skills.Count)" }
+            Write-Host "OK: workspace, rules and $($skills.Count) skills in place"
+          }
+          $app = Join-Path $env:LOCALAPPDATA 'GemsForge\My AI Kit'
+          Install-Kit 1; Test-Kit
+          Get-Content (Join-Path $app 'setup-log.txt')
+          # A note the client wrote must survive a second install.
+          $note = Join-Path $env:USERPROFILE 'My AI Workspace\Projects\My first project\Project note.md'
+          Set-Content -LiteralPath $note -Value 'Synthetic test note'
+          Install-Kit 2; Test-Kit
+          if ((Get-Content -LiteralPath $note -Raw).Trim() -ne 'Synthetic test note') { throw 'Second install replaced the project note' }
+          # Uninstall removes the kit copy only, never the client's files.
+          $p = Start-Process (Join-Path $app 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          Start-Sleep -Seconds 5
+          if (Test-Path (Join-Path $app 'Setup-MyAI.ps1')) { throw 'Uninstall left the kit copy' }
+          Test-Kit
+          Write-Host 'OK: uninstall kept the workspace, rules and skills'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GemsForge-My-AI-Kit-Windows
+          path: dist/client-kit/GemsForge-My-AI-Kit-Setup.exe
+          retention-days: 30
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the installer
+        run: clients/kit/installer/mac/build-pkg.sh "1.0.${GITHUB_RUN_NUMBER}"
+      - name: Install silently and check what it set up
+        run: |
+          set -euo pipefail
+          pkg=dist/client-kit/GemsForge-My-AI-Kit.pkg
+          check() {
+            ws="$HOME/My AI Workspace"
+            for p in "$ws/Taxes" "$ws/To sort/To delete" "$ws/AGENTS.md" "$ws/Projects/How projects work.md" "$HOME/.codex/AGENTS.md" \
+                     "$HOME/Library/Application Support/GemsForge/My AI Kit/Start-Here.html"; do
+              [ -e "$p" ] || { echo "Missing: $p"; exit 1; }
+            done
+            n=$(find "$HOME/.agents/skills" -mindepth 2 -maxdepth 2 -name SKILL.md | wc -l | tr -d ' ')
+            [ "$n" = 7 ] || { echo "Expected 7 skills, found $n"; exit 1; }
+            echo "OK: workspace, rules and $n skills in place"
+          }
+          installer -pkg "$pkg" -target CurrentUserHomeDirectory
+          check
+          cat "$HOME/Library/Logs/GemsForge-My-AI-Kit.log"
+          note="$HOME/My AI Workspace/Projects/My first project/Project note.md"
+          echo "Synthetic test note" > "$note"
+          installer -pkg "$pkg" -target CurrentUserHomeDirectory
+          check
+          [ "$(cat "$note")" = "Synthetic test note" ] || { echo "Second install replaced the project note"; exit 1; }
+          echo "OK: second install kept the project note"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GemsForge-My-AI-Kit-Mac
+          path: dist/client-kit/GemsForge-My-AI-Kit.pkg
+          retention-days: 30
