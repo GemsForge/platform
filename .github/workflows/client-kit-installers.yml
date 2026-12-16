@@ -40,7 +40,11 @@ jobs:
           $exe = "dist\client-kit\GemsForge-My-AI-Kit-Setup.exe"
           function Install-Kit($n) {
             $p = Start-Process $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=$env:RUNNER_TEMP\install-$n.log" -Wait -PassThru
-            if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\install-$n.log"; throw "Install $n exit code $($p.ExitCode)" }
+            $log = "$env:RUNNER_TEMP\install-$n.log"
+            if ($p.ExitCode -ne 0) { Get-Content $log; throw "Install $n exit code $($p.ExitCode)" }
+            # Silent installs hide the error box, so check the setup script's own result too.
+            $line = Select-String -Path $log -Pattern 'Setup script exit code: (-?\d+)' | Select-Object -Last 1
+            if (-not $line -or $line.Matches[0].Groups[1].Value -ne '0') { Get-Content $log; throw "Install $n: setup script failed ($line)" }
           }
           function Test-Kit {
             $ws = Join-Path $env:USERPROFILE 'My AI Workspace'
@@ -91,6 +95,7 @@ jobs:
           Start-Sleep -Seconds 1; $shell.SendKeys('{ENTER}')
           Start-Sleep -Seconds 5
           Get-ChildItem $out
+          Get-ChildItem $env:TEMP -Filter 'Setup Log*.txt' | Sort-Object LastWriteTime | Select-Object -Last 1 | ForEach-Object { Select-String -Path $_.FullName -Pattern 'Running:|exit code' }
           # Also print each picture into the log (JPEG, base64) for reviewers
           # whose tools can read run logs but not download artifacts.
           $jpg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
