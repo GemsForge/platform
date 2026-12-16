@@ -1,0 +1,19 @@
+What this setup does
+
+1. Makes your workspace folder, "My AI Workspace", in your user folder, with folders for Taxes, Home, Real estate, Shop, Content, Personal and To sort.
+
+2. Gives Codex your rules (a file called AGENTS.md), so in every chat it uses plain words, asks before it changes or sends anything, and keeps your private things private.
+
+3. Gives Codex your 8 job skills: taxes, home, real estate, your Facebook shop, TikTok, organizing your files, staying safe online, and connecting your accounts.
+
+4. Adds a first project with a short guide called "How projects work".
+
+My promises
+- I only add folders and files in your own user folder.
+- I never delete anything. If a file is already there, I keep the old copy as a backup.
+- I never ask for a password.
+- I never send anything over the internet.
+
+You can run this setup again any time; it only updates what changed.
+
+Before you start: install the ChatGPT app from the Microsoft Store, sign in, and open Codex once. If you haven't yet, that's fine: this setup still makes your folders, and the guide at the end shows you how.

@@ -1,0 +1,173 @@
+name: Client kit installers
+# Builds the client AI kit's click-through installers (Windows .exe with Inno
+# Setup, Mac .pkg with pkgbuild/productbuild), installs each silently into the
+# runner's own user folder to check what it sets up, and uploads both.
+# Unsigned by owner decision (16 Dec 2026, story #162).
+on:
+  pull_request:
+    paths:
+      - 'clients/kit/**'
+      - '.github/workflows/client-kit-installers.yml'
+  push:
+    branches-ignore: [staging, master]
+    paths:
+      - 'clients/kit/**'
+      - '.github/workflows/client-kit-installers.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Inno Setup when the runner has none
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          if (-not (Test-Path $iscc)) { throw "Inno Setup not found at $iscc" }
+          "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $version = "1.0.$env:GITHUB_RUN_NUMBER"
+          & $env:ISCC "/DAppVersion=$version" clients\kit\installer\windows\MyAIKit.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
+      - name: Install silently and check what it set up
+        shell: pwsh
+        run: |
+          $exe = "dist\client-kit\GemsForge-My-AI-Kit-Setup.exe"
+          function Install-Kit($n) {
+            $p = Start-Process $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=$env:RUNNER_TEMP\install-$n.log" -Wait -PassThru
+            $log = "$env:RUNNER_TEMP\install-$n.log"
+            if ($p.ExitCode -ne 0) { Get-Content $log; throw "Install $n exit code $($p.ExitCode)" }
+            # Silent installs hide the error box, so check the setup script's own result too.
+            Select-String -Path $log -Pattern 'Setup script (exit code|result)' | ForEach-Object { $_.Line }
+            if (-not (Select-String -Path $log -Pattern 'Setup script result: ok' -Quiet)) { Get-Content (Join-Path $env:LOCALAPPDATA "GemsForge\My AI Kit\setup-log.txt"); throw "Install $($n) - setup script failed" }
+          }
+          function Test-Kit {
+            $ws = Join-Path $env:USERPROFILE 'My AI Workspace'
+            $need = @(
+              (Join-Path $ws 'Taxes'), (Join-Path $ws 'To sort\To delete'), (Join-Path $ws 'AGENTS.md'),
+              (Join-Path $ws 'Projects\How projects work.md'),
+              (Join-Path $env:USERPROFILE '.codex\AGENTS.md'))
+            foreach ($p in $need) { if (-not (Test-Path -LiteralPath $p)) { throw "Missing: $p" } }
+            $skills = @(Get-ChildItem (Join-Path $env:USERPROFILE '.agents\skills') -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') })
+            $want = @(Get-ChildItem 'clients\kit\codex\.agents\skills' -Directory).Count
+            if ($skills.Count -ne $want) { throw "Expected $want skills, found $($skills.Count)" }
+            Write-Host "OK: workspace, rules and $($skills.Count) skills in place"
+          }
+          $app = Join-Path $env:LOCALAPPDATA 'GemsForge\My AI Kit'
+          Install-Kit 1; Test-Kit
+          Get-Content (Join-Path $app 'setup-log.txt')
+          # A note the client wrote must survive a second install.
+          $note = Join-Path $env:USERPROFILE 'My AI Workspace\Projects\My first project\Project note.md'
+          Set-Content -LiteralPath $note -Value 'Synthetic test note'
+          Install-Kit 2; Test-Kit
+          if ((Get-Content -LiteralPath $note -Raw).Trim() -ne 'Synthetic test note') { throw 'Second install replaced the project note' }
+          # Uninstall removes the kit copy only, never the client's files.
+          $p = Start-Process (Join-Path $app 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          Start-Sleep -Seconds 5
+          if (Test-Path (Join-Path $app 'Setup-MyAI.ps1')) { throw 'Uninstall left the kit copy' }
+          Test-Kit
+          Write-Host 'OK: uninstall kept the workspace, rules and skills'
+      - name: Click through the wizard and take screenshots
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $out = 'dist\client-kit\screenshots'; New-Item -ItemType Directory -Force $out | Out-Null
+          function Shot($name) {
+            Start-Sleep -Seconds 2
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save((Join-Path $out "$name.png")); $g.Dispose(); $bmp.Dispose()
+          }
+          $shell = New-Object -ComObject WScript.Shell
+          $p = Start-Process 'dist\client-kit\GemsForge-My-AI-Kit-Setup.exe' -PassThru
+          $title = 'Setup - GemsForge My AI Kit'
+          for ($i = 0; $i -lt 30 -and -not $shell.AppActivate($title); $i++) { Start-Sleep -Seconds 1 }
+          Shot '1-welcome'; [void]$shell.AppActivate($title); $shell.SendKeys('{ENTER}')
+          Shot '2-what-it-does'; [void]$shell.AppActivate($title); $shell.SendKeys('{ENTER}')
+          Shot '3-ready'; [void]$shell.AppActivate($title); $shell.SendKeys('{ENTER}')
+          Start-Sleep -Seconds 12
+          Shot '4-finished'
+          # Untick "Open the guide" so no browser opens on the runner, then Finish.
+          [void]$shell.AppActivate($title); $shell.SendKeys(' '); Start-Sleep -Seconds 1; $shell.SendKeys('{ENTER}')
+          $p.WaitForExit(30000) | Out-Null
+          Get-ChildItem $out
+          Get-ChildItem $env:TEMP -Filter 'Setup Log*.txt' | Sort-Object LastWriteTime | Select-Object -Last 1 | ForEach-Object { Select-String -Path $_.FullName -Pattern 'Setup script (exit code|result)' }
+          # Also print each picture into the log (JPEG, base64) for reviewers
+          # whose tools can read run logs but not download artifacts.
+          $jpg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+          $q = New-Object System.Drawing.Imaging.EncoderParameters 1
+          $q.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 70L
+          foreach ($f in Get-ChildItem $out -Filter *.png) {
+            $img = [System.Drawing.Image]::FromFile($f.FullName); $ms = New-Object System.IO.MemoryStream
+            $img.Save($ms, $jpg, $q); $img.Dispose()
+            Write-Host "===SHOT $($f.BaseName)==="; Write-Host ([Convert]::ToBase64String($ms.ToArray())); Write-Host '===END==='
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GemsForge-My-AI-Kit-Windows-screenshots
+          path: dist/client-kit/screenshots
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GemsForge-My-AI-Kit-Windows
+          path: dist/client-kit/GemsForge-My-AI-Kit-Setup.exe
+          retention-days: 30
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the installer
+        run: clients/kit/installer/mac/build-pkg.sh "1.0.${GITHUB_RUN_NUMBER}"
+      - name: Install silently and check what it set up
+        run: |
+          set -euo pipefail
+          pkg=dist/client-kit/GemsForge-My-AI-Kit.pkg
+          check() {
+            ws="$HOME/My AI Workspace"
+            for p in "$ws/Taxes" "$ws/To sort/To delete" "$ws/AGENTS.md" "$ws/Projects/How projects work.md" "$HOME/.codex/AGENTS.md" \
+                     "$HOME/Library/Application Support/GemsForge/My AI Kit/Start-Here.html"; do
+              [ -e "$p" ] || { echo "Missing: $p"; exit 1; }
+            done
+            n=$(find "$HOME/.agents/skills" -mindepth 2 -maxdepth 2 -name SKILL.md | wc -l | tr -d ' ')
+            want=$(find clients/kit/codex/.agents/skills -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')
+            [ "$n" = "$want" ] || { echo "Expected $want skills, found $n"; exit 1; }
+            echo "OK: workspace, rules and $n skills in place"
+          }
+          installer -pkg "$pkg" -target CurrentUserHomeDirectory
+          check
+          cat "$HOME/Library/Logs/GemsForge-My-AI-Kit.log"
+          note="$HOME/My AI Workspace/Projects/My first project/Project note.md"
+          echo "Synthetic test note" > "$note"
+          installer -pkg "$pkg" -target CurrentUserHomeDirectory
+          check
+          [ "$(cat "$note")" = "Synthetic test note" ] || { echo "Second install replaced the project note"; exit 1; }
+          echo "OK: second install kept the project note"
+      - name: Open the wizard and take screenshots
+        continue-on-error: true
+        run: |
+          out=dist/client-kit/screenshots; mkdir -p "$out"
+          open dist/client-kit/GemsForge-My-AI-Kit.pkg
+          # The runner has no keyboard control for Installer, so only the first page is captured.
+          sleep 8; screencapture -x "$out/1-welcome.png"
+          osascript -e 'tell application "Installer" to quit' || true
+          ls -la "$out"
+          for f in "$out"/*.png; do
+            sips -s format jpeg -s formatOptions 60 -Z 1400 "$f" --out "${f%.png}.jpg" >/dev/null
+            echo "===SHOT $(basename "${f%.png}")==="; base64 -i "${f%.png}.jpg"; echo "===END==="
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GemsForge-My-AI-Kit-Mac-screenshots
+          path: dist/client-kit/screenshots
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GemsForge-My-AI-Kit-Mac
+          path: dist/client-kit/GemsForge-My-AI-Kit.pkg
+          retention-days: 30
