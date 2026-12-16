@@ -83,3 +83,10 @@ test('the page keeps renewal dates out of the repository and still talks to Clau
   assert.match(html, /claude\.use\('db'\)/);
   assert.match(html, /fetch\('data\.json'/);
 });
+
+// #177: 100 pull request bodies pass Node's 1 MB default and the search fails with ENOBUFS.
+test('the gather script allows large gh answers', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../dashboards/ai-workspace/gather.mjs', import.meta.url), 'utf8');
+  assert.match(src, /execFileSync\('gh', args, \{[^}]*maxBuffer: 64 \* 1024 \* 1024/);
+});
