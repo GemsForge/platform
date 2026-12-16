@@ -67,6 +67,35 @@ jobs:
           if (Test-Path (Join-Path $app 'Setup-MyAI.ps1')) { throw 'Uninstall left the kit copy' }
           Test-Kit
           Write-Host 'OK: uninstall kept the workspace, rules and skills'
+      - name: Click through the wizard and take screenshots
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $out = 'dist\client-kit\screenshots'; New-Item -ItemType Directory -Force $out | Out-Null
+          function Shot($name) {
+            Start-Sleep -Seconds 2
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save((Join-Path $out "$name.png")); $g.Dispose(); $bmp.Dispose()
+          }
+          $shell = New-Object -ComObject WScript.Shell
+          $p = Start-Process 'dist\client-kit\GemsForge-My-AI-Kit-Setup.exe' -PassThru
+          $title = 'Setup - GemsForge My AI Kit'
+          for ($i = 0; $i -lt 30 -and -not $shell.AppActivate($title); $i++) { Start-Sleep -Seconds 1 }
+          Shot '1-welcome'; [void]$shell.AppActivate($title); $shell.SendKeys('{ENTER}')
+          Shot '2-what-it-does'; [void]$shell.AppActivate($title); $shell.SendKeys('{ENTER}')
+          Shot '3-ready'; [void]$shell.AppActivate($title); $shell.SendKeys('{ENTER}')
+          Start-Sleep -Seconds 15
+          Shot '4-finished'; [void]$shell.AppActivate($title); $shell.SendKeys(' ')
+          Start-Sleep -Seconds 1; $shell.SendKeys('{ENTER}')
+          Start-Sleep -Seconds 5
+          Get-ChildItem $out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GemsForge-My-AI-Kit-Windows-screenshots
+          path: dist/client-kit/screenshots
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
           name: GemsForge-My-AI-Kit-Windows
