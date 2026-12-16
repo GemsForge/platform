@@ -41,7 +41,7 @@
 **Before each worker,** one PR at a time:
 
 - **Another run is busy:** if `pgrep -f '[Y]ou are a PR finisher worker'` prints a process you didn't start, end this run.
-- **Kept work:** if `<dir>` already exists, skip the PR and name the path in the summary.
+- **Kept work:** if `<dir>` already exists, an earlier worker left something in it. Move it aside with `git -C <folder> worktree move <dir> <dir>-kept-<date and time>`, name the new path in the summary, and start fresh.
 - **Skip rules again:** recheck section 2's skip rules. The owner may have added `hold` since the run began.
 
 1. **Make the worktree:**
@@ -65,7 +65,7 @@
 
 ## 3B. Worker: work your PR
 
-**How:** you are in a worktree with no branch checked out, so push with `git push origin HEAD:<branch>`. Go through the steps in order and do each one whose condition holds. A step that says to leave the PR ends your work. Always compare with `origin/staging`: plain `staging` is the owner's local branch and can be old.
+**How:** you are in a worktree with no branch checked out, so push with `git push origin HEAD:<branch>`. Go through the steps in order and do each one whose condition holds. A step that says to leave the PR ends your work. Always compare with `origin/staging`: plain `staging` is the owner's local branch and can be old. Save screenshots and videos outside the worktree, and delete other files you made but didn't commit, so the worktree can be removed.
 
 1. **Conflicts with `staging`:** run `git fetch origin staging` and merge `origin/staging` into the branch (no rebase, no force-push), rerun the repository's checks, push. Continue at step 2 with the new commit.
 2. **Draft:** if its checks are green and its story has no `Decision needed`, mark it ready (`gh pr ready <n>`). If checks fail, fix them as the Builder, push, and leave it for the next run.
