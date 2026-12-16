@@ -1,6 +1,6 @@
 # Your AI helper: setup guide (Windows)
 
-**What this is:** a kit that sets up Codex, the AI helper in the ChatGPT app, to work the way you want. It holds your own rules and 7 job skills: taxes, home, real estate, your Facebook shop, TikTok, organizing your files, and staying safe online.
+**What this is:** a kit that sets up Codex, the AI helper in the ChatGPT app, to work the way you want. It holds your own rules and 8 job skills: taxes, home, real estate, your Facebook shop, TikTok, organizing your files, staying safe online, and connecting your accounts.
 
 **What it never does:** it doesn't delete anything, ask for passwords or send anything over the internet. It only adds folders and files in your own user folder.
 
@@ -29,9 +29,9 @@ flowchart LR
 
 | Where | What |
 |---|---|
-| `My AI Workspace` | **Your folders:** Taxes, Home, Real estate, Shop, Content, Personal, To sort (with a To delete folder inside, which only you empty), plus a copy of your rules |
+| `My AI Workspace` | **Your folders:** Taxes, Home, Real estate, Shop, Content, Personal, To sort (with a To delete folder inside, which only you empty), plus a copy of your rules, an empty accounts list (`Personal\My accounts.csv`) and shop catalog (`Shop\Catalog.csv`) that Codex keeps up to date |
 | `.codex\AGENTS.md` | **Your rules:** Codex follows them in every chat |
-| `.agents\skills` | **Your 7 job skills:** Codex picks the right one for each request |
+| `.agents\skills` | **Your 8 job skills:** Codex picks the right one for each request |
 
 **Already had rules?** If you had your own Codex rules file, the setup keeps it as `AGENTS.md.backup-<date>` next to the new one.
 
@@ -42,6 +42,7 @@ flowchart LR
 - **Shop:** "Write a Facebook Marketplace listing for a wooden side table."
 - **TikTok:** "Give me 3 TikTok video ideas for this week."
 - **Safety:** "Help me set up two-step login on my email, one step at a time."
+- **Accounts:** "Help me connect my Google Calendar to ChatGPT and add it to my accounts list."
 
 ## Your safety rules, in short
 
