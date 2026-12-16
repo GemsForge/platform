@@ -1,4 +1,4 @@
-# Your AI helper: setup guide (Windows)
+# Your AI helper: setup guide (Windows and Mac)
 
 **What this is:** a kit that sets up Codex, the AI helper in the ChatGPT app, to work the way you want. It holds your own rules and 8 job skills: taxes, home, real estate, your Facebook shop, TikTok, organizing your files, staying safe online, and connecting your accounts.
 
@@ -20,10 +20,23 @@ flowchart LR
 ```
 
 1. **Install the app:** get the ChatGPT app from the [Microsoft Store page for ChatGPT](https://get.microsoft.com/installer/download/9PLM9XGG6VKS?cid=website_cta_psi), sign in, and open Codex once.
-2. **Unzip the kit:** keep `Setup-MyAI.ps1` next to the `codex` folder.
-3. **Run the setup:** double-click `Start Setup` in the kit folder (or right-click `Setup-MyAI.ps1` and choose **Run with PowerShell**). Press Enter after each step. It also makes a starter project in `My AI Workspace\Projects` and offers to open ChatGPT at the end. If Windows says scripts are blocked, see "If something goes wrong" below.
+2. **Unzip the kit:** keep `Setup-MyAI.ps1` next to the `codex` and `setup` folders.
+3. **Run the setup:** double-click `Start Setup (Windows)` in the kit folder. A GemsForge window with the logo opens; press **Start setup**. It runs the 6 steps, makes a starter project in `My AI Workspace\Projects`, and ends with buttons to open your workspace, ChatGPT and the walkthrough page (`Start-Here.html`). If Windows says scripts are blocked, see "If something goes wrong" below.
+   - **Classic setup:** if the window can't open, the same setup opens in a PowerShell window instead; press Enter after each step. You can also start it yourself: right-click `Setup-MyAI.ps1` and choose **Run with PowerShell**.
 4. **Open your workspace:** in Codex, open the folder **My AI Workspace** in your user folder.
 5. **Turn on asking first:** under the message box, choose **Ask for approval**, so Codex checks with you before it changes anything.
+
+## On a Mac
+
+**Same setup, Mac steps:** the Mac setup makes the same folders, rules, skills and starter project. `Start-Here.html` shows the Mac version of every step when you choose **Mac** at the top.
+
+1. **Install the app:** on the [official ChatGPT app page](https://learn.chatgpt.com/docs/app), choose **Download for macOS** (Apple silicon, M1 or newer). Drag the app into Applications, sign in, and open Codex once.
+2. **Unzip the kit:** double-click the zip in Finder; keep `Setup-MyAI.sh` next to the `codex` and `setup` folders.
+3. **Run the setup:** double-click `Start Setup (Mac)`. A GemsForge dialog asks to begin; click **Start setup**. A Terminal window shows the 6 steps, and a last dialog offers to open your workspace or ChatGPT.
+4. **If the Mac blocks it:** click **Done**, open **System Settings › Privacy & Security**, scroll down, click **Open Anyway** and confirm with your Mac password. Then double-click `Start Setup (Mac)` again.
+5. **Open your workspace and turn on asking first:** the same as steps 4 and 5 above.
+
+**Example:** on a Mac the setup reports `Your workspace is at: /Users/sam/My AI Workspace`, and your rules are in `/Users/sam/.codex/AGENTS.md`.
 
 ## What the setup adds
 
@@ -53,5 +66,6 @@ flowchart LR
 ## If something goes wrong
 
 - **"Running scripts is disabled":** open PowerShell and run `powershell -ExecutionPolicy Bypass -File .\Setup-MyAI.ps1` from the kit folder. This allows only this one run.
+- **Mac, "permission denied" or nothing happens:** open Terminal, type `bash ` (with a space), drag `Setup-MyAI.sh` from the kit folder into the window, and press Return.
 - **"The ChatGPT app wasn't found":** install it, open Codex once, then run the setup again.
-- **"Something went wrong":** the window stays open with the message. Nothing was deleted. Run the setup again; if it still fails, send GemsForge a screenshot of the message.
+- **"Something went wrong":** the setup window (or the classic one) stays open with the message. Nothing was deleted. Run the setup again; if it still fails, send GemsForge a screenshot of the message.
