@@ -27,6 +27,7 @@ AppPublisherURL=https://gemsforge.com
 AppSupportURL=https://gemsforge.com
 DefaultDirName={localappdata}\GemsForge\My AI Kit
 DefaultGroupName=GemsForge
+DisableWelcomePage=no
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableReadyPage=no

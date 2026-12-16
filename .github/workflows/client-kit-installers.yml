@@ -90,10 +90,11 @@ jobs:
           Shot '1-welcome'; [void]$shell.AppActivate($title); $shell.SendKeys('{ENTER}')
           Shot '2-what-it-does'; [void]$shell.AppActivate($title); $shell.SendKeys('{ENTER}')
           Shot '3-ready'; [void]$shell.AppActivate($title); $shell.SendKeys('{ENTER}')
-          Start-Sleep -Seconds 15
-          Shot '4-finished'; [void]$shell.AppActivate($title); $shell.SendKeys(' ')
-          Start-Sleep -Seconds 1; $shell.SendKeys('{ENTER}')
-          Start-Sleep -Seconds 5
+          Start-Sleep -Seconds 12
+          Shot '4-finished'
+          # Untick "Open the guide" so no browser opens on the runner, then Finish.
+          [void]$shell.AppActivate($title); $shell.SendKeys(' '); Start-Sleep -Seconds 1; $shell.SendKeys('{ENTER}')
+          $p.WaitForExit(30000) | Out-Null
           Get-ChildItem $out
           Get-ChildItem $env:TEMP -Filter 'Setup Log*.txt' | Sort-Object LastWriteTime | Select-Object -Last 1 | ForEach-Object { Select-String -Path $_.FullName -Pattern 'Setup script (exit code|result)' }
           # Also print each picture into the log (JPEG, base64) for reviewers
@@ -150,9 +151,8 @@ jobs:
         run: |
           out=dist/client-kit/screenshots; mkdir -p "$out"
           open dist/client-kit/GemsForge-My-AI-Kit.pkg
+          # The runner has no keyboard control for Installer, so only the first page is captured.
           sleep 8; screencapture -x "$out/1-welcome.png"
-          osascript -e 'tell application "System Events" to keystroke return' || echo "No keyboard control on this runner"
-          sleep 3; screencapture -x "$out/2-next.png"
           osascript -e 'tell application "Installer" to quit' || true
           ls -la "$out"
           for f in "$out"/*.png; do
