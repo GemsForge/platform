@@ -10,6 +10,7 @@ The playbook for every GemsForge repository: how work is done, by people and by 
 | `skills/` | Provider-neutral skills: `design-brief`, `refine-story`, `setup-repo-board`, `verify-ui` (screenshots, axe and a demo video), `gemsforge-visuals` (brand diagrams and visual assets) |
 | `templates/design/` | The design brief template and design prompt |
 | `templates/project/` | `STACK.md`, the tech stack profile a project fills before building |
+| `clients/kit/` | The client AI kit (#144): a client's own Codex rules, 7 job skills, the Windows setup script `Setup-MyAI.ps1` and its guide. Client-safe: no GemsForge-internal rules, no client details. Copied for a client, never installed by `install.mjs` |
 | `scripts/install.mjs` | The installer |
 | `scripts/hooks/rules-used.mjs` | The Claude Code hook that logs the role files, skills and standards an agent loads, and prints the `Rules used:` line (`decisions/0010`) |
 | `scripts/check-scannability.mjs` | Checks Markdown against `standards/scannability.md` (`node scripts/check-scannability.mjs <file.md>`) |
@@ -29,6 +30,7 @@ node scripts/install.mjs ~/GitRepositories/<repo>             # write it
 - **Shared block:** into `AGENTS.md`; text outside the markers is kept.
 - **Roles and skills:** roles into `.github/agents/`, skills into `.claude/skills/` (Claude Code) and `.agents/skills/` (Codex).
 - **Claude Code settings:** `attribution` off and the "Rules used" `PostToolUse` hook in `.claude/settings.json` (other keys and hooks kept), with the hook script in `.claude/hooks/rules-used.mjs` (`decisions/0010`).
+- **Codex hooks:** the same hook for Codex in `.codex/hooks.json`, on shell calls with `--agent Codex` (#138). Codex runs it only after the owner trusts the repository's hooks (run `codex` in the repository's folder, or use `/hooks`). The command carries the script's SHA-256, so a changed script isn't run until the owner approves the hook again (#152).
 - **Pointers and skeleton:** a `CLAUDE.md` that imports `AGENTS.md` (`@AGENTS.md`), and the `design/` skeleton when they're missing.
 
 **Safe to rerun:** a second run changes nothing. It never commits, pushes or changes repository settings: review the diff and open a PR on a story branch into `staging`.

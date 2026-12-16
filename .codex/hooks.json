@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e 'const p=process.argv[1];let t=null;try{t=require(\"fs\").readFileSync(p,\"utf8\").split(\"\\r\\n\").join(\"\\n\")}catch{};if(t!==null&&require(\"crypto\").createHash(\"sha256\").update(t).digest(\"hex\")===\"45900f674675c97a12f777d35715a2a2cf8c931969645a2569543406ab80e84c\")import(require(\"url\").pathToFileURL(p).href);else{console.error(\"GemsForge hook not run: its script is missing or changed since this hook was installed.\");process.stdin.resume()}' \"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/hooks/rules-used.mjs\" record --agent Codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

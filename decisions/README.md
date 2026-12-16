@@ -17,5 +17,7 @@ Format: `NNNN-short-title.md` with status, date, context, decision, consequences
 | [0009](0009-release-branch-name-enforced.md) | CI enforces the release branch name; policy callers use `pull_request` | Accepted |
 | [0010](0010-rules-used-line.md) | Reports and PRs name the rules an agent used; a Claude Code hook records them | Accepted |
 | [0011](0011-owner-releases-from-dashboard.md) | The owner releases from the dashboard button; a platform workflow merges the release PRs | Accepted |
+| [0012](0012-agent-owned-delivery.md) | The lead agent reviews (or delegates the review) and merges into staging | Accepted |
+| [0013](0013-codex-pr-finisher.md) | A scheduled Codex session reviews, fixes and merges waiting story PRs; PRs open ready, not draft | Accepted |
 
 Earlier records to move here: the UI library direction (GemsForge/dev-wiki-api PR #77, `docs/roadmap/GemsForge-UI-Library-Milestone.md`).

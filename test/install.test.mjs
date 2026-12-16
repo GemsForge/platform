@@ -140,15 +140,16 @@ test("Codex and Claude Code get the same skill files", () => {
   );
 });
 
-test("run on the platform itself, it writes only AGENTS.md, CLAUDE.md and .claude/settings.json", () => {
+test("run on the platform itself, it writes only AGENTS.md, CLAUDE.md, .claude/settings.json and .codex/hooks.json", () => {
   const root = fresh();
-  for (const dir of ["agents/roles", "skills/demo", "templates/design"]) mkdirSync(join(root, dir), { recursive: true });
+  for (const dir of ["agents/roles", "skills/demo", "templates/design", "scripts/hooks"]) mkdirSync(join(root, dir), { recursive: true });
+  writeFileSync(join(root, "scripts/hooks/rules-used.mjs"), "#!/usr/bin/env node\n");
   writeFileSync(join(root, "agents/AGENTS-block.md"), "<!-- gemsforge:agents-block:start v9.9.9 -->\nrules\n<!-- gemsforge:agents-block:end -->\n");
   writeFileSync(join(root, "agents/roles/builder.agent.md"), "# Builder\n");
   writeFileSync(join(root, "skills/demo/SKILL.md"), "# Demo\n");
   for (const name of ["DESIGN-BRIEF.md", "design-prompt.md"]) writeFileSync(join(root, "templates/design", name), "x\n");
   const { changed } = apply(root, { root });
-  assert.deepEqual(changed.sort(), [".claude/settings.json", "AGENTS.md", "CLAUDE.md"]);
+  assert.deepEqual(changed.sort(), [".claude/settings.json", ".codex/hooks.json", "AGENTS.md", "CLAUDE.md"]);
 });
 
 test("the platform's own AGENTS.md carries the current shared block (run `node scripts/install.mjs .` after editing it)", () => {

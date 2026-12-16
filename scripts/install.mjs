@@ -16,14 +16,17 @@
  * - design/: the brief template and skeleton, created only when missing; never overwritten.
  * - .claude/settings.json: sets `attribution` so Claude Code adds no AI attribution, and adds the "Rules used"
  *   PostToolUse hook (decisions/0010). Other keys and other hooks are kept.
- * - .claude/hooks/rules-used.mjs: the hook script (source: scripts/hooks/rules-used.mjs), marked as managed.
+ * - .claude/hooks/rules-used.mjs: the hook script (source: scripts/hooks/rules-used.mjs), marked as managed without a version.
+ * - .codex/hooks.json: the same hook for Codex, on shell (`Bash`) calls with `--agent Codex` (#138). Its command carries the
+ *   script's SHA-256, so a changed script is not run until the owner approves the new hook (#152). Other hooks are kept.
  *
- * Run on GemsForge/platform itself (`node scripts/install.mjs .`), it writes only AGENTS.md, CLAUDE.md and
- * .claude/settings.json: the roles, skills and hook script are already in agents/roles/, skills/ and scripts/hooks/,
+ * Run on GemsForge/platform itself (`node scripts/install.mjs .`), it writes only AGENTS.md, CLAUDE.md,
+ * .claude/settings.json and .codex/hooks.json: the roles, skills and hook script are already in agents/roles/, skills/ and scripts/hooks/,
  * and the platform has no design/. Its settings point the hook at scripts/hooks/rules-used.mjs.
  *
  * It does not commit, push, or change repository settings. Review the diff and open a PR.
  */
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -97,6 +100,61 @@ export const RETIRED_ROLES = [
 
 const MANAGED_NOTE = "<!-- Managed by GemsForge/platform";
 
+/** Where Codex reads repository hooks (trusted projects only; the owner approves them once per repository, and again whenever the hook script changes, #152). */
+export const CODEX_HOOKS = ".codex/hooks.json";
+
+/**
+ * SHA-256 of a hook script's text, in hex: the fingerprint the Codex hook command checks. Line endings are read as LF, so
+ * a Windows checkout (CRLF) of the same script has the same fingerprint.
+ */
+export const scriptHash = (text) => createHash("sha256").update(text.replaceAll("\r\n", "\n")).digest("hex");
+
+/**
+ * Takes the "Rules used" command out of a list of hook entries. Another command in the same entry is kept; an entry
+ * that held only ours is dropped.
+ */
+const withoutOurHook = (entries = []) =>
+  entries.flatMap((entry) => {
+    const all = entry?.hooks ?? [];
+    const others = all.filter((h) => !String(h?.command ?? "").includes("rules-used.mjs"));
+    if (others.length === all.length) return [entry];
+    return others.length ? [{ ...entry, hooks: others }] : [];
+  });
+
+/**
+ * The Codex command that runs the hook script at `scriptPath`, from the checkout's root (or the current folder), only
+ * when the script's SHA-256 is `sha256`. Codex's approval covers this command and not the script file, so the
+ * fingerprint is what ties the two: a changed script is not run, and the new fingerprint makes Codex ask again (#152).
+ * A changed or missing script prints a notice and exits 0, because a hook must never break the agent's tool call.
+ * The JavaScript contains no single quotes, since the shell command wraps it in them.
+ */
+export const codexHookCommand = (scriptPath, sha256) => {
+  if (!/^[0-9a-f]{64}$/.test(sha256 ?? "")) throw new Error("codexHookCommand needs the hook script's SHA-256.");
+  const check = [
+    "const p=process.argv[1]",
+    "let t=null",
+    'try{t=require("fs").readFileSync(p,"utf8").split("\\r\\n").join("\\n")}catch{}',
+    `if(t!==null&&require("crypto").createHash("sha256").update(t).digest("hex")==="${sha256}")import(require("url").pathToFileURL(p).href)`,
+    // Reading stdin to the end keeps a large hook event from breaking Codex's pipe.
+    'else{console.error("GemsForge hook not run: its script is missing or changed since this hook was installed.");process.stdin.resume()}',
+  ].join(";");
+  return `node -e '${check}' "$(git rev-parse --show-toplevel 2>/dev/null || pwd)/${scriptPath}" record --agent Codex`;
+};
+
+/**
+ * Returns .codex/hooks.json content with the "Rules used" PostToolUse hook on shell calls (`Bash`, which is how Codex
+ * reports shell and unified exec calls), tied to the script's `sha256`. Other hooks are kept; an earlier copy of this hook
+ * is replaced.
+ */
+export function mergeCodexHooks(existing, sha256, scriptPath = HOOK_TARGET) {
+  const config = existing == null || existing.trim() === "" ? {} : JSON.parse(existing);
+  const entry = { matcher: "Bash", hooks: [{ type: "command", command: codexHookCommand(scriptPath, sha256), timeout: 10 }] };
+  const hooks = config.hooks ?? {};
+  const post = withoutOurHook(hooks.PostToolUse);
+  config.hooks = { ...hooks, PostToolUse: [...post, entry] };
+  return `${JSON.stringify(config, null, 2)}\n`;
+}
+
 /** Claude Code attribution off: no co-author trailer, no PR footer, no session link. */
 export const NO_ATTRIBUTION = { commit: "", pr: "", sessionUrl: false };
 
@@ -116,11 +174,19 @@ export function mergeSettings(existing, scriptPath = HOOK_TARGET) {
   const settings = existing == null || existing.trim() === "" ? {} : JSON.parse(existing);
   settings.attribution = { ...NO_ATTRIBUTION };
   const entry = { matcher: "Skill|Read", hooks: [{ type: "command", command: hookCommand(scriptPath) }] };
-  const isOurs = (e) => (e?.hooks ?? []).some((h) => String(h?.command ?? "").includes("rules-used.mjs"));
   const hooks = settings.hooks ?? {};
-  const post = (hooks.PostToolUse ?? []).filter((e) => !isOurs(e));
+  const post = withoutOurHook(hooks.PostToolUse);
   settings.hooks = { ...hooks, PostToolUse: [...post, entry] };
   return `${JSON.stringify(settings, null, 2)}\n`;
+}
+
+/**
+ * The hook script as installed in other repositories, with a "managed" note. The note names no version on purpose: the
+ * Codex hook checks this file's fingerprint, so a version stamp would force a new approval on every rules release.
+ */
+export function installedHook(root = platformRoot) {
+  const text = readFileSync(join(root, HOOK_SOURCE), "utf8");
+  return text.replace(/^(#!.*\n)/, `$1// Managed by GemsForge/platform (${HOOK_SOURCE}). Edit it there, not here.\n`);
 }
 
 /** Inserts a "managed" note after the front matter of a Markdown file. */
@@ -160,14 +226,20 @@ export function plan(target, root = platformRoot) {
       isPlatform ? HOOK_SOURCE : HOOK_TARGET,
     ),
   });
+  const hookText = isPlatform ? readFileSync(join(root, HOOK_SOURCE), "utf8") : installedHook(root);
+  const codexPath = join(target, CODEX_HOOKS);
+  writes.push({
+    path: codexPath,
+    content: mergeCodexHooks(
+      existsSync(codexPath) ? readFileSync(codexPath, "utf8") : null,
+      scriptHash(hookText),
+      isPlatform ? HOOK_SOURCE : HOOK_TARGET,
+    ),
+  });
   // The platform is its own source: copying roles, skills, the hook and the design skeleton into it would only add drift.
   if (isPlatform) return { version, writes };
 
-  const hookText = readFileSync(join(root, HOOK_SOURCE), "utf8");
-  writes.push({
-    path: join(target, HOOK_TARGET),
-    content: hookText.replace(/^(#!.*\n)/, `$1// Managed by GemsForge/platform ${version} (${HOOK_SOURCE}). Edit it there, not here.\n`),
-  });
+  writes.push({ path: join(target, HOOK_TARGET), content: hookText });
 
   for (const file of listFiles(join(root, "agents/roles"))) {
     const source = relative(root, file);
