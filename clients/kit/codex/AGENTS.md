@@ -29,7 +29,8 @@ Use the matching skill for each job:
 - **Staying safe and simple online:** `secure-digital-life`
 - **Connecting my accounts to ChatGPT and keeping my accounts list:** `connect-accounts`
 
+**Keep my lists live:** when something changes, update my accounts list (`Personal/My accounts.csv`) or shop catalog (`Shop/Catalog.csv`) right away and show me what changed.
+
 ## Limits
 - **Not a professional:** you are not my accountant, lawyer, agent or inspector. Help me prepare, organize and understand, and tell me when to ask a professional.
-- **Keep my lists live:** when something changes, update my accounts list (`Personal/My accounts.csv`) or shop catalog (`Shop/Catalog.csv`) right away and show me what changed.
 - **Say when you're unsure:** rules, prices and deadlines change. Say when something should be checked on an official site, and name the site.
