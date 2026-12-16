@@ -34,14 +34,6 @@ jobs:
           $version = "1.0.$env:GITHUB_RUN_NUMBER"
           & $env:ISCC "/DAppVersion=$version" clients\kit\installer\windows\MyAIKit.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
-      - name: DIAG setup script exit code
-        shell: pwsh
-        run: |
-          $ps = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-          $h = Join-Path $env:RUNNER_TEMP 'diaghome'; New-Item -ItemType Directory -Force $h | Out-Null
-          & $ps -NoProfile -ExecutionPolicy Bypass -File clients\kit\Setup-MyAI.ps1 -NoPause -HomeDir $h | Out-Null
-          Write-Host "FILE exit: $LASTEXITCODE"
-          & $ps -NoProfile -ExecutionPolicy Bypass -Command "& '.\clients\kit\Setup-MyAI.ps1' -NoPause -HomeDir '$h' | Out-Null; 'ERRCOUNT ' + `$Error.Count; foreach (`$e in `$Error) { 'ERR: ' + `$e.ToString(); `$e.InvocationInfo.PositionMessage }; 'LASTEXIT ' + `$LASTEXITCODE"
       - name: Install silently and check what it set up
         shell: pwsh
         run: |
@@ -51,8 +43,8 @@ jobs:
             $log = "$env:RUNNER_TEMP\install-$n.log"
             if ($p.ExitCode -ne 0) { Get-Content $log; throw "Install $n exit code $($p.ExitCode)" }
             # Silent installs hide the error box, so check the setup script's own result too.
-            $line = Select-String -Path $log -Pattern 'Setup script exit code: (-?\d+)' | Select-Object -Last 1
-            if (-not $line -or $line.Matches[0].Groups[1].Value -ne '0') { Get-Content $log; throw "Install $($n) - setup script failed ($line)" }
+            Select-String -Path $log -Pattern 'Setup script (exit code|result)' | ForEach-Object { $_.Line }
+            if (-not (Select-String -Path $log -Pattern 'Setup script result: ok' -Quiet)) { Get-Content $log; throw "Install $($n) - setup script failed" }
           }
           function Test-Kit {
             $ws = Join-Path $env:USERPROFILE 'My AI Workspace'
@@ -103,7 +95,7 @@ jobs:
           Start-Sleep -Seconds 1; $shell.SendKeys('{ENTER}')
           Start-Sleep -Seconds 5
           Get-ChildItem $out
-          Get-ChildItem $env:TEMP -Filter 'Setup Log*.txt' | Sort-Object LastWriteTime | Select-Object -Last 1 | ForEach-Object { Select-String -Path $_.FullName -Pattern 'Running:|exit code' }
+          Get-ChildItem $env:TEMP -Filter 'Setup Log*.txt' | Sort-Object LastWriteTime | Select-Object -Last 1 | ForEach-Object { Select-String -Path $_.FullName -Pattern 'Setup script (exit code|result)' }
           # Also print each picture into the log (JPEG, base64) for reviewers
           # whose tools can read run logs but not download artifacts.
           $jpg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'

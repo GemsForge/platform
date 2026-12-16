@@ -76,15 +76,28 @@ Type: files; Name: "{app}\setup-log.txt"
 
 [Code]
 // Runs the kit's own setup script after the files are copied. Its output goes
-// to {app}\setup-log.txt. Setup checks the result itself: if the rules file
-// isn't in place afterwards, it says so in plain words and points to the log.
+// to {app}\setup-log.txt. Success is judged from what the script did, not from
+// its exit code (Windows PowerShell can report 1 after a run that completed):
+// the log must end with the script's "All done!" line and the rules file must
+// exist. Otherwise setup says so in plain words and points to the log.
+function SetupSucceeded(LogFile, Rules: String): Boolean;
+var
+  Output: AnsiString;
+begin
+  Result := FileExists(Rules) and LoadStringFromFile(LogFile, Output) and (Pos('All done!', String(Output)) > 0);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   ResultCode: Integer;
   PowerShell, Script, LogFile, Rules, Params: String;
 begin
   if CurStep <> ssPostInstall then Exit;
-  PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  // {sysnative}: the 64-bit Windows PowerShell on 64-bit Windows (Setup itself is 32-bit).
+  if IsWin64 then
+    PowerShell := ExpandConstant('{sysnative}\WindowsPowerShell\v1.0\powershell.exe')
+  else
+    PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
   Script := ExpandConstant('{app}\Setup-MyAI.ps1');
   LogFile := ExpandConstant('{app}\setup-log.txt');
   Rules := ExpandConstant('{%USERPROFILE}\.codex\AGENTS.md');
@@ -94,7 +107,11 @@ begin
   if not Exec(ExpandConstant('{cmd}'), Params, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode) then
     ResultCode := -1;
   Log('Setup script exit code: ' + IntToStr(ResultCode));
-  if (ResultCode <> 0) or (not FileExists(Rules)) then
+  if SetupSucceeded(LogFile, Rules) then
+    Log('Setup script result: ok')
+  else begin
+    Log('Setup script result: failed');
     SuppressibleMsgBox('Something went wrong while setting up your AI helper. Nothing was deleted.' + #13#10#13#10 +
       'Please send this file to GemsForge:' + #13#10 + LogFile, mbError, MB_OK, IDOK);
+  end;
 end;
