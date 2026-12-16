@@ -52,8 +52,8 @@ Business knowledge, client delivery and personal notes are outside this standard
 | **Skills** | `.claude/skills/<name>/` | `.agents/skills/<name>/` | `scripts/install.mjs` copies every skill into both folders |
 | **How it opens files** | A separate Read or Skill step | Usually a shell command (`cat`, `sed`) | The Codex hook scans shell commands for role, skill and standard files; Claude Code's hook matches `Read` and `Skill` (`decisions/0010`, #138) |
 | **Hooks** | `.claude/settings.json` | `.codex/hooks.json` | `scripts/install.mjs` writes both (block v0.20.0, #138) |
-| **Hook trust** | Runs once the repository's settings load | Runs only in a trusted project, after the owner approves its hooks; a changed hook is skipped until approved again | **Owner step:** Codex Settings › Hooks (or `/hooks`), once per repository and again after an install changes the hook |
-| **Starting folder** | Loads the repository's settings from the folder it opens | Loads `.codex` folders only "from the project root to the working directory", and runs hooks from the session's folder | Open Codex inside the repository. A session started in the parent folder (the PR finisher's `~/GitRepositories`) loads no repository hooks, so it writes the Rules used line by hand |
+| **Hook trust** | Runs once the repository's settings load | Runs only in a trusted project, after the owner approves its hooks; a changed hook is skipped until approved again. The command carries the script's SHA-256, so a changed script counts as a changed hook (#152) | **Owner step:** run `codex` in the repository's folder (or use `/hooks`), once per repository and again after an install changes the hook script |
+| **Starting folder** | Loads the repository's settings from the folder it opens | Loads `.codex` folders only "from the project root to the working directory", and runs hooks from the session's folder | Open Codex inside the repository. A session started in the parent folder (`~/GitRepositories`) or in a separate clone loads no approved hook, so it writes the Rules used line by hand. A worktree of an approved folder does: the PR finisher starts its workers there (#158) |
 | **Where a task ends** | A project thread stays open and carries the PR through review and merge | The task ends when the PR opens | The scheduled PR finisher reviews and merges in a new session (`decisions/0013`) |
 | **Code review on GitHub** | Follows `reviewer.agent.md` | Follows the `## Code Review Rules` section of the `AGENTS.md` files that cover each changed file, and flags only P0 and P1 | The shared block carries that heading in every `AGENTS.md` |
 | **Scheduled runs** | Cloud tasks clone the repository each run | Desktop tasks run on the Mac, which must be on, from the local clone | Fetch before work; the finisher's preflight (`pr-finisher.prompt.md`) stops and names any missing setting |
@@ -66,7 +66,7 @@ Business knowledge, client delivery and personal notes are outside this standard
 
 - **Symptom:** the dashboard shows "Rules used" lines for Claude Code PRs but none for Codex PRs in one repository.
 - **Check the table:** the Hooks row says the installer writes `.codex/hooks.json`; the Hook trust row says Codex waits for approval.
-- **Fix:** confirm the repository merged its v0.20.0 install PR, then approve its hooks once in Codex Settings › Hooks. The next Codex PR carries the line.
+- **Fix:** confirm the repository merged its v0.20.0 install PR, then run `codex` in that repository's folder and approve its hooks. The next Codex PR carries the line.
 
 ## Codex: connectors and skills outside a repository
 

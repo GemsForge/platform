@@ -12,8 +12,9 @@
 
 ## Decision
 
-- **Decided:** a scheduled Codex task, the PR finisher (`agents/automations/pr-finisher.md`), runs every 2 hours in a new chat. It marks green drafts ready, reviews each waiting story PR, fixes findings and merges approved, green PRs into `staging`.
+- **Decided:** a scheduled Codex task, the PR finisher (`agents/automations/pr-finisher.md`), runs every 2 hours. It marks green drafts ready, reviews each waiting story PR, fixes findings and merges approved, green PRs into `staging`.
 - **Decided:** agents open story PRs ready for review, never as drafts, unless a `Decision needed` item blocks them.
+- **Update, 15 Dec 2026 (#158):** the run works each PR in its own Codex session, inside a worktree of that repository's folder. The owner said "Absolutely" to starting the finisher inside each repository, so the approved hook records the rules used.
 - **Unchanged:** release PRs, `master`/`main`, deploys and secrets still need the owner.
 
 ## Consequences
