@@ -14,7 +14,7 @@
 
 **Example:** after the installer finishes on a Mac, the kit's own copy is in `/Users/sam/Library/Application Support/GemsForge/My AI Kit` and a log is in `/Users/sam/Library/Logs/GemsForge-My-AI-Kit.log`. On Windows they are in `C:\Users\Sam\AppData\Local\GemsForge\My AI Kit` (log: `setup-log.txt`).
 
-**For GemsForge (building the installers):** the workflow `.github/workflows/client-kit-installers.yml` builds both on GitHub's Windows and Mac runners, installs each silently to check the workspace, rules and 7 skills, and uploads them as run artifacts. Sources: `installer/windows/MyAIKit.iss` (Inno Setup 6) and `installer/mac/build-pkg.sh`. Unsigned by owner decision (16 Dec 2026, GemsForge/platform#162).
+**For GemsForge (building the installers):** the workflow `.github/workflows/client-kit-installers.yml` builds both on GitHub's Windows and Mac runners, installs each silently to check the workspace, rules and all the skills, and uploads them as run artifacts. Sources: `installer/windows/MyAIKit.iss` (Inno Setup 6) and `installer/mac/build-pkg.sh`. Unsigned by owner decision (16 Dec 2026, GemsForge/platform#162).
 
 ## How setup works
 

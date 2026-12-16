@@ -54,7 +54,8 @@ jobs:
               (Join-Path $env:USERPROFILE '.codex\AGENTS.md'))
             foreach ($p in $need) { if (-not (Test-Path -LiteralPath $p)) { throw "Missing: $p" } }
             $skills = @(Get-ChildItem (Join-Path $env:USERPROFILE '.agents\skills') -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') })
-            if ($skills.Count -ne 7) { throw "Expected 7 skills, found $($skills.Count)" }
+            $want = @(Get-ChildItem 'clients\kit\codex\.agents\skills' -Directory).Count
+            if ($skills.Count -ne $want) { throw "Expected $want skills, found $($skills.Count)" }
             Write-Host "OK: workspace, rules and $($skills.Count) skills in place"
           }
           $app = Join-Path $env:LOCALAPPDATA 'GemsForge\My AI Kit'
@@ -134,7 +135,8 @@ jobs:
               [ -e "$p" ] || { echo "Missing: $p"; exit 1; }
             done
             n=$(find "$HOME/.agents/skills" -mindepth 2 -maxdepth 2 -name SKILL.md | wc -l | tr -d ' ')
-            [ "$n" = 7 ] || { echo "Expected 7 skills, found $n"; exit 1; }
+            want=$(find clients/kit/codex/.agents/skills -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')
+            [ "$n" = "$want" ] || { echo "Expected $want skills, found $n"; exit 1; }
             echo "OK: workspace, rules and $n skills in place"
           }
           installer -pkg "$pkg" -target CurrentUserHomeDirectory

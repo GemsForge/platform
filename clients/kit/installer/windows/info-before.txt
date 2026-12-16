@@ -4,7 +4,7 @@ What this setup does
 
 2. Gives Codex your rules (a file called AGENTS.md), so in every chat it uses plain words, asks before it changes or sends anything, and keeps your private things private.
 
-3. Gives Codex your 7 job skills: taxes, home, real estate, your Facebook shop, TikTok, organizing your files, and staying safe online.
+3. Gives Codex your 8 job skills: taxes, home, real estate, your Facebook shop, TikTok, organizing your files, staying safe online, and connecting your accounts.
 
 4. Adds a first project with a short guide called "How projects work".
 
