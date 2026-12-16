@@ -8,6 +8,11 @@ on:
     paths:
       - 'clients/kit/**'
       - '.github/workflows/client-kit-installers.yml'
+  push:
+    branches-ignore: [staging, master]
+    paths:
+      - 'clients/kit/**'
+      - '.github/workflows/client-kit-installers.yml'
   workflow_dispatch:
 permissions:
   contents: read
