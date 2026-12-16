@@ -102,7 +102,10 @@ begin
   LogFile := ExpandConstant('{app}\setup-log.txt');
   Rules := ExpandConstant('{%USERPROFILE}\.codex\AGENTS.md');
   WizardForm.StatusLabel.Caption := 'Setting up your workspace, rules and skills...';
-  Params := '/c ""' + PowerShell + '" -NoProfile -ExecutionPolicy Bypass -File "' + Script + '" -NoPause > "' + LogFile + '" 2>&1"';
+  // Clearing PSModulePath first lets Windows PowerShell use its own modules even
+  // when Setup was started from PowerShell 7, whose module paths break
+  // built-in commands such as Get-FileHash in Windows PowerShell 5.1.
+  Params := '/c "set "PSModulePath=" & "' + PowerShell + '" -NoProfile -ExecutionPolicy Bypass -File "' + Script + '" -NoPause > "' + LogFile + '" 2>&1"';
   Log('Running: cmd.exe ' + Params);
   if not Exec(ExpandConstant('{cmd}'), Params, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode) then
     ResultCode := -1;
