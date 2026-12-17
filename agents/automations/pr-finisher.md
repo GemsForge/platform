@@ -46,7 +46,7 @@ flowchart LR
 - **One run at a time:** a run ends when another run's worker is still busy, and a worker is stopped after 90 minutes.
 - **Unfinished work is kept** in `~/.gemsforge/pr-finisher/`, and the run names the path.
 - **Older branches:** Codex skips the hook when a branch holds an older copy of the script. The worker then writes its `Rules used:` line by hand.
-- **Never:** release PRs (`chore/<issue>-release-<date>`), anything into `master`/`main`, deploys, secrets, branch protection, or a story with a `Decision needed` item under Risks.
+- **Never:** release PRs (`chore/<KEY>-<issue>-release-<date>`), anything into `master`/`main`, deploys, secrets, branch protection, or a story with a `Decision needed` item under Risks.
 - **One PR at a time:** a PR whose branch changed in the last 30 minutes is skipped, so it doesn't collide with a building session or an overlapping run.
 - **At most 6 PRs per run,** oldest first, so a run ends in reasonable time.
 - **The owner hears only about** `Decision needed` items, a PR stuck for 3 runs, or a run that couldn't reach GitHub.

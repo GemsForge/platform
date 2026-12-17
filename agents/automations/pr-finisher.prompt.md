@@ -26,7 +26,7 @@
 ## 2. Find the waiting PRs
 
 - **Repositories:** GemsForge/professional-portfolio, dev-wiki-api, ui, repo-template, platform, .github, GemsForgeAPI, aura-logbook-api. A repository `gh` can't reach is listed in the summary, never skipped silently.
-- **Query:** `gh api -X GET search/issues -f q='org:GemsForge is:pr is:open base:staging'`. Keep story PRs only: drop titles starting `chore(ci): #<n> release` and, after reading each PR (`gh api repos/<owner>/<repo>/pulls/<n>`, since search results carry no branch name), head branches starting `chore/<n>-release-`.
+- **Query:** `gh api -X GET search/issues -f q='org:GemsForge is:pr is:open base:staging'`. Keep story PRs only: drop release titles (`chore(ci): KEY-<n> release…`, or the older `chore(ci): #<n> release…`) and, after reading each PR (`gh api repos/<owner>/<repo>/pulls/<n>`, since search results carry no branch name), head branches starting `chore/<KEY>-<n>-release-` or `chore/<n>-release-`.
 - **Skip:** a PR whose linked story has a `Decision needed` item under Risks; a PR whose branch got a commit in the last 30 minutes; a PR labelled `hold`; a PR from a fork, or whose branch name holds anything but letters, digits, `.`, `_`, `/` and `-` (workers have full access, so they run only the owner's own branches).
 - **Order:** oldest first, at most 6 per run.
 

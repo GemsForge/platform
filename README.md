@@ -64,4 +64,4 @@ The `AGENTS.md` line "Source of truth: GemsForge/platform" tells an agent where 
 
 ## Repository conventions
 
-Branches `<type>/<issue>-<description>`; commit subjects and PR titles `type(scope): #issue imperative description`. The workflows in `.github/workflows/` are callers for GemsForge/.github; don't edit them here.
+Branches `<type>/<KEY>-<issue>-<description>`; commit subjects and PR titles `type(scope): KEY-issue imperative description`. See [project keys](standards/project-keys.md) for the transition window and examples. The workflows in `.github/workflows/` are callers for GemsForge/.github; don't edit them here.
