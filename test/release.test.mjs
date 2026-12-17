@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkState, parseReleases, readReleaseTargets, releaseBranch, releaseDate, releasePrBody, releaseRepo, storyOf, tokenFor, withStagingSha } from "../scripts/release.mjs";
+import { RELEASE_BRANCH, checkState, parseReleases, readProjectKeys, readReleaseTargets, releaseBranch, releaseDate, releasePrBody, releaseRepo, releaseTitle, storyOf, tokenFor, withStagingSha } from "../scripts/release.mjs";
 
 const SHA = "a".repeat(40);
 const OTHER = "b".repeat(40);
@@ -187,4 +187,27 @@ test("#169 a blocked staging read names its one cause and the secret to fix", as
   assert.match(scoped.detail, /Give the RELEASE_TOKEN_GEMSFORGE_LLC token access to GemsForge-LLC\/y/);
   const refused = await run(fakeApi({ refused: true }));
   assert.match(refused.detail, /^GitHub refused the RELEASE_TOKEN secret \(expired or revoked\)/);
+});
+
+test("with a project key, the release story, branch and PR carry it (decision 0014)", async () => {
+  assert.equal(releaseBranch(41, "2026-12-14", "PORT"), "chore/PORT-41-release-2026-12-14");
+  assert.equal(releaseTitle(41, "main", "PORT"), "chore(ci): PORT-41 release staging to main");
+  assert.ok(RELEASE_BRANCH.test("chore/PORT-41-release-2026-12-14") && RELEASE_BRANCH.test("chore/41-release-2026-12-14"));
+  assert.equal(storyOf("Merge pull request #43 from GemsForge/chore/PORT-41-release-2026-12-14\n\nchore(ci): PORT-41 release"), null);
+  assert.deepEqual(storyOf("Merge pull request #12 from GemsForge/feat/PORT-11-x\n\nfeat(ui): PORT-11 add x"), { number: 12, title: "feat(ui): PORT-11 add x" });
+  const api = fakeApi();
+  const result = await releaseRepo({ repo: "GemsForge/x", sha: SHA }, { ...options(api), key: "PORT" });
+  assert.equal(result.result, "released");
+  assert.equal(api.calls.find(([m, p]) => m === "POST" && p.endsWith("/git/refs"))[2].ref, "refs/heads/chore/PORT-41-release-2026-12-14");
+  assert.equal(api.calls.find(([m, p]) => m === "POST" && p.endsWith("/pulls"))[2].title, "chore(ci): PORT-41 release staging to main");
+  assert.equal(api.calls.find(([m, p]) => m === "PATCH" && p.endsWith("/issues/41"))[2].title, "chore(ci): PORT-41 release staging to main");
+});
+
+test("project keys are read from GemsForge/.github at v1, and an unreadable file means no keys", async () => {
+  const text = JSON.stringify({ keys: { "GemsForge/x": "XTST" } });
+  const paths = [];
+  const ok = { get: async (path) => (paths.push(path), { encoding: "base64", content: Buffer.from(text).toString("base64") }) };
+  assert.deepEqual(await readProjectKeys(ok), { "GemsForge/x": "XTST" });
+  assert.equal(paths[0], "repos/GemsForge/.github/contents/scripts/commit-policy.json?ref=v1");
+  assert.deepEqual(await readProjectKeys({ get: async () => { throw new Error("HTTP 404"); } }), {});
 });
