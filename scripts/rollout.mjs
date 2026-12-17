@@ -99,6 +99,19 @@ export function failureDetail(error) {
 }
 
 /**
+ * Adds the `chore` label the shared label policy requires on install stories and PRs (#116).
+ * Best effort: a missing label logs a warning and never stops the rollout.
+ */
+export function labelChore(host, repo, number) {
+  if (!host.addLabels) return;
+  try {
+    host.addLabels(repo, number, ["chore"]);
+  } catch (error) {
+    console.warn(`::warning::${repo}#${number}: could not add the chore label (${failureDetail(error)})`);
+  }
+}
+
+/**
  * Rolls the rules out to one repository through `host`, which does the GitHub and git work
  * (see githubHost). Returns { repo, status, detail } where status is
  * "opened", "would open", "current", "already open" or "failed".
@@ -120,10 +133,13 @@ export function rolloutRepo(repo, { version, host, dryRun = false }) {
     // The key comes from the policy version the repository enforces; none yet means `#issue` (decision 0014).
     const key = keyFor(repo, host.projectKeys?.() ?? {});
     issue = host.createIssue(repo, `chore(agents): ${marker(version)}`, storyBody(version, base, changed));
+    labelChore(host, repo, issue);
     host.setIssueTitle(repo, issue, title(issue, version, key));
     const branch = branchName(issue, version, key);
     host.commitAndPush(dir, branch, title(issue, version, key));
     const url = host.createPr(repo, { title: title(issue, version, key), head: branch, base, body: prBody(issue, version, changed, open.map((pr) => pr.number)) });
+    const prNumber = Number(String(url).match(/\/pull\/(\d+)/)?.[1]);
+    if (prNumber) labelChore(host, repo, prNumber);
     return { repo, status: "opened", detail: url };
   } catch (error) {
     const detail = failureDetail(error);
@@ -182,6 +198,9 @@ export function githubHost() {
         // Best effort: the story is still valid without an assignee.
       }
       return number;
+    },
+    addLabels(repo, number, labels) {
+      gh("api", "-X", "POST", `repos/${repo}/issues/${number}/labels`, ...labels.flatMap((l) => ["-f", `labels[]=${l}`]), "--silent");
     },
     setIssueTitle(repo, issue, issueTitle) {
       gh("api", "-X", "PATCH", `repos/${repo}/issues/${issue}`, "-f", `title=${issueTitle}`, "--silent");
