@@ -160,6 +160,16 @@ test("an open release PR is reused and fast-forwarded instead of opening another
   assert.deepEqual(move[2], { sha: SHA, force: false });
 });
 
+test("an open keyed release PR is reused and fast-forwarded", async () => {
+  const ref = "chore/XTST-29-release-2026-12-13";
+  const open = [{ number: 30, html_url: "https://example.test/pr/30", body: `Closes #29\n\nStaging SHA: ${OTHER}`, created_at: "2026-12-13T00:00:00Z", head: { ref, sha: OTHER, repo: { full_name: "GemsForge/x" } } }];
+  const api = fakeApi({ open });
+  const result = await releaseRepo({ repo: "GemsForge/x", sha: SHA }, { ...options(api), key: "XTST" });
+  assert.equal(result.result, "released");
+  assert.ok(!api.calls.some(([m, p]) => m === "POST" && p.endsWith("/issues")));
+  assert.deepEqual(api.calls.find(([m, p]) => m === "PATCH" && p.endsWith(`/git/refs/heads/${ref}`))[2], { sha: SHA, force: false });
+});
+
 test("a refused merge is reported as blocked with the PR link", async () => {
   const api = fakeApi({ mergeFails: true });
   const result = await releaseRepo({ repo: "GemsForge/x", sha: SHA }, options(api));
