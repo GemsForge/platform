@@ -38,15 +38,26 @@
 **Why the PR body keeps `#`:** GitHub only links and closes an issue from `#399`. `PORT-399` becomes a link only where the repository has an autolink reference (Settings › Autolink references: prefix `PORT-`, URL `https://github.com/GemsForge/professional-portfolio/issues/<num>`, numeric). GitHub lists autolinks under its Pro, Team and Enterprise plans.
 
 ```mermaid
-flowchart TD
-  A[Story created: GitHub gives #399] --> B[Title: feat#40;dashboard#41;: PORT-399 add release button]
+%% title: A keyed story reaches staging
+%% caption: The title and branch carry the key; the PR body keeps GitHub’s issue reference.
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Comfortaa, Verdana, sans-serif","fontSize":"15px","background":"#ffffff","textColor":"#1f2a22","primaryColor":"#f4f4f2","primaryTextColor":"#1f2a22","primaryBorderColor":"#365e3c","secondaryColor":"#ffffff","secondaryTextColor":"#1f2a22","secondaryBorderColor":"#5f6b66","tertiaryColor":"#ffffff","tertiaryTextColor":"#1f2a22","tertiaryBorderColor":"#5f6b66","lineColor":"#365e3c","clusterBkg":"#ffffff","clusterBorder":"#5f6b66","titleColor":"#1f2a22","edgeLabelBackground":"#ffffff","nodeTextColor":"#1f2a22","cScale0":"#365e3c","cScaleLabel0":"#ffffff","cScale1":"#e3ede4","cScaleLabel1":"#1f2a22","cScale2":"#f4f4f2","cScaleLabel2":"#1f2a22","cScale3":"#e3ede4","cScaleLabel3":"#1f2a22","cScale4":"#f4f4f2","cScaleLabel4":"#1f2a22","cScale5":"#e3ede4","cScaleLabel5":"#1f2a22","cScale6":"#f4f4f2","cScaleLabel6":"#1f2a22","cScale7":"#e3ede4","cScaleLabel7":"#1f2a22","cScale8":"#f4f4f2","cScaleLabel8":"#1f2a22","cScale9":"#e3ede4","cScaleLabel9":"#1f2a22","cScale10":"#f4f4f2","cScaleLabel10":"#1f2a22","cScale11":"#e3ede4","cScaleLabel11":"#1f2a22","cScalePeer0":"#365e3c","cScalePeer1":"#365e3c","cScalePeer2":"#365e3c","cScalePeer3":"#365e3c","cScalePeer4":"#365e3c","cScalePeer5":"#365e3c","cScalePeer6":"#365e3c","cScalePeer7":"#365e3c","cScalePeer8":"#365e3c","cScalePeer9":"#365e3c","cScalePeer10":"#365e3c","cScalePeer11":"#365e3c","cScaleInv0":"#365e3c","cScaleInv1":"#365e3c","cScaleInv2":"#365e3c","cScaleInv3":"#365e3c","cScaleInv4":"#365e3c","cScaleInv5":"#365e3c","cScaleInv6":"#365e3c","cScaleInv7":"#365e3c","cScaleInv8":"#365e3c","cScaleInv9":"#365e3c","cScaleInv10":"#365e3c","cScaleInv11":"#365e3c"},"flowchart":{"curve":"linear","padding":14,"nodeSpacing":36,"rankSpacing":44,"htmlLabels":true,"wrappingWidth":300,"useMaxWidth":false},"themeCSS":".cluster-label, .cluster-label span, .titleText, .section text, b, strong { font-family: Georgia, 'Times New Roman', serif; } .cluster-label span { font-weight: 700; } .edgeLabel { color: #5f6b66; } .eventWrapper { filter: none; }","timeline":{"useMaxWidth":false,"padding":8}}}%%
+flowchart TB
+  A[Story 399<br/>Portfolio]:::key --> B[Title: PORT-399<br/>Add release button]
   B --> C[Branch: feat/PORT-399-add-release-button]
-  C --> D[Commits and PR title: same as the story title]
-  D --> E[PR body: Closes #399]
+  C --> D[Commit and PR<br/>Use the story title]
+  D --> E[PR body<br/>Closes #35;399]
   E --> F{Policies pass?}
-  F -- yes --> G[Merge to staging]
-  F -- no --> H[Fix the key, number or title]
+  F -- yes --> G[Merge to staging]:::done
+  F -- no --> H[Fix key or title]:::todo
   H --> D
+%% GemsForge highlight classes. Paste below the diagram body; use at most one done and one todo per diagram section.
+  %% key  = the lead box (the one thing the reader starts from)
+  %% done = decided or done (green #e3ede4)          todo = to do, waiting or open (yellow #fdf3c4, dashed so it never relies on colour)
+  %% muted = context the reader can skip (grey text)
+  classDef key fill:#365e3c,stroke:#365e3c,color:#ffffff,font-weight:bold
+  classDef done fill:#e3ede4,stroke:#365e3c,color:#1f2a22
+  classDef todo fill:#fdf3c4,stroke:#5f6b66,color:#1f2a22,stroke-dasharray:5 3
+  classDef muted fill:#ffffff,stroke:#5f6b66,color:#5f6b66
 ```
 
 ## 3. What the checks do
