@@ -12,7 +12,7 @@
  * 1. stops if `staging` moved since the owner looked, or nothing is ahead of production;
  * 2. stops if `staging`'s own checks failed or are still running;
  * 3. reuses an open release PR (fast-forwarding its branch when needed), or opens the release story,
- *    the `chore/<issue>-release-<YYYY-MM-DD>` branch and the PR (decision 0009);
+ *    the `chore/<KEY>-<issue>-release-<YYYY-MM-DD>` branch and the PR (decisions 0009 and 0014);
  * 4. waits for the PR's checks, then merges it with a merge commit (never squash).
  * A failed check or a refused merge leaves the PR open and exits 1 with the reason.
  *
@@ -23,6 +23,7 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { KEYS_SOURCE, branchRef, contentText, keyFor, parseKeys, titleRef } from "./project-keys.mjs";
 
 const platformRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -72,12 +73,21 @@ export function tokenFor(repo, env) {
 /** Today in the owner's time zone (America/New_York), as YYYY-MM-DD. */
 export const releaseDate = (now = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 
-/** Release branch name (decision 0009). */
-export const releaseBranch = (issue, date) => `chore/${issue}-release-${date}`;
-/** Matches any release branch, as the shared branch policy does. */
-export const RELEASE_BRANCH = /^chore\/\d+-release-[a-z0-9][a-z0-9.-]*$/;
-/** Release story and PR title, in the shared `type(scope): #issue description` form. */
-export const releaseTitle = (issue, production) => `chore(ci): #${issue} release staging to ${production}`;
+/** Release branch name (decisions 0009 and 0014): `chore/PORT-41-release-<date>`, or `chore/41-release-<date>` with no key. */
+export const releaseBranch = (issue, date, key = "") => `chore/${branchRef(issue, key)}-release-${date}`;
+/** Matches any release branch, with or without a project key, as the shared branch policy does. */
+export const RELEASE_BRANCH = /^chore\/(?:[A-Z]{4,5}-)?\d+-release-[a-z0-9][a-z0-9.-]*$/;
+/** Release story and PR title, in the shared `type(scope): KEY-issue description` form (`#issue` with no key). */
+export const releaseTitle = (issue, production, key = "") => `chore(ci): ${titleRef(issue, key)} release staging to ${production}`;
+
+/**
+ * The project keys the repositories' policy checks enforce (GemsForge/.github at `v1`), or {} when
+ * they can't be read or `v1` has none yet, so titles fall back to `#issue`.
+ */
+export async function readProjectKeys(api) {
+  const { repo, path, ref } = KEYS_SOURCE;
+  return api.get(`repos/${repo}/contents/${path}?ref=${ref}`).then((answer) => parseKeys(contentText(answer)), () => ({}));
+}
 
 /**
  * The story PR a `staging` commit stands for: a merge commit ("Merge pull request #12 from
@@ -88,7 +98,7 @@ export function storyOf(message) {
   const [headline = "", ...rest] = String(message ?? "").split("\n");
   const merge = /^Merge pull request #(\d+) from [^/\s]+\/(\S+)/.exec(headline);
   if (merge) {
-    if (/^(chore\/\d+-release-|main$|master$|staging$)/.test(merge[2])) return null;
+    if (/^(chore\/(?:[A-Z]{4,5}-)?\d+-release-|main$|master$|staging$)/.test(merge[2])) return null;
     const title = rest.map((l) => l.trim()).find(Boolean) ?? merge[2];
     return { number: Number(merge[1]), title: title.slice(0, 160) };
   }
@@ -228,7 +238,7 @@ export async function stagingProblem(api, repo, error, tokenName) {
  * Releases one repository. Returns { repo, result, detail, url } where result is "released",
  * "nothing" (nothing to release) or "blocked". `wait` is injectable so tests don't sleep.
  */
-export async function releaseRepo({ repo, sha }, { api, now = new Date(), runUrl = "", wait = (ms) => new Promise((r) => setTimeout(r, ms)), pollMs = 20000, timeoutMs = 30 * 60 * 1000, ignoreChecks = [], tokenName = "RELEASE_TOKEN" }) {
+export async function releaseRepo({ repo, sha }, { api, now = new Date(), runUrl = "", wait = (ms) => new Promise((r) => setTimeout(r, ms)), pollMs = 20000, timeoutMs = 30 * 60 * 1000, ignoreChecks = [], tokenName = "RELEASE_TOKEN", key = "" }) {
   const blocked = (detail, url = "") => ({ repo, result: "blocked", detail, url });
   const staging = await api.get(`repos/${repo}/branches/staging`).catch((error) => ({ error }));
   if (staging.error) return blocked(await stagingProblem(api, repo, staging.error, tokenName));
@@ -264,14 +274,14 @@ export async function releaseRepo({ repo, sha }, { api, now = new Date(), runUrl
     } else since = new Date(Date.parse(pr.created_at) - 60000).toISOString();
   } else {
     const issue = await api.post(`repos/${repo}/issues`, { title: `chore(ci): release staging to ${production}`, body: releaseStoryBody({ repo, production, sha, stories, ahead: compare.ahead_by }) });
-    await api.patch(`repos/${repo}/issues/${issue.number}`, { title: releaseTitle(issue.number, production) });
+    await api.patch(`repos/${repo}/issues/${issue.number}`, { title: releaseTitle(issue.number, production, key) });
     // Labels and assignee are best effort: a repository may not have every label.
     await api.post(`repos/${repo}/issues/${issue.number}/labels`, { labels: ["chore", "ci"] }).catch(() => null);
     await api.post(`repos/${repo}/issues/${issue.number}/assignees`, { assignees: ["GemsForge"] }).catch(() => null);
     since = new Date(now.getTime() - 60000).toISOString();
-    const branch = releaseBranch(issue.number, releaseDate(now));
+    const branch = releaseBranch(issue.number, releaseDate(now), key);
     await api.post(`repos/${repo}/git/refs`, { ref: `refs/heads/${branch}`, sha });
-    pr = await api.post(`repos/${repo}/pulls`, { title: releaseTitle(issue.number, production), head: branch, base: production, body: releasePrBody({ issue: issue.number, production, sha, stories, ahead: compare.ahead_by, runUrl }) });
+    pr = await api.post(`repos/${repo}/pulls`, { title: releaseTitle(issue.number, production, key), head: branch, base: production, body: releasePrBody({ issue: issue.number, production, sha, stories, ahead: compare.ahead_by, runUrl }) });
     await api.post(`repos/${repo}/issues/${pr.number}/labels`, { labels: ["chore", "ci"] }).catch(() => null);
     await api.post(`repos/${repo}/issues/${pr.number}/assignees`, { assignees: ["GemsForge"] }).catch(() => null);
   }
@@ -322,7 +332,9 @@ async function main(argv, env) {
       const runUrl = env.GITHUB_RUN_ID ? `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}` : "";
       // When platform releases itself, its own release jobs are not checks on the release.
       const ignoreChecks = release.repo.toLowerCase() === String(env.GITHUB_REPOSITORY ?? "").toLowerCase() ? ["plan", release.repo] : [];
-      outcome = await releaseRepo(release, { api: github(token), runUrl, ignoreChecks, tokenName: name })
+      const api = github(token);
+      const key = keyFor(release.repo, await readProjectKeys(api));
+      outcome = await releaseRepo(release, { api, runUrl, ignoreChecks, tokenName: name, key })
         .catch((error) => ({ repo: release.repo, result: "blocked", detail: String(error.message).slice(0, 300), url: "" }));
     }
     console.log(`${release.repo}: ${LABEL[outcome.result]}. ${outcome.detail}${outcome.url ? ` ${outcome.url}` : ""}`);

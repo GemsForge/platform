@@ -105,3 +105,16 @@ test("a rollout PR body ends with the Rules used line the shared block asks for"
   const body = prBody(7, "v1.2.3", ["AGENTS.md"], []);
   assert.match(body, /\nRules used: block v1\.2\.3 · role none · skills none · agent rollout workflow\n$/);
 });
+
+test("with a project key at v1, the rollout story, branch, commit and PR carry it (decision 0014)", () => {
+  assert.equal(branchName(12, "v0.10.0", "AURA"), "chore/AURA-12-install-agent-rules-v0-10-0");
+  assert.equal(title(12, "v0.10.0", "AURA"), "chore(agents): AURA-12 install shared agent rules v0.10.0");
+  const host = { ...fakeHost(), projectKeys: () => ({ "GemsForge/x": "XTST" }) };
+  const result = rolloutRepo("GemsForge/x", { version: "v1.2.3", host });
+  assert.equal(result.status, "opened");
+  const push = host.calls.find((c) => c[0] === "push");
+  assert.equal(push[1], "chore/XTST-41-install-agent-rules-v1-2-3");
+  assert.equal(push[2], "chore(agents): XTST-41 install shared agent rules v1.2.3");
+  assert.equal(host.calls.find((c) => c[0] === "title")[2], "chore(agents): XTST-41 install shared agent rules v1.2.3");
+  assert.match(host.calls.find((c) => c[0] === "pr")[1].body, /^Closes #41\n/);
+});
