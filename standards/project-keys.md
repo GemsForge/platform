@@ -54,7 +54,10 @@ flowchart TD
 - **Wrong key fails:** `AURA-399` in a portfolio PR fails with "This repository's key is PORT".
 - **Branch must match the title:** `feat/PORT-400-…` with a `PORT-399` title fails.
 - **Transition:** `#399` titles and `feat/399-…` branches still pass until **1 Jan 2027** (`hashFormUntil`), so work already open can land. After that, the `#` title fails.
-- **Not checked:** chat titles. The `rename-chat` skill writes them.
+- **Not checked by CI:** chat titles. Agents fix them on their own (below).
+- **Chat titles are automatic:** at the start of every chat, and again when the chat's story becomes clear, the agent checks its title. If it isn't `[KEY-<issue>] topic` (or `[KEY] topic` with no story), the agent renames it with the `rename-chat` skill, without being asked.
+- **Tools that can't rename (Codex):** put the right title on its own line in the first reply.
+- **Example:** a chat titled "release button" working on portfolio story #399 becomes `[PORT-399] Add release button`.
 
 ## 4. Adding or changing a key
 
@@ -66,3 +69,4 @@ flowchart TD
 | Date | Change | Decided by |
 |---|---|---|
 | 17 Dec 2026 | First keys (this table) | Owner, Docs & Dashboards project thread "Set project keys for stories and commits" |
+| 17 Dec 2026 | Agents rename chats to the key format automatically | Owner, same thread: "The rename should be auto too" |
