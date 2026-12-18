@@ -13,7 +13,7 @@
 
 - **Decided:** the philosophy is **Earned structure**, with five principles, recorded at the top of `standards/ai-workspace.md`.
 - **Decided:** every workspace is rated against the same **11-slot schema** in 5 branches, and new pieces are chosen with the 8-question decision path in that standard.
-- **Decided:** the shared block carries a five-line summary, so every agent reads it each session.
+- **Decided:** the shared block carries a short summary (five lines or fewer), so every agent reads it each session.
 
 ## Options considered
 
