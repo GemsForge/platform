@@ -11,7 +11,7 @@
 
 ## Decision
 
-- **Decided:** `standards/project-notebook.md` defines the ten slots, the starter three (At a glance, Decision log, Waiting on you) and the display rules every notebook follows.
+- **Decided:** `standards/project-notebook.md` defines the ten slots, the starter three (At a glance, Waiting on you, Decision log) and the display rules every notebook follows.
 
 ## Options considered
 

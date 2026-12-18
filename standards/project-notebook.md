@@ -8,7 +8,7 @@
 
 ## 1. The slots
 
-**Rules: the ten slots, in order**
+**The ten slots, in order**
 
 | # | Slot | Question it answers | Kind | Where its data comes from | Changes | Needed |
 |---|---|---|---|---|---|---|
@@ -17,14 +17,14 @@
 | 3 | **Decision log** | What did we choose, and why? | Log, one row per area | Typed by Claude as decisions are made | Every working session | Required |
 | 4 | **What we're making** | Which tools or deliverables, and where does each live? | Catalog | Typed by Claude, with a link to each item's home | When something is proposed or done | Optional |
 | 5 | **Ideas from Claude** | What could we do better or make standard? | Cards | Typed by Claude | Now and then | Optional |
-| 6 | **What good looks like** | What are we aiming for, and how will we know? | Reference: approach, criteria, outside sources | Typed by Claude, approved by the owner | Rarely; each version dated | Optional |
+| 6 | **What good looks like** | What are we aiming for, and how will we know? | Reference: approach, criteria, outside sources | Typed by Claude, approved by the owner, plus a short ratings summary | Rarely; each version dated | Optional |
 | 7 | **What exists** | What do we have today? | Catalog grouped by area, with counts | Pulled from where it really lives (for example Notion) | On a schedule | Optional |
-| 8 | **How well it's going** | Which areas are good, weak or empty, and what's next? | Rating cards | Ratings typed by Claude and the owner, saved once; counts from slot 7 | After each check | Optional; needs slot 6 |
+| 8 | **How well it's going** | Which areas are good, weak or empty, and what's next? | Rating cards | Ratings typed by Claude, agreed with the owner, saved once; counts from slot 7 | After each check | Optional; needs slot 6 |
 | 9 | **How it works** | How do the pieces fit together? | Diagrams with one key | Drawn by Claude | When the design changes | Optional |
 | 10 | **Freshness** | Is this page up to date? | Status line on each pulled view | Written by the scheduled refresh | Every refresh | Required once anything is pulled |
 
 - **Layout:** slots 1 to 5 share the first tab. Slots 6 to 9 each get their own tab once they exist. Freshness is a line, not a tab.
-- **Starter version:** At a glance, Decision log and Waiting on you. Nothing else until a need repeats.
+- **Starter version:** At a glance, Waiting on you and Decision log. Nothing else until a need repeats.
 - **When to add the rest:** a rating is wanted (add 6, then 8); "what do we have?" keeps coming up (add 7 and 10); the same explanation keeps being given (add 9).
 
 ## 2. How it gets information across
@@ -84,9 +84,9 @@
 flowchart LR
   C["<b>Claude</b><br/>types as you work"]:::key --> D[("<b>Decision log</b><br/>one row per area")]
   C --> R[("<b>Ratings</b><br/>saved once")]
-  N["<b>Real source</b><br/>for example Notion"] -- scheduled refresh --> E[("<b>What exists</b><br/>pulled rows")]
-  N -- same run --> F[("<b>Last refresh</b><br/>time and next run")]
-  D --> T1["<b>Decisions tab</b><br/>glance, waiting, log"]
+  N["<b>Real source</b><br/>for example Notion"] -. scheduled refresh .-> E[("<b>What exists</b><br/>pulled rows")]
+  N -. same run .-> F[("<b>Last refresh</b><br/>time and next run")]
+  D --> T1["<b>Decisions tab</b><br/>slots 1 to 5"]
   R --> T2["<b>How well it's going</b><br/>rating cards"]
   R -- short summary --> T3["<b>What good looks like</b><br/>criteria and sources"]
   E -- live counts --> T2
@@ -104,7 +104,7 @@ flowchart LR
 
 ## 5. Example
 
-**Example, passing:** a notebook for a synthetic "Garden club newsletter" project opens with "A memory for choices about the newsletter." Its tiles read 2 Decided, 1 Open. Waiting on you lists the one Open row, "Which day to send". The log has one Schedule row, updated on 20 Dec 2026 from Proposed to Decided.
+**Example, passing:** a notebook for a synthetic "Garden club newsletter" project opens with "A memory for choices about the newsletter." Its tiles read 2 Decided, 1 Open. Waiting on you lists the one Open row, "Who writes the intro". The log has one Schedule row, updated on 20 Dec 2026 from Proposed to Decided.
 
 **Example, failing:**
 
