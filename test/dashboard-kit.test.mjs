@@ -77,7 +77,7 @@ test("the section nav is plain anchors built from safe ids, and is styled sticky
   assert.match(nav, /<a href="#sites">Sites &lt;b&gt;<\/a><a href="#fix-list">Fixes<\/a>/);
   assert.ok(!nav.includes("Bad") && !nav.includes("onclick"), "an id outside letters, digits and hyphens is left out");
   assert.match(css, /\.gf-nav\{position:sticky;top:0/);
-  assert.match(css, /@media\(max-width:900px\)\{\.gf-nav\{position:static\}/);
+  assert.ok(!/\.gf-nav\{position:static/.test(css), "the nav stays sticky on phones too");
   assert.match(css, /\.gf-nav a\{[^}]*min-height:44px/);
   // Every nav link in the example points at an id that exists exactly once.
   const html = read(join(kit, "example.html"));
