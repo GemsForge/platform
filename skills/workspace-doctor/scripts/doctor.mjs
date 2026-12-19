@@ -185,15 +185,17 @@ export async function gather({ home = homedir(), platform } = {}) {
   // The Codex boundary as workspace-sync would write it; null when the platform checkout isn't here.
   let codexBoundary = null;
   let codexNote = null;
-  // Skills workspace-sync takes from gemsforge-plugin for Codex (#222).
-  let pluginSourced = [];
+  // Every skill workspace-sync could install here, and the gemsforge-plugin skills it lists (#222).
+  let sourceSkills = [];
+  let pluginSkillLayers = {};
   if (platformOk) {
     try {
       const mod = await import(pathToFileURL(join(root, "scripts/workspace-sync.mjs")).href);
       const merged = mod.mergeCodexConfig?.(codexToml ?? "");
       codexBoundary = merged?.status ?? null;
       codexNote = merged?.status === "left alone" ? merged.note : null;
-      pluginSourced = Object.keys(mod.PLUGIN_SKILLS?.skills ?? {});
+      pluginSkillLayers = mod.PLUGIN_SKILLS?.skills ?? {};
+      sourceSkills = mod.listSkills?.(home, root) ?? [];
     } catch {
       codexBoundary = null;
     }
@@ -213,12 +215,23 @@ export async function gather({ home = homedir(), platform } = {}) {
         duplicateNames: plan.rows.filter((r) => Object.values(r.copies).includes("duplicate of plugin")).map((r) => r.name),
         handDuplicateNames: plan.rows.filter((r) => Object.values(r.copies).includes("yours, also in plugin")).map((r) => r.name),
         // The gemsforge-plugin checkout that gives Codex the GemsForge plugin skills (#222).
+        layers: plan.profile.layers,
         pluginCheckout: plan.pluginCheckout ? { ...plan.pluginCheckout, root: plan.pluginCheckout.root.startsWith(home) ? `~${plan.pluginCheckout.root.slice(home.length)}` : plan.pluginCheckout.root } : null };
     } catch (error) {
       sync = { error: error.message };
     }
   }
 
+  // Where workspace-sync would get each GemsForge plugin skill Codex lacks, with its layer; null when nowhere (#222).
+  const codexSources = Object.fromEntries(
+    gemsforgeOnlyClaude.map((s) => {
+      const owners = plugins.claude.filter((p) => p.gemsforge && p.skills.includes(s)).map((p) => p.name);
+      const hit = sourceSkills.find((k) => k.source !== "gemsforge-plugin" && (k.name === s || (k.plugin && owners.includes(k.plugin.plugin) && k.plugin.skill === s)));
+      if (hit) return [s, { from: hit.source, layer: hit.layer }];
+      if (owners.includes("gemsforge") && pluginSkillLayers[s]) return [s, { from: "gemsforge-plugin", layer: pluginSkillLayers[s] }];
+      return [s, null];
+    }),
+  );
   return {
     profile: machine?.profile ?? null,
     platform: platformOk ? root : null,
@@ -241,7 +254,7 @@ export async function gather({ home = homedir(), platform } = {}) {
       duplicates,
       pluginOnlyClaude,
       gemsforgeOnlyClaude,
-      pluginSourced,
+      codexSources,
       thirdPartyOnlyClaude,
       sources,
     },
@@ -311,11 +324,14 @@ export function rate(f) {
   // GemsForge plugin skills Codex lacks (#222): sync installs those with a gemsforge-plugin source on this profile;
   // the ones the profile leaves out are information; the rest have no repository source yet.
   const checkout = f.sync && !f.sync.error ? f.sync.pluginCheckout : null;
-  const fromPlugin = new Set(skills.pluginSourced);
-  const leftOut = skills.gemsforgeOnlyClaude.filter((n) => fromPlugin.has(n) && checkout && !checkout.wanted.includes(n));
+  const layers = f.sync && !f.sync.error ? f.sync.layers : null;
+  const src = skills.codexSources ?? {};
+  const leftOut = skills.gemsforgeOnlyClaude.filter((n) => src[n] && layers && src[n].from !== "local" && !layers.includes(src[n].layer));
   const codexGaps = skills.gemsforgeOnlyClaude.filter((n) => !leftOut.includes(n));
-  const installable = codexGaps.filter((n) => fromPlugin.has(n));
-  const noSource = codexGaps.filter((n) => !installable.includes(n));
+  const installable = codexGaps.filter((n) => src[n]);
+  const noSource = codexGaps.filter((n) => !src[n]);
+  const toClone = checkout && !checkout.found ? installable.filter((n) => src[n].from === "gemsforge-plugin") : [];
+  const toSync = installable.filter((n) => !toClone.includes(n));
   // Only GemsForge skills count toward parity (#218). Third-party plugin skills, and loose skills with no GemsForge
   // source, are information, never a gap.
   const other = new Set(skills.otherOneTool);
@@ -347,11 +363,8 @@ export function rate(f) {
     // With a platform checkout these are platform or local-skills skills: sync installs the missing copy.
     (onlyClaude.length || onlyCodex.length) && (f.platform ? `Run workspace-sync --write to install ${list([...onlyClaude, ...onlyCodex])} in the other tool` : "Move each loose skill into platform or local-skills and run workspace-sync"),
     (skills.drift.length || skills.noDescription.length || skills.legacy.length) && "Fix the different, undescribed or older-folder copies at their source and run workspace-sync",
-    installable.length && (!checkout
-      ? `Run workspace-sync --profile personal --write to give Codex ${list(installable)}`
-      : checkout.found
-        ? `Run workspace-sync --write to install ${list(installable)} in Codex`
-        : `Clone GemsForge/gemsforge-plugin to ${checkout.root} (or pass --plugin-root), then run workspace-sync --write to give Codex ${list(installable)}`),
+    toSync.length && (layers ? `Run workspace-sync --write to install ${list(toSync)} in Codex` : `Run workspace-sync --profile personal or --profile work, with --write, to give Codex ${list(toSync)}`),
+    toClone.length && `Clone GemsForge/gemsforge-plugin to ${checkout.root} (or pass --plugin-root), then run workspace-sync --write to give Codex ${list(toClone)}`,
     noSource.length && (f.platform
       ? `No repository source for ${list(noSource)}: move each into platform or gemsforge-plugin, or remove the upload (owner's choice)`
       : `Run workspace-sync from a platform checkout to give Codex ${list(noSource)}`),

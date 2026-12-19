@@ -15,10 +15,11 @@
  * - Machine-only skills in ~/.gemsforge/local-skills/<name>/ install on this computer whatever their layer, and never
  *   enter a repository.
  * - GemsForge plugin skills (#222): the skills in PLUGIN_SKILLS come from a GemsForge/gemsforge-plugin checkout, their
- *   single source (`--plugin-root`, saved as `pluginRoot` in ~/.gemsforge/machine.json; by default `gemsforge-plugin`
- *   beside the platform checkout). Each records `gemsforge/<skill>` as its plugin form, so Claude Code keeps the plugin's
- *   copy (`via plugin`) and Codex, which doesn't read the plugin, gets a managed copy. With no checkout they're skipped
- *   and reported, and their copies are never `retired`. Platform and local skills win on a name clash.
+ *   single source (`--plugin-root`, saved as `pluginRoot` in ~/.gemsforge/machine.json; by default
+ *   ~/.gemsforge/gemsforge-plugin). Each records `gemsforge/<skill>` as its plugin form, so Claude Code keeps the plugin's
+ *   copy (`via plugin`) and Codex, which doesn't read the plugin, gets a managed copy. With no checkout, or a skill
+ *   missing from it, they're reported and their copies kept (`no source`), never `retired`; a profile that leaves them
+ *   out still prunes them. A skill folder holding a link is refused. Platform and local skills win on a name clash.
  * - Copies carry the installer's "managed" note. A same-named skill without the note is the owner's own: it is reported as
  *   `yours` and left alone unless --force.
  * - A skill that a loaded plugin already ships (`metadata: plugin: gemsforge/email` in its front matter: plugin name, then
@@ -43,9 +44,9 @@
  *
  * Repository installs stay with scripts/install.mjs; this script reuses its helpers.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { codexHookCheck, listFiles, markManaged, readBlock, scriptHash } from "./install.mjs";
 import { parseAddress, TOOL_MATCHER } from "./hooks/guard.mjs";
@@ -63,6 +64,8 @@ const TOOL_OF = { ".claude/skills": "claude", ".agents/skills": "codex" };
 export const MACHINE_FILE = ".gemsforge/machine.json";
 /** Machine-only skills, relative to the home folder. */
 export const LOCAL_SKILLS = ".gemsforge/local-skills";
+/** Where the gemsforge-plugin checkout is by default, relative to the home folder (#222). */
+export const PLUGIN_CHECKOUT = ".gemsforge/gemsforge-plugin";
 /**
  * Skills whose single source is GemsForge/gemsforge-plugin (#222), with their layer. All are brand: they name the
  * GemsForge look, the owner's artifacts or GemsForge's project keys, so the work profile never gets them.
@@ -128,33 +131,61 @@ const samePlace = (a, b) => {
 const skillDirs = (dir) => (isDir(dir) ? readdirSync(dir).filter((n) => existsSync(join(dir, n, "SKILL.md"))).sort() : []);
 
 /** Where this computer's gemsforge-plugin checkout is: the saved `pluginRoot`, or `gemsforge-plugin` beside platform. */
-export function pluginRootOf(home, root = platformRoot) {
+export function pluginRootOf(home) {
   let saved;
   try {
     saved = readMachine(home)?.pluginRoot;
   } catch {
     saved = undefined;
   }
-  return typeof saved === "string" && saved ? saved : join(dirname(resolve(root)), "gemsforge-plugin");
+  // Only an absolute saved path counts: a relative one would depend on where sync runs.
+  return typeof saved === "string" && isAbsolute(saved) ? saved : join(home, PLUGIN_CHECKOUT);
 }
 
-/** The PLUGIN_SKILLS found in a gemsforge-plugin checkout: { root, found, skills }. `found` is false with no checkout. */
+/** True when a folder holds a symbolic link anywhere below it (links are refused: they could pull in any file). */
+function hasLink(dir) {
+  return readdirSync(dir).some((n) => {
+    const st = lstatSync(join(dir, n));
+    return st.isSymbolicLink() || (st.isDirectory() && hasLink(join(dir, n)));
+  });
+}
+
+/**
+ * The PLUGIN_SKILLS found in a gemsforge-plugin checkout: { root, found, skills, missing, refused }. `found` is false
+ * with no checkout, or one whose plugin.json isn't the gemsforge plugin's.
+ */
 export function pluginSource(pluginRoot) {
-  const found = isDir(join(pluginRoot, "skills")) && existsSync(join(pluginRoot, ".claude-plugin/plugin.json"));
+  let manifest = null;
+  try {
+    manifest = JSON.parse(readFileSync(join(pluginRoot, ".claude-plugin/plugin.json"), "utf8"));
+  } catch {
+    manifest = null;
+  }
+  const found = isDir(join(pluginRoot, "skills")) && manifest?.name === PLUGIN_SKILLS.plugin;
   const skills = [];
+  const missing = [];
+  const refused = [];
   for (const [name, layer] of Object.entries(PLUGIN_SKILLS.skills)) {
     const dir = join(pluginRoot, "skills", name);
-    if (!found || !existsSync(join(dir, "SKILL.md"))) continue;
+    if (!found) continue;
+    if (!existsSync(join(dir, "SKILL.md"))) {
+      missing.push(name);
+      continue;
+    }
+    if (lstatSync(dir).isSymbolicLink() || hasLink(dir)) {
+      refused.push(name);
+      continue;
+    }
     skills.push({ name, layer, plugin: { plugin: PLUGIN_SKILLS.plugin, skill: name }, source: "gemsforge-plugin", dir, base: pluginRoot, version: "gemsforge-plugin", label: (rel) => `${PLUGIN_SKILLS.repo} skills/${name}/${rel}` });
   }
-  return { root: pluginRoot, found, skills };
+  return { root: pluginRoot, found, skills, missing, refused };
 }
 
 /**
  * Every skill this computer could get: GemsForge plugin skills, then platform skills, then machine-only skills (each
  * later source wins on a name clash).
  */
-export function listSkills(home, root = platformRoot, pluginRoot = pluginRootOf(home, root)) {
+export function listSkills(home, root = platformRoot, pluginRoot = pluginRootOf(home)) {
   const { version } = readBlock(root);
   const skills = new Map();
   for (const skill of pluginSource(pluginRoot).skills) skills.set(skill.name, skill);
@@ -205,7 +236,7 @@ function copyStatus(target, files) {
  * `plugins` defaults to the plugins found on this computer ({ claude, codex } lists from workspace-doctor). `skipped` names the skills outside
  * the profile that have no copy here.
  */
-export function planSync({ home = homedir(), profile, root = platformRoot, prune = false, force = false, plugins = loadedPlugins(home), pluginRoot = pluginRootOf(home, root) } = {}) {
+export function planSync({ home = homedir(), profile, root = platformRoot, prune = false, force = false, plugins = loadedPlugins(home), pluginRoot = pluginRootOf(home) } = {}) {
   const rows = [];
   const writes = [];
   const removals = [];
@@ -252,7 +283,24 @@ export function planSync({ home = homedir(), profile, root = platformRoot, prune
   }
   // Managed copies whose source is gone (a retired platform skill, or a deleted local skill). A plugin skill whose
   // checkout is missing isn't gone: it's skipped until the checkout is back.
-  const known = new Set([...skills.map((s) => s.name), ...Object.keys(PLUGIN_SKILLS.skills)]);
+  // A plugin skill with no source here (no checkout, or missing from it) keeps its copies while this profile wants it;
+  // a profile that leaves it out treats its copies as `not in profile`.
+  const listed = new Set(skills.map((s) => s.name));
+  for (const [name, layer] of Object.entries(PLUGIN_SKILLS.skills)) {
+    if (listed.has(name)) continue;
+    const copies = {};
+    for (const dir of USER_SKILL_DIRS) {
+      const target = join(home, dir, name);
+      if (!isDir(target) || !isManaged(target)) continue;
+      if (profile.layers.includes(layer)) copies[dir] = "no source";
+      else {
+        copies[dir] = "not in profile";
+        if (prune) removals.push(target);
+      }
+    }
+    if (Object.keys(copies).length) rows.push({ name, layer, source: "gemsforge-plugin", wanted: profile.layers.includes(layer), copies });
+  }
+  const known = new Set([...listed, ...Object.keys(PLUGIN_SKILLS.skills)]);
   const retired = new Map();
   for (const dir of USER_SKILL_DIRS) {
     const base = join(home, dir);
@@ -266,7 +314,7 @@ export function planSync({ home = homedir(), profile, root = platformRoot, prune
     }
   }
   for (const [name, copies] of retired) rows.push({ name, layer: "-", source: "gone", wanted: false, copies });
-  const pluginCheckout = { root: source.root, found: source.found, skills: source.skills.map((s) => s.name), wanted: Object.entries(PLUGIN_SKILLS.skills).filter(([, l]) => profile.layers.includes(l)).map(([n]) => n) };
+  const pluginCheckout = { root: source.root, found: source.found, skills: source.skills.map((s) => s.name), missing: source.missing, refused: source.refused, wanted: Object.entries(PLUGIN_SKILLS.skills).filter(([, l]) => profile.layers.includes(l)).map(([n]) => n) };
   return { profile, rows, skipped, writes, removals, pluginCheckout };
 }
 
@@ -515,6 +563,10 @@ export function sync({ home = homedir(), profileName, root = platformRoot, dryRu
   const name = profileName ?? machine?.profile;
   if (!name) throw new Error("No machine profile yet. Run again with --profile personal or --profile work.");
   const profile = readProfile(name, root);
+  // A given checkout must be one: a typo is never saved.
+  if (pluginRoot !== undefined && (String(pluginRoot).startsWith("-") || !pluginSource(resolve(pluginRoot)).found)) {
+    throw new Error(`No gemsforge-plugin checkout at ${pluginRoot} (it needs skills/ and a .claude-plugin/plugin.json named "${PLUGIN_SKILLS.plugin}"); nothing was changed.`);
+  }
   const skills = planSync({ home, profile, root, prune, force, ...(plugins ? { plugins } : {}), ...(pluginRoot ? { pluginRoot: resolve(pluginRoot) } : {}) });
   // The owner's addresses: all must read cleanly, or nothing changes (the saved list stays). Values are never echoed.
   let emails;
@@ -558,11 +610,13 @@ export function report({ profile, rows, skipped = [], settings = [], writes, rem
     lines.push(`| ${name} | ${r.layer} | ${USER_SKILL_DIRS.map((d) => r.copies[d] ?? "-").join(" | ")} |`);
   }
   const count = (s) => rows.reduce((n, r) => n + Object.values(r.copies).filter((v) => v === s).length, 0);
-  lines.push("", `**Summary:** ${count("missing")} missing, ${count("outdated")} outdated, ${count("yours")} yours, ${count("yours, also in plugin")} yours and also in a plugin (remove by hand), ${count("via plugin")} via plugin, ${count("duplicate of plugin")} duplicate of plugin, ${count("not in profile")} not in profile, ${count("retired")} retired.`);
+  lines.push("", `**Summary:** ${count("no source") ? `${count("no source")} kept with no source, ` : ""}${count("missing")} missing, ${count("outdated")} outdated, ${count("yours")} yours, ${count("yours, also in plugin")} yours and also in a plugin (remove by hand), ${count("via plugin")} via plugin, ${count("duplicate of plugin")} duplicate of plugin, ${count("not in profile")} not in profile, ${count("retired")} retired.`);
   if (skipped.length) lines.push(`**Left out by this profile:** ${skipped.length} skill(s).`);
   if (pluginCheckout && !pluginCheckout.found && pluginCheckout.wanted.length) {
     lines.push(`**gemsforge-plugin:** no checkout at ${pluginCheckout.root}, so ${pluginCheckout.wanted.length} plugin skill(s) for Codex were skipped. Clone ${PLUGIN_SKILLS.repo} there, or pass --plugin-root.`);
   }
+  if (pluginCheckout?.missing?.length) lines.push(`**gemsforge-plugin:** the checkout has no ${pluginCheckout.missing.join(", ")}; pull it, or remove the name from PLUGIN_SKILLS.`);
+  if (pluginCheckout?.refused?.length) lines.push(`**gemsforge-plugin:** skipped ${pluginCheckout.refused.join(", ")}: a skill folder holds a link.`);
   if (settings.length) {
     lines.push("", "| Setting | File | Status |", "|---|---|---|");
     for (const r of settings) lines.push(`| ${r.item}${r.count ? ` (${r.count})` : ""} | ${r.file} | ${r.status}${r.note ? `: ${r.note}` : ""} |`);
