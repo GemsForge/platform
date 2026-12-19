@@ -2,12 +2,17 @@
 # Builds the Mac installer, GemsForge-My-AI-Kit.pkg, from clients/kit.
 # Runs on macOS only (pkgbuild and productbuild come with macOS).
 # Usage: clients/kit/installer/mac/build-pkg.sh [version]
+# Without a version it uses the kit's own, from clients/kit/VERSION.
 # Output: dist/client-kit/GemsForge-My-AI-Kit.pkg at the repository root.
 # Unsigned by owner decision (16 Dec 2026, story GemsForge/platform#162).
 set -euo pipefail
-VERSION="${1:-1.0.0}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 KIT="$(cd "$HERE/../.." && pwd)"
+VERSION="${1:-$(tr -d '[:space:]' < "$KIT/VERSION")}"
+case "$VERSION" in
+  [0-9]*.[0-9]*.[0-9]*) ;;
+  *) echo "Not a version: '$VERSION'. Check clients/kit/VERSION." >&2; exit 1 ;;
+esac
 ROOT="$(cd "$KIT/../.." && pwd)"
 OUT="$ROOT/dist/client-kit"
 WORK="$(mktemp -d)"
