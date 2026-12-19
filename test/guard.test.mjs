@@ -566,3 +566,27 @@ test("review 2 (#220): through xargs, push counts only a protected branch named 
   blocked("echo x | xargs git push origin main", main, /git push to main/);
   blocked("echo x | xargs git push origin HEAD:refs/heads/master", main, /git push to master/);
 });
+
+test("review 3 (#220): xargs push forms, groups in branches, escaped backticks and BSD xargs options", () => {
+  const main = repo("main").dir;
+  for (const cmd of ["echo | xargs git push --all origin", "echo | xargs git push origin HEAD", "echo | xargs git push origin @"]) blocked(cmd, main, /git push to/);
+  assert.equal(check("echo feat/x | xargs git push origin", main), null);
+  const dir = tmpdir();
+  for (const cmd of [
+    "if true; then (security find-generic-password -s x -w); fi",
+    "if true; then { security find-generic-password -s x -w; }; fi",
+    "for s in a; do ( security dump-keychain ); done",
+    "x=`echo \\`security find-generic-password -s x -w\\``",
+    "echo x | xargs -J % security find-generic-password -s % -w",
+    "echo x | xargs -R 1 security find-generic-password -s x -w",
+    "echo x | xargs --max-args 1 security find-generic-password -w -s",
+  ]) blocked(cmd, dir, /prints a Keychain secret/);
+});
+
+test("review 3 (#220): nested eval inside $( ) stays fast", () => {
+  let cmd = "true";
+  for (let i = 0; i < 30; i++) cmd = `$(eval ${cmd})`;
+  const started = Date.now();
+  blocked(`${cmd}; security find-generic-password -s x -w`, tmpdir(), /prints a Keychain secret/);
+  assert.ok(Date.now() - started < 2000, `took ${Date.now() - started} ms`);
+});

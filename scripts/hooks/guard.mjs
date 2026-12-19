@@ -31,8 +31,9 @@
  * Everything else is allowed. Any error inside the hook allows the command (fail open), and nothing is printed on allow.
  * A reason names the rule and, for secrets, the file name and, for wiping, the folder; never a file's contents.
  * Commands in loop bodies, `if` branches and after `!` are checked like any other.
- * Not parsed: commands inside another shell (`bash -c "…"`), aliases, scripts, `env -S`, zsh `=( )`, `$'…'` quoting and
- * commands built at run time (`eval "$(echo …)"`).
+ * Not parsed: commands inside another shell (`bash -c "…"`), aliases, scripts, `case` branches, function bodies, `env -S`,
+ * zsh `=( )`, `$'…'` quoting and commands built at run time (`eval "$(echo …)"`). Through `xargs`, a push refspec that
+ * comes only from input is not known.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
@@ -141,7 +142,7 @@ export function splitCommands(command) {
     if (top === "`") {
       if (c === "`") {
         stack.pop();
-        const body = s.slice(starts.pop(), i);
+        const body = s.slice(starts.pop(), i).replace(/\\([`$\\])/g, "$1");
         substitutions.push(...splitCommands(body).substitutions, body);
       }
       add(c);
@@ -244,7 +245,7 @@ const branchOf = (ref) => ref.replace(/^\+/, "").replace(/^refs\/heads\//, "");
 const PUSH_VALUE_OPTS = new Set(["--repo", "--receive-pack", "--exec", "-o", "--push-option", "--signed"]);
 
 /** The branches a `git push` would update, as far as its words say. `null` stands for "every branch". */
-export function pushTargets(args, dir, current = currentBranch(dir)) {
+export function pushTargets(args, dir, current = currentBranch(dir), fromInput = false) {
   const rest = [];
   let all = false;
   let tagsOnly = false;
@@ -260,7 +261,7 @@ export function pushTargets(args, dir, current = currentBranch(dir)) {
   if (all) return null;
   const refspecs = rest.slice(1);
   if (!refspecs.length) {
-    if (tagsOnly || deleting) return [];
+    if (tagsOnly || deleting || fromInput) return [];
     return current ? [current] : [];
   }
   return refspecs.map((r) => {
@@ -503,7 +504,8 @@ function unwrap(words) {
     else if (["sudo", "doas"].includes(basename(w[0]))) {
       w = w.slice(1);
       while (w[0]?.startsWith("-")) w = w.slice(["-u", "-g", "-C", "-h", "-p", "-U", "-r", "-t"].includes(w[0]) ? 2 : 1);
-    } else if (["!", "if", "then", "elif", "else", "while", "until", "do"].includes(w[0])) w = w.slice(1);
+    } else if (["!", "if", "then", "elif", "else", "while", "until", "do", "{", "("].includes(w[0])) w = w.slice(1);
+    else if (/^\(+[^(]/.test(w[0])) w = [w[0].replace(/^\(+/, ""), ...w.slice(1)];
     else if (w[0] === "command" && /^-[pvV]*[vV]/.test(w[1] ?? "")) break; // `command -v x` looks x up, never runs it
     else if (["command", "builtin", "exec", "nohup", "time", "noglob", "stdbuf"].includes(w[0])) w = w.slice(1).filter((x, i) => i > 0 || !x.startsWith("-"));
     else if (basename(w[0]) === "env") {
@@ -511,7 +513,8 @@ function unwrap(words) {
       while (w.length && (w[0].startsWith("-") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0]))) w = w.slice(["-u", "--unset", "-C", "--chdir"].includes(w[0]) ? 2 : 1);
     } else if (basename(w[0]) === "xargs") {
       w = w.slice(1);
-      while (w[0]?.startsWith("-")) w = w.slice(["-I", "-L", "-n", "-P", "-s", "-E", "-d", "-a"].includes(w[0]) ? 2 : 1);
+      // Options that take the next word as a value (GNU and BSD xargs); `--opt=value` is one word.
+      while (w[0]?.startsWith("-")) w = w.slice(["-I", "-J", "-L", "-R", "-S", "-n", "-P", "-s", "-E", "-d", "-a", "--max-args", "--max-procs", "--max-chars", "--max-lines", "--delimiter", "--arg-file", "--eof", "--replace"].includes(w[0]) ? 2 : 1);
     }
     else if (w[0] === "nice" || w[0] === "timeout") w = w.slice(1).filter((x, i, a) => !(a.slice(0, i + 1).every((y) => y.startsWith("-") || /^\d/.test(y))));
     else break;
@@ -597,11 +600,13 @@ export function check(command, cwd = process.cwd(), options = {}) {
   let known = true;
   const vars = new Map();
   const split = splitCommands(command);
+  // eval bodies already checked in this call; without it `$(eval $(eval …))` costs 2^depth.
+  const evals = options.evals ?? new Set();
   if (options.nested) split.substitutions = [];
   // What a substitution runs is checked like any command: `T=$(security … -w)` hands the value to the agent too.
   // Nested substitutions are in the list too, so the recursion is one level deep at most per entry.
   for (const inner of split.substitutions) {
-    const result = check(inner, cwd, { ...options, nested: true });
+    const result = check(inner, cwd, { ...options, nested: true, evals });
     if (result?.decision === "deny") return result;
   }
   for (const part of split) {
@@ -633,8 +638,10 @@ export function check(command, cwd = process.cwd(), options = {}) {
     const keychain = keychainRead(words, command);
     if (keychain) return keychainDeny(keychain);
     // `eval` runs its words as a command.
-    if (words[0] === "eval" && words.length > 1) {
-      const inner = check(words.slice(1).join(" "), known ? dir : cwd, { ...options, nested: false });
+    const evalKey = `${known ? dir : cwd}\n${words.slice(1).join(" ")}`;
+    if (words[0] === "eval" && words.length > 1 && !evals.has(evalKey)) {
+      evals.add(evalKey);
+      const inner = check(words.slice(1).join(" "), known ? dir : cwd, { ...options, nested: false, evals });
       if (inner?.decision === "deny") return inner;
     }
     const pub = publishes(words);
@@ -679,8 +686,7 @@ export function check(command, cwd = process.cwd(), options = {}) {
     if (call.sub === "push") {
       // Through xargs the refspecs come from input, so only a protected branch named here counts.
       const viaXargs = first.slice(0, first.length - words.length).some((x) => basename(x) === "xargs");
-      const named = call.args.filter((x) => !x.startsWith("-")).slice(1).map((x) => x.replace(/^\+/, "").split(":").pop().replace(/^refs\/heads\//, ""));
-      const targets = viaXargs ? named : pushTargets(call.args, call.dir, branchIn(call.dir));
+      const targets = pushTargets(call.args, call.dir, branchIn(call.dir), viaXargs);
       const hit = targets === null ? "every branch" : targets.find((t) => PROTECTED.includes(t));
       if (hit) return deny(`Blocked: git push to ${hit}. Push a feature branch and open a PR instead.`);
     }
