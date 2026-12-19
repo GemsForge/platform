@@ -178,14 +178,19 @@ $Workspace = Join-Path $HomeDir $WorkspaceName
 # The workspace type: what was asked for now, else what an earlier run
 # remembered, else personal. Only one of the three words counts as remembered.
 $TypePath = Join-Path $Workspace $TypeFile
+# Only the letters of the first line count, so a file saved by a text editor
+# with extra marks or spaces is still understood. A file that can't be read or
+# understood is said in one plain line; the setup carries on.
 $Remembered = ''
+$TypeNote = ''
 if (Test-Path -LiteralPath $TypePath) {
-  $Remembered = "$(Get-Content -LiteralPath $TypePath -TotalCount 1)".Trim().ToLower()
-  if ($Types -notcontains $Remembered) { $Remembered = '' }
+  try { $Remembered = ("$(Get-Content -LiteralPath $TypePath -TotalCount 1 -ErrorAction Stop)" -replace '[^A-Za-z]', '').ToLower() } catch { $Remembered = '' }
+  if ($Types -notcontains $Remembered) { $Remembered = ''; $TypeNote = "I couldn't understand '$TypeFile'" }
 }
 $Asked = $WorkspaceType
 if (-not $WorkspaceType) { $WorkspaceType = $Remembered }
 if (-not $WorkspaceType) { $WorkspaceType = 'personal' }
+if ($TypeNote) { Write-Host "  $TypeNote, so I used: $WorkspaceType." }
 if (-not $Asked -and -not $NoPause) {
   Write-Host '  What is this workspace for?'
   Write-Host '    1  Personal: my own taxes, home, real estate, shop, content and personal files.'
@@ -209,8 +214,12 @@ foreach ($name in $TopFolders) {
 # Remember the type for the next run and for "Check my setup". One word, so
 # anyone can read it. Written only when it changed.
 if ($Remembered -ne $WorkspaceType) {
-  [IO.File]::WriteAllText($TypePath, "$WorkspaceType`n", (New-Object Text.ASCIIEncoding))
-  $Summary.Add("Remembered your workspace type ($WorkspaceType): $TypePath")
+  try {
+    [IO.File]::WriteAllText($TypePath, "$WorkspaceType`n", (New-Object Text.ASCIIEncoding))
+    $Summary.Add("Remembered your workspace type ($WorkspaceType): $TypePath")
+  } catch {
+    Write-Host "  I couldn't save your workspace type in '$TypeFile'. Your folders are fine; the next setup will ask again or use personal."
+  }
 }
 Show-Done "Your workspace is at: $Workspace"
 Write-Host "  Workspace type: $WorkspaceType. I only add folders; I never remove one."
@@ -253,19 +262,20 @@ Wait-Next
 # Step 5: a starter project (added only when missing; never replaces the owner's notes).
 # A starter file is added only when its top folder belongs to the workspace
 # type. The note in Clients is the kit's own (it holds the rules for client
-# files), so a newer kit replaces it and keeps the old copy as a backup.
+# files), so a newer kit replaces it and keeps the old copy as a backup. It is
+# kept current whenever a Clients folder exists, whatever the type is now.
 Show-Step 5 'Set up your first project'
 $StarterFrom = Join-Path $KitDir 'workspace'
 if (Test-Path -LiteralPath $StarterFrom) {
   Get-ChildItem -LiteralPath $StarterFrom -File -Recurse | ForEach-Object {
     $relative = $_.FullName.Substring($StarterFrom.Length).TrimStart('\', '/')
     $parts = @($relative -split '[\\/]')
-    if ($TopFolders -notcontains $parts[0]) { return }
     if (($parts -join '/') -eq 'Clients/Read me first.md') {
-      Copy-KitFile $_.FullName (Join-Path $Workspace $relative)
-    } else {
-      Add-KitFile $_.FullName (Join-Path $Workspace $relative)
+      if (Test-Path -LiteralPath (Join-Path $Workspace 'Clients') -PathType Container) { Copy-KitFile $_.FullName (Join-Path $Workspace $relative) }
+      return
     }
+    if ($TopFolders -notcontains $parts[0]) { return }
+    Add-KitFile $_.FullName (Join-Path $Workspace $relative)
   }
 }
 Show-Done "Your first project is ready in: $(Join-Path $Workspace 'Projects')"
@@ -273,7 +283,7 @@ Write-Host "  It has a project note for Codex to read, and a short guide called 
 if ($WorkspaceType -ne 'business') {
   Write-Host "  You also get an empty accounts list in Personal and a shop catalog in Shop. Codex keeps them up to date."
 }
-if ($WorkspaceType -ne 'personal') {
+if (Test-Path -LiteralPath (Join-Path $Workspace 'Clients') -PathType Container) {
   Write-Host "  Your Clients folder has a note called 'Read me first'. Read it before you put a client's file there."
 }
 Wait-Next

@@ -373,7 +373,8 @@ test("the folder lists are the owner's base areas, and personal is today's folde
   assert.deepEqual(lists.shared, ["Projects", "To sort", "To sort/To delete"]);
   // The paths the 8 skills use keep their names.
   const rules = readFileSync(join(codex, "AGENTS.md"), "utf8");
-  for (const path of ["Personal/My accounts.csv", "Shop/Catalog.csv", "To sort/To delete"]) assert.ok(rules.includes("`" + path + "`"), path);
+  for (const path of ["Personal/My accounts.csv", "Shop/Catalog.csv"]) assert.ok(rules.includes("`" + path + "`"), path);
+  assert.ok(readFileSync(join(skillsDir, "organize-workspace", "SKILL.md"), "utf8").includes("`To sort/To delete`"));
 });
 
 test("the filing map names every folder the setup makes and no other", () => {
@@ -410,19 +411,42 @@ test("clients' files have one folder and three rules, and the old rule is gone",
   for (const [file, text] of kitText()) assert.doesNotMatch(text, /clients' documents and anyone else's private files don't belong here/i, file);
   assert.doesNotMatch(rules, /don't belong here/);
   assert.match(rules, /\n- \*\*Sensitive folders:\*\* treat anything in `Taxes`, `Home`, `Real estate` and `Clients`,/);
-  assert.match(rules, /\n- \*\*Client files, ask before opening:\*\* open a file in `Clients` only when I name that client or that file in my request\./);
-  assert.match(rules, /\n- \*\*Client files stay in `Clients`:\*\* never copy anything from a client's file into another folder, a summary, a note or a project unless I ask\./);
-  assert.match(rules, /\n- \*\*Client files are never sent or deleted:\*\* never email, upload, share or delete a client's file/);
-  // The note in Clients repeats the three in her words, with the ChatGPT setting as her own step.
+  // The three protections read the same, word for word, in the rules, the map, the note, the setup guide and the README.
+  const protections = [
+    "- **Ask before opening:** Codex opens a file in `Clients` only when I name that client or that file in my request.",
+    "- **It stays in the folder:** nothing from a client's file goes into another folder, a summary, a note or a project unless I ask.",
+    "- **Never sent, never deleted:** Codex never emails, uploads, shares or deletes a client's file. I do that myself.",
+  ];
   const note = readFileSync(join(codex, "workspace", clientsNote), "utf8");
   const guide = readFileSync(join(codex, setupGuide), "utf8");
-  for (const label of ["**Ask before opening:**", "**It stays in the folder:**", "**Never sent, never deleted:**"]) assert.ok(note.includes(label), label);
+  const map = readFileSync(join(codex, filingMap), "utf8");
+  const readme = readFileSync(join(kit, "README.md"), "utf8");
+  for (const [name, text] of [["rules", rules], ["map", map], ["note", note], ["guide", guide], ["README", readme]]) {
+    for (const line of protections) assert.ok(text.includes("\n" + line + "\n"), `${name}: ${line.slice(0, 40)}`);
+  }
+  // They are written rules, not a lock, and every place she reads them says so.
+  for (const [name, text] of [["map", map], ["note", note], ["guide", guide], ["README", readme]]) assert.ok(text.includes("\n- **Rules, not a lock:** these are written rules that Codex follows. Nothing locks the folder.\n"), `${name}: not a lock`);
+  // The ChatGPT setting is her own step, and opening a client's file sends its contents to OpenAI.
   for (const [name, text] of [["note", note], ["guide", guide]]) {
     assert.match(text, /I turn off \*\*Improve the model for everyone\*\*/, `${name}: names the setting`);
     assert.match(text, /\*\*Settings\*\*, then \*\*Data controls\*\*/, `${name}: says where it is`);
     assert.match(text, /Codex can't see or change this setting/, `${name}: it is her step`);
+    assert.ok(text.includes("\n- **What opening means:** when I ask Codex to open a client's file, its contents go to ChatGPT (OpenAI) so it can read them. The setting above stops them being used for training; it doesn't keep them on my computer.\n"), `${name}: what opening means`);
   }
-  assert.match(guide, /\*\*Client setting:\*\* .+ It can't check that for me\./);
+  assert.match(readme, /\*\*What opening means:\*\* when you ask Codex to open a client's file, its contents go to ChatGPT \(OpenAI\)/);
+  for (const [file, text] of kitText()) assert.doesNotMatch(text, /client.{0,60}(never|don't|doesn't) leaves? (my|your) computer/i, file);
+  // The organizing skill follows the same rule: open only when she names the client or the file.
+  const organize = readFileSync(join(skillsDir, "organize-workspace", "SKILL.md"), "utf8");
+  assert.match(organize, /\n- Never open a file in `Clients` unless I name that client or that file in my request, and never copy from, send or delete one\./);
+  assert.doesNotMatch(organize, /Never open, copy from/);
+  // The README ships to her computer: her voice, no GemsForge story references.
+  const added = readme.slice(readme.indexOf("## Workspace type"), readme.indexOf("## Try these first"));
+  assert.doesNotMatch(added, /\b(she|her)\b|owner decision|platform#/i);
+  // A business workspace has no Personal or Shop folder: the rules and the map still read sensibly.
+  assert.match(rules, /or a project \(its project note\), read that file if I have it\./);
+  assert.match(rules, /`Shop\/Catalog\.csv`\), if I have one, right away/);
+  assert.match(map, /\n- \*\*My accounts list:\*\* it lives in `Personal`\. In a business workspace Codex may make that folder for it, with my yes\./);
+  assert.match(guide, /\*\*Client setting:\*\* when my workspace has a Clients folder, .+ It can't check that for me\./);
 });
 
 const runMacType = (home, type) => spawnSync("bash", [join(kit, "Setup-MyAI.sh"), "--home", home, "--no-pause", ...(type ? ["--type", type] : [])], { encoding: "utf8" });
@@ -500,8 +524,80 @@ for (const [system, setup, skip] of [["Mac", runMacType, false], ["Windows", run
       assert.equal(readFileSync(join(dir, backups[0]), "utf8"), "an older copy\n");
     }
     assert.equal(readFileSync(mine, "utf8"), "a client's file\n");
+    // Narrowed to personal, the Clients folder stays, so its note is still kept current.
+    assert.equal(setup(home, "personal").status, 0);
+    writeFileSync(join(ws, clientsNote), "a stale copy\n");
+    const later = setup(home);
+    assert.equal(later.status, 0, later.stderr);
+    assert.match(later.stdout, /Workspace type: personal\./);
+    assert.equal(readFileSync(join(ws, clientsNote), "utf8"), readFileSync(join(codex, "workspace", clientsNote), "utf8"));
+    // A personal workspace that never had Clients gets no note and no folder.
+    const plain = mkdtempSync(join(tmpdir(), "gf-client-type-"));
+    assert.equal(setup(plain, "personal").status, 0);
+    assert.ok(!existsSync(join(plain, "My AI Workspace", "Clients")));
+  });
+
+  test(`${system} setup copes with a workspace type file it can't understand, read or write`, { skip }, () => {
+    // Understood: extra spaces, capitals, Windows line ends and a byte order mark from a text editor.
+    for (const [content, type] of [["Business\r\n", "business"], ["  both  \n", "both"], ["\ufeffbusiness\n", "business"]]) {
+      const home = mkdtempSync(join(tmpdir(), "gf-client-type-"));
+      mkdirSync(join(home, "My AI Workspace"));
+      writeFileSync(join(home, "My AI Workspace", typeFile), content);
+      const result = setup(home);
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stdout, new RegExp(`Workspace type: ${type}\\.`), JSON.stringify(content));
+      assert.doesNotMatch(result.stdout, /couldn't understand/);
+      assert.deepEqual(madeFolders(home), foldersOf[type]);
+    }
+    // Not understood: empty or another word. One plain line says so, personal is used, and the file is put right.
+    for (const content of ["", "\n", "office\n", "personal business\n"]) {
+      const home = mkdtempSync(join(tmpdir(), "gf-client-type-"));
+      mkdirSync(join(home, "My AI Workspace"));
+      writeFileSync(join(home, "My AI Workspace", typeFile), content);
+      const result = setup(home);
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stdout, /I couldn't understand 'My workspace type\.txt', so I used: personal\./, JSON.stringify(content));
+      assert.deepEqual(madeFolders(home), foldersOf.personal);
+      assert.equal(readFileSync(join(home, "My AI Workspace", typeFile), "utf8"), "personal\n");
+      assert.doesNotMatch(setup(home).stdout, /couldn't understand|Remembered/);
+    }
+    // Can't be read or written at all (here: a folder with that name). Plain lines, no raw errors, and the setup finishes.
+    const home = mkdtempSync(join(tmpdir(), "gf-client-type-"));
+    mkdirSync(join(home, "My AI Workspace", typeFile), { recursive: true });
+    const result = setup(home, "business");
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.match(result.stdout, /I couldn't save your workspace type in 'My workspace type\.txt'\./);
+    assert.match(result.stdout, /All done!/);
+    assert.doesNotMatch(result.stdout, /Something went wrong|Is a directory|Exception|denied/i);
+    assert.deepEqual(madeFolders(home), [...foldersOf.business, typeFile].sort());
   });
 }
+
+test("Mac setup stops with a plain message for an option without its value or one it doesn't know", () => {
+  const home = mkdtempSync(join(tmpdir(), "gf-client-mac-"));
+  const bad = (...args) => spawnSync("bash", [join(kit, "Setup-MyAI.sh"), "--no-pause", "--home", home, ...args], { encoding: "utf8", timeout: 20000 });
+  for (const flag of ["--type", "--home", "--workspace"]) {
+    const result = bad(flag);
+    assert.equal(result.status, 1, `${flag}: stops`);
+    assert.ok(result.stdout.includes(`Something went wrong: The option '${flag}' needs a value after it.`), flag);
+  }
+  const unknown = bad("--tpye", "business");
+  assert.equal(unknown.status, 1);
+  assert.match(unknown.stdout, /Something went wrong: I don't know the option '--tpye'\./);
+  assert.deepEqual(readdirSync(home), [], "nothing was made");
+  // The launcher and the installer pass only options the setup knows.
+  assert.match(readFileSync(join(kit, "Start Setup (Mac).command"), "utf8"), /\/bin\/bash "\.\/Setup-MyAI\.sh"\n$/);
+  assert.match(readFileSync(join(kit, "installer", "mac", "scripts", "postinstall"), "utf8"), /Setup-MyAI\.sh" --no-pause --home "\$USER_HOME"\n/);
+});
+
+test("the walkthrough and the Mac installer's first page mention the workspace type", () => {
+  const page = readFileSync(join(kit, "Start-Here.html"), "utf8");
+  assert.match(page, /Click <b>Next<\/b> twice\. When it asks what the workspace is for, pick <b>Personal<\/b>, <b>Business<\/b> or <b>Both<\/b>, click <b>Next<\/b>, then <b>Install<\/b>\./);
+  assert.match(page, /pick what the workspace is for \(<b>Personal<\/b>, <b>Business<\/b> or <b>Both<\/b>\), then press <b>Start setup<\/b>\./);
+  assert.match(page, /Click <b>Start setup<\/b>\. When it asks what the workspace is for, click <b>Personal<\/b>, <b>Business<\/b> or <b>Both<\/b>\./);
+  assert.match(readFileSync(join(kit, "installer", "mac", "resources", "welcome.html"), "utf8"), /with the folders for your workspace type\. The first time, that is a personal workspace\./);
+});
 
 test("every way into the setup can pass the workspace type", () => {
   const window = readFileSync(join(kit, "setup", "Setup-Window.ps1"), "utf8");

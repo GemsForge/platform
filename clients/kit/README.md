@@ -81,21 +81,24 @@ flowchart LR
 - **Where you choose:** the Windows installer has a page for it; the Windows setup window and `Start Setup (Mac)` ask; the classic PowerShell setup asks for 1, 2 or 3.
 - **The Mac installer can't ask:** it keeps the remembered type, or personal on a new Mac. To change it, open the kit's own copy, double-click `Start Setup (Mac)` and pick a type.
 - **No answer keeps the old one:** a run without a choice uses the word in `My workspace type.txt`.
-- **By hand (for GemsForge):** `Setup-MyAI.ps1 -WorkspaceType business`, `Setup-MyAI.sh --type business`, or the Windows installer with `/WORKSPACETYPE=business`.
+- **By hand:** `Setup-MyAI.ps1 -WorkspaceType business`, `Setup-MyAI.sh --type business`, or the Windows installer with `/WORKSPACETYPE=business`.
 
 **Example:** a workspace set up as personal is run again as both. The setup adds the eight business folders and `Clients\Read me first.md`, changes the word in `My workspace type.txt` to both, and reports nothing else as changed.
 
 ## Clients' files
 
-**Business workspaces only:** `Clients` is the one place for her clients' files until the business has a company drive or cloud (owner decision, 19 Dec 2026, GemsForge/platform#240). Other people's private files still don't belong anywhere else in the workspace.
+**Business workspaces only:** `Clients` is the one place for your clients' files until your business has its own company drive or cloud. Other people's private files don't belong anywhere else in the workspace.
 
-- **Ask before opening:** Codex opens a client's file only when she names that client or file.
-- **Stays in the folder:** nothing from a client's file is copied into other folders, summaries or notes unless she asks.
-- **Never sent, never deleted:** Codex never emails, uploads, shares or deletes a client's file.
-- **Her step first:** before the first client file, she turns off **Improve the model for everyone** in ChatGPT on the web (profile menu, **Settings**, **Data controls**). `Clients\Read me first.md` walks her through it.
-- **Rules, not a lock:** these are instructions Codex follows, in her rules and in the note. Nothing blocks the folder.
+- **Your step first:** before the first client file goes in, turn off **Improve the model for everyone** in ChatGPT on the web (profile menu, **Settings**, **Data controls**). `Clients\Read me first.md` walks you through it.
+- **What opening means:** when you ask Codex to open a client's file, its contents go to ChatGPT (OpenAI) so it can read them. The setting stops them being used for training; it doesn't keep them on your computer.
+- **Three rules:** your rules file, your filing map and the note in `Clients` carry the same three, in your words. They are below.
 
-**Example:** she asks "Open Sample Client's W-2 and list what's missing." Codex opens that one file in `Clients\Sample Client` and answers in the chat, without saving a summary anywhere.
+- **Ask before opening:** Codex opens a file in `Clients` only when I name that client or that file in my request.
+- **It stays in the folder:** nothing from a client's file goes into another folder, a summary, a note or a project unless I ask.
+- **Never sent, never deleted:** Codex never emails, uploads, shares or deletes a client's file. I do that myself.
+- **Rules, not a lock:** these are written rules that Codex follows. Nothing locks the folder.
+
+**Example:** you ask "Open Sample Client's W-2 and list what's missing." Codex opens that one file in `Clients\Sample Client` and answers in the chat, without saving a summary anywhere.
 
 ## Try these first
 

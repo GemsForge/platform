@@ -25,7 +25,7 @@ description: Use when I want to reorganize my computer: sort files into folders,
 - Never delete anything. Put things I want gone in `To sort/To delete` and I empty it myself.
 - Never move files out of my workspace or into cloud folders without asking.
 - Never open or rename files inside app or system folders.
-- Never open, copy from, send or delete a client's file in `Clients`. Moving a client's file into its client folder needs my yes, like any move.
+- Never open a file in `Clients` unless I name that client or that file in my request, and never copy from, send or delete one. Moving a client's file into its client folder needs my yes, like any move.
 
 ## Example
 

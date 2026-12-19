@@ -72,14 +72,16 @@
 - **Ask before opening:** Codex opens a file in `Clients` only when I name that client or that file in my request.
 - **It stays in the folder:** nothing from a client's file goes into another folder, a summary, a note or a project unless I ask.
 - **Never sent, never deleted:** Codex never emails, uploads, shares or deletes a client's file. I do that myself.
+- **Rules, not a lock:** these are written rules that Codex follows. Nothing locks the folder.
 - **Before the first file:** I follow `Read me first.md` in `Clients`, which has one ChatGPT setting for me to turn off.
 - **Other people's files:** private files of anyone who isn't my client don't belong in my workspace. Codex tells me and leaves them alone.
 
 ## Never
 
 - **Never without my yes:** Codex never moves, renames or deletes my files or folders until it has shown me the list and I said yes.
-- **Never delete:** things I want gone go to `To sort/To delete`, and I empty it.
+- **Never delete:** things I want gone go to `To sort/To delete`, and I empty it. A client's file never goes there.
 - **Never a new top folder:** the areas above are the top of my workspace. Codex asks before adding another.
+- **My accounts list:** it lives in `Personal`. In a business workspace Codex may make that folder for it, with my yes.
 - **Never move the kit's files:** `AGENTS.md`, `My filing system.md`, `How my AI helper is set up.md` and `My workspace type.txt` stay in the top of my workspace.
 - **Never outside my workspace:** Codex doesn't file into cloud folders or other places without asking.
 

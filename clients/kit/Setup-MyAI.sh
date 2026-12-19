@@ -36,14 +36,23 @@ HOME_DIR="$HOME"
 WORKSPACE_NAME="My AI Workspace"
 NO_PAUSE=0
 TYPE_CHOICE=""
+# An option this setup doesn't know, or one that came without its value, stops
+# the setup with a plain message (shown below, once fail is defined) before
+# anything changes.
+ARG_ERROR=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --home) HOME_DIR="${2:-}"; shift 2 ;;
-    --workspace) WORKSPACE_NAME="${2:-}"; shift 2 ;;
-    --no-pause) NO_PAUSE=1; shift ;;
-    --type) TYPE_CHOICE="$(printf '%s' "${2:-}" | tr '[:upper:]' '[:lower:]')"; shift 2 ;;
-    *) shift ;;
+    --no-pause) NO_PAUSE=1; shift; continue ;;
+    --home|--workspace|--type) ;;
+    *) ARG_ERROR="I don't know the option '$1'."; break ;;
   esac
+  if [ $# -lt 2 ]; then ARG_ERROR="The option '$1' needs a value after it."; break; fi
+  case "$1" in
+    --home) HOME_DIR="$2" ;;
+    --workspace) WORKSPACE_NAME="$2" ;;
+    --type) TYPE_CHOICE="$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')" ;;
+  esac
+  shift 2
 done
 
 KIT_ROOT="$(cd "$(dirname "$0")" && pwd)"
@@ -128,6 +137,7 @@ copy_kit_file() {
   cp "$1" "$2" || fail "Couldn't copy $1."
 }
 
+[ -z "$ARG_ERROR" ] || fail "$ARG_ERROR"
 [ -f "$KIT_DIR/AGENTS.md" ] || fail "The kit files are missing. Keep Setup-MyAI.sh next to the 'codex' folder it came with."
 [ -n "$HOME_DIR" ] && [ -d "$HOME_DIR" ] || fail "Couldn't find your home folder ($HOME_DIR)."
 case "$TYPE_CHOICE" in
@@ -183,12 +193,17 @@ show_step 2 "Make your workspace folder, '$WORKSPACE_NAME'"
 WORKSPACE="$HOME_DIR/$WORKSPACE_NAME"
 # The workspace type: what was asked for now, else what an earlier run
 # remembered, else personal. Only one of the three words counts as remembered.
+# Only the letters of the first line count, so a file saved by a text editor
+# with extra marks or spaces is still understood. A file that can't be read or
+# understood is said in one plain line; the setup carries on.
 REMEMBERED=""
-if [ -f "$WORKSPACE/$TYPE_FILE" ]; then
-  REMEMBERED="$(head -n 1 "$WORKSPACE/$TYPE_FILE" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
-  case "$REMEMBERED" in personal|business|both) ;; *) REMEMBERED="" ;; esac
+TYPE_NOTE=""
+if [ -e "$WORKSPACE/$TYPE_FILE" ]; then
+  REMEMBERED="$(head -n 1 "$WORKSPACE/$TYPE_FILE" 2>/dev/null | LC_ALL=C tr -cd 'A-Za-z' | tr '[:upper:]' '[:lower:]')"
+  case "$REMEMBERED" in personal|business|both) ;; *) REMEMBERED=""; TYPE_NOTE="I couldn't understand '$TYPE_FILE'" ;; esac
 fi
 WORKSPACE_TYPE="${TYPE_CHOICE:-${REMEMBERED:-personal}}"
+[ -z "$TYPE_NOTE" ] || echo "  $TYPE_NOTE, so I used: $WORKSPACE_TYPE."
 if [ -z "$TYPE_CHOICE" ] && [ "$NO_PAUSE" -eq 0 ]; then
   case "$WORKSPACE_TYPE" in business) current="Business" ;; both) current="Both" ;; *) current="Personal" ;; esac
   choice="$(dialog "What is this workspace for?
@@ -218,8 +233,11 @@ IFS="$OLD_IFS"
 # Remember the type for the next run and for "Check my setup". One word, so
 # anyone can read it. Written only when it changed.
 if [ "$REMEMBERED" != "$WORKSPACE_TYPE" ]; then
-  printf '%s\n' "$WORKSPACE_TYPE" > "$WORKSPACE/$TYPE_FILE" || fail "Couldn't save your workspace type."
-  note "Remembered your workspace type ($WORKSPACE_TYPE): $WORKSPACE/$TYPE_FILE"
+  if { printf '%s\n' "$WORKSPACE_TYPE" > "$WORKSPACE/$TYPE_FILE"; } 2>/dev/null; then
+    note "Remembered your workspace type ($WORKSPACE_TYPE): $WORKSPACE/$TYPE_FILE"
+  else
+    echo "  I couldn't save your workspace type in '$TYPE_FILE'. Your folders are fine; the next setup will ask again or use personal."
+  fi
 fi
 show_done "Your workspace is at: $WORKSPACE"
 echo "  Workspace type: $WORKSPACE_TYPE. I only add folders; I never remove one."
@@ -257,18 +275,19 @@ show_done "Codex has your 8 job skills."
 # Step 5: a starter project (added only when missing; never replaces your notes).
 # A starter file is added only when its top folder belongs to your workspace
 # type. The note in Clients is the kit's own (it holds the rules for client
-# files), so a newer kit replaces it and keeps the old copy as a backup.
+# files), so a newer kit replaces it and keeps the old copy as a backup. It is
+# kept current whenever a Clients folder exists, whatever the type is now.
 show_step 5 "Set up your first project"
 if [ -d "$KIT_DIR/workspace" ]; then
   while IFS= read -r file; do
     [ -n "$file" ] || continue
     relative="${file#"$KIT_DIR/workspace/"}"
-    case "|$FOLDERS|" in *"|${relative%%/*}|"*) ;; *) continue ;; esac
     if [ "$relative" = "Clients/Read me first.md" ]; then
-      copy_kit_file "$file" "$WORKSPACE/$relative"
-    else
-      add_kit_file "$file" "$WORKSPACE/$relative"
+      [ -d "$WORKSPACE/Clients" ] && copy_kit_file "$file" "$WORKSPACE/$relative"
+      continue
     fi
+    case "|$FOLDERS|" in *"|${relative%%/*}|"*) ;; *) continue ;; esac
+    add_kit_file "$file" "$WORKSPACE/$relative"
   done <<EOF
 $(find "$KIT_DIR/workspace" -type f)
 EOF
@@ -279,10 +298,9 @@ case "$WORKSPACE_TYPE" in
   business) ;;
   *) echo "  You also get an empty accounts list in Personal and a shop catalog in Shop. Codex keeps them up to date." ;;
 esac
-case "$WORKSPACE_TYPE" in
-  personal) ;;
-  *) echo "  Your Clients folder has a note called 'Read me first'. Read it before you put a client's file there." ;;
-esac
+if [ -d "$WORKSPACE/Clients" ]; then
+  echo "  Your Clients folder has a note called 'Read me first'. Read it before you put a client's file there."
+fi
 
 # Step 6: first steps.
 show_step 6 "Try it"

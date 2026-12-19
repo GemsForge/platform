@@ -42,13 +42,18 @@
 
 - **Turn off one ChatGPT setting:** I turn off **Improve the model for everyone**, so my chats and Codex work aren't used to train the model. In ChatGPT on the web: my profile menu, then **Settings**, then **Data controls**.
 - **I do it myself:** Codex can't see or change this setting. It reminds me, and the note `Clients/Read me first.md` has the steps.
-- **Clients only:** my clients' files go in Clients and nowhere else. My rules say how Codex treats them.
+- **What opening means:** when I ask Codex to open a client's file, its contents go to ChatGPT (OpenAI) so it can read them. The setting above stops them being used for training; it doesn't keep them on my computer.
+- **Clients only:** my clients' files go in Clients and nowhere else.
+- **Ask before opening:** Codex opens a file in `Clients` only when I name that client or that file in my request.
+- **It stays in the folder:** nothing from a client's file goes into another folder, a summary, a note or a project unless I ask.
+- **Never sent, never deleted:** Codex never emails, uploads, shares or deletes a client's file. I do that myself.
+- **Rules, not a lock:** these are written rules that Codex follows. Nothing locks the folder.
 
 ## What the setup never touches
 
 - **My sign-in, chats and connected apps:** these live in my ChatGPT account, not in the kit. The setup itself never asks for a password.
 - **My own files:** the starter project, accounts list and shop catalog are added only when missing, so my notes and lists are never replaced. The setup never opens, moves or removes anything in my folders, client folders included.
-- **Old copies:** when a newer kit replaces my rules, a skill, this file, my filing map or the Clients note, the old one stays next to it with `.backup-` and the date in its name. The setup never deletes anything.
+- **Old copies:** when a newer kit replaces my rules, a skill, this file, my filing map or the Clients note (kept current whenever I have a Clients folder), the old one stays next to it with `.backup-` and the date in its name. The setup never deletes anything.
 
 ## Each time I open Codex
 
@@ -66,7 +71,7 @@
 - **Workspace type:** `My workspace type.txt` is in the top of my workspace and says personal, business or both.
 - **Folders:** Codex compares the top of my workspace with the table for my type, plus Projects and To sort, and names each folder that is missing. Extra folders are fine.
 - **Lists and notes:** the ones in the table for my type are there, and so is `My filing system.md`.
-- **Client setting:** when my type has Clients, Codex reminds me to check that **Improve the model for everyone** is off. It can't check that for me.
+- **Client setting:** when my workspace has a Clients folder, Codex reminds me to check that **Improve the model for everyone** is off. It can't check that for me.
 - **Asking first:** Codex reminds me to look under the message box for **Ask for approval**. It can't check that for me.
 - **Permission to look:** the rules and skills folders are outside my workspace, so Codex may ask my permission to look in them. Saying yes to looking is safe; it still changes nothing.
 - **Can't look:** if Codex can't open one of those folders, it says so and tells me how to get there myself.
