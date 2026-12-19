@@ -11,7 +11,8 @@ const codex = join(kit, "codex");
 const skillsDir = join(codex, ".agents", "skills");
 const skills = readdirSync(skillsDir);
 const expected = ["connect-accounts", "facebook-merchant", "home-owner", "organize-workspace", "real-estate", "secure-digital-life", "tax-paperwork", "tiktok-content"];
-const kitText = () => [join(codex, "AGENTS.md"), join(kit, "README.md"), join(kit, "Setup-MyAI.ps1"), join(kit, "Setup-MyAI.sh"), join(kit, "setup", "Setup-Window.ps1"), join(kit, "setup", "SetupOutput.ps1"), ...skills.map((s) => join(skillsDir, s, "SKILL.md"))]
+const setupGuide = "How my AI helper is set up.md";
+const kitText = () => [join(codex, "AGENTS.md"), join(codex, setupGuide), join(kit, "README.md"), join(kit, "Setup-MyAI.ps1"), join(kit, "Setup-MyAI.sh"), join(kit, "setup", "Setup-Window.ps1"), join(kit, "setup", "SetupOutput.ps1"), ...skills.map((s) => join(skillsDir, s, "SKILL.md"))]
   .map((f) => [f, readFileSync(f, "utf8")]);
 
 test("the kit has the rules file and one skill per job", () => {
@@ -69,6 +70,38 @@ test("the rules state the purpose, keep things in files and fit on one screen", 
   for (const line of lines) assert.ok(line.length <= 320, `too long for a rule: ${line.slice(0, 60)}…`);
 });
 
+// PLAT-238: the workspace holds the setup facts, and Codex answers setup questions from that file.
+test("the setup guide names the places the setup scripts and installers really use", () => {
+  const guide = readFileSync(join(codex, setupGuide), "utf8");
+  const rules = readFileSync(join(codex, "AGENTS.md"), "utf8");
+  assert.ok(rules.includes("read `" + setupGuide + "` in my workspace"), "the rules point to the guide");
+  const ps1 = readFileSync(join(kit, "Setup-MyAI.ps1"), "utf8");
+  const sh = readFileSync(join(kit, "Setup-MyAI.sh"), "utf8");
+  for (const script of [ps1, sh]) assert.ok(script.includes(setupGuide), "both setups install the guide");
+  // Windows column: the folders Setup-MyAI.ps1 builds under the user folder, and the installer's own folder and log.
+  for (const place of ["%USERPROFILE%\\My AI Workspace", "%USERPROFILE%\\.codex\\AGENTS.md", "%USERPROFILE%\\.agents\\skills", "%LOCALAPPDATA%\\GemsForge\\My AI Kit", "setup-log.txt", "GemsForge-My-AI-Kit-Setup.exe"]) assert.ok(guide.includes(place), place);
+  assert.match(ps1, /\$WorkspaceName = 'My AI Workspace'/);
+  assert.match(ps1, /Join-Path \$HomeDir '\.codex'/);
+  assert.match(ps1, /Join-Path \(Join-Path \$HomeDir '\.agents'\) 'skills'/);
+  const iss = readFileSync(join(kit, "installer", "windows", "MyAIKit.iss"), "utf8");
+  assert.match(iss, /DefaultDirName=\{localappdata\}\\GemsForge\\My AI Kit/);
+  assert.match(iss, /\{app\}\\setup-log\.txt/);
+  assert.match(iss, /OutputBaseFilename=GemsForge-My-AI-Kit-Setup/);
+  // Mac column.
+  for (const place of ["~/My AI Workspace", "~/.codex/AGENTS.md", "~/.agents/skills", "~/Library/Application Support/GemsForge/My AI Kit", "~/Library/Logs/GemsForge-My-AI-Kit.log", "GemsForge-My-AI-Kit.pkg"]) assert.ok(guide.includes(place), place);
+  assert.match(sh, /WORKSPACE_NAME="My AI Workspace"/);
+  assert.match(sh, /\$HOME_DIR\/\.codex\/AGENTS\.md/);
+  assert.match(sh, /\$HOME_DIR\/\.agents\/skills\//);
+  const postinstall = readFileSync(join(kit, "installer", "mac", "scripts", "postinstall"), "utf8");
+  assert.match(postinstall, /Library\/Application Support\/GemsForge\/My AI Kit/);
+  assert.match(postinstall, /Library\/Logs\/GemsForge-My-AI-Kit\.log/);
+  // Every skill and workspace folder the check-up lists is one the kit really makes.
+  for (const name of expected) assert.ok(guide.includes("`" + name + "`"), name);
+  for (const folder of ["Taxes", "Home", "Real estate", "Shop", "Content", "Personal", "Projects", "To sort"]) assert.ok(guide.includes(folder), folder);
+  assert.match(guide, /Codex only looks\. It changes nothing/);
+  assert.match(guide, /Codex never runs the installer or changes a setting for me/);
+});
+
 // #163: every "N job skills" / "N skills" count in the kit's own text matches the real number of skill folders.
 test("every skill count in the kit text matches the skills folder", () => {
   const files = [];
@@ -124,7 +157,7 @@ test("setup creates the workspace, rules and skills, and a second run changes no
   const home = mkdtempSync(join(tmpdir(), "gf-client-"));
   const first = run(home);
   assert.equal(first.status, 0, first.stderr);
-  for (const f of ["Taxes", "Home", "Real estate", "Shop", "Content", "Personal", join("To sort", "To delete"), "AGENTS.md"]) {
+  for (const f of ["Taxes", "Home", "Real estate", "Shop", "Content", "Personal", join("To sort", "To delete"), "AGENTS.md", setupGuide]) {
     assert.ok(existsSync(join(home, "My AI Workspace", f)), f);
   }
   assert.equal(readFileSync(join(home, ".codex", "AGENTS.md"), "utf8"), readFileSync(join(codex, "AGENTS.md"), "utf8"));
@@ -235,7 +268,7 @@ test("Mac setup creates the same workspace, rules and skills as Windows, and a s
   const home = mkdtempSync(join(tmpdir(), "gf-client-mac-"));
   const first = runMac(home);
   assert.equal(first.status, 0, first.stderr);
-  for (const f of ["Taxes", "Home", "Real estate", "Shop", "Content", "Personal", join("To sort", "To delete"), "AGENTS.md", join("Projects", "My first project", "Project note.md")]) {
+  for (const f of ["Taxes", "Home", "Real estate", "Shop", "Content", "Personal", join("To sort", "To delete"), "AGENTS.md", setupGuide, join("Projects", "My first project", "Project note.md")]) {
     assert.ok(existsSync(join(home, "My AI Workspace", f)), f);
   }
   assert.equal(readFileSync(join(home, ".codex", "AGENTS.md"), "utf8"), readFileSync(join(codex, "AGENTS.md"), "utf8"));
@@ -262,6 +295,14 @@ test("Mac setup keeps a backup of a rules file it replaces, and never replaces a
   assert.equal(readFileSync(join(home, ".codex", backups[0]), "utf8"), "my old rules\n");
   assert.equal(readFileSync(join(home, ".codex", "config.toml"), "utf8"), "keep = true\n");
   assert.equal(readFileSync(note, "utf8"), "my own note\n");
+  // PLAT-238: the setup guide is the kit's own file, so a newer kit replaces it and keeps the old copy.
+  const guide = join(home, "My AI Workspace", setupGuide);
+  writeFileSync(guide, "an older guide\n");
+  assert.equal(runMac(home).status, 0);
+  assert.equal(readFileSync(guide, "utf8"), readFileSync(join(codex, setupGuide), "utf8"));
+  const guideBackups = readdirSync(join(home, "My AI Workspace")).filter((f) => f.startsWith(setupGuide + ".backup-"));
+  assert.equal(guideBackups.length, 1);
+  assert.equal(readFileSync(join(home, "My AI Workspace", guideBackups[0]), "utf8"), "an older guide\n");
 });
 
 test("Mac setup stops with a plain message and no changes when the home folder is missing", () => {

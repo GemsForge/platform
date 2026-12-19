@@ -51,7 +51,7 @@ jobs:
             $ws = Join-Path $env:USERPROFILE 'My AI Workspace'
             $need = @(
               (Join-Path $ws 'Taxes'), (Join-Path $ws 'To sort\To delete'), (Join-Path $ws 'AGENTS.md'),
-              (Join-Path $ws 'Projects\How projects work.md'),
+              (Join-Path $ws 'Projects\How projects work.md'), (Join-Path $ws 'How my AI helper is set up.md'),
               (Join-Path $env:USERPROFILE '.codex\AGENTS.md'))
             foreach ($p in $need) { if (-not (Test-Path -LiteralPath $p)) { throw "Missing: $p" } }
             $skills = @(Get-ChildItem (Join-Path $env:USERPROFILE '.agents\skills') -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') })
@@ -133,7 +133,7 @@ jobs:
           pkg=dist/client-kit/GemsForge-My-AI-Kit.pkg
           check() {
             ws="$HOME/My AI Workspace"
-            for p in "$ws/Taxes" "$ws/To sort/To delete" "$ws/AGENTS.md" "$ws/Projects/How projects work.md" "$HOME/.codex/AGENTS.md" \
+            for p in "$ws/Taxes" "$ws/To sort/To delete" "$ws/AGENTS.md" "$ws/Projects/How projects work.md" "$ws/How my AI helper is set up.md" "$HOME/.codex/AGENTS.md" \
                      "$HOME/Library/Application Support/GemsForge/My AI Kit/Start-Here.html"; do
               [ -e "$p" ] || { echo "Missing: $p"; exit 1; }
             done
