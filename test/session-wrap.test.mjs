@@ -20,8 +20,10 @@ test("session-wrap is a brand skill: the personal profile gets it, the work prof
 });
 
 test("it drafts and never sends without a yes in this chat", () => {
-  assert.match(text, /\*\*Never:\*\* send the email, or any message, without the owner's clear yes in this chat/);
-  assert.match(text, /Send only on a clear yes/);
+  assert.match(text, /\*\*Never:\*\* send the email, or any message, without the owner's yes to that draft, given in this chat after it is shown/);
+  assert.match(text, /The request that started the wrap-up doesn't count/);
+  assert.match(text, /Send only on a yes to this draft/);
+  assert.match(text, /With no profile .* ask which computer this is/);
   assert.match(text, /stop and say this skill is for the personal computer/);
 });
 
