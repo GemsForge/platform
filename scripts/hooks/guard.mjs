@@ -16,6 +16,10 @@
  *   a Google Drive root, `~/.claude`, `~/.codex`, `~/.agents` or `~/.gemsforge`, a git repository's root, its `.git`
  *   folder, a folder holding repositories, or a folder above any of these. Repositories inside temporary folders, linked
  *   worktrees (`git worktree remove` too) and anything inside a repository are the agent's call.
+ * - **Keychain secrets:** `security find-generic-password` or `find-internet-password` with `-w` or `-g` (they print the
+ *   value), `security dump-keychain`, and interactive `security` given either, also inside `$( )`, `<( )`, backticks
+ *   or `eval` (#220). The keychain-tokens helper runs `security` itself and pipes values inside its own process, so its
+ *   commands still work.
  *
  * It asks first (Claude Code only; Codex hooks can only deny, so in Codex these print nothing):
  * - **Publishing:** `gh repo create --public`, `gh repo edit --visibility public`, `gh gist create --public`, and a Drive
@@ -26,7 +30,10 @@
  *
  * Everything else is allowed. Any error inside the hook allows the command (fail open), and nothing is printed on allow.
  * A reason names the rule and, for secrets, the file name and, for wiping, the folder; never a file's contents.
- * Not parsed: commands inside another shell (`bash -c "…"`), aliases and scripts.
+ * Commands in loop bodies, `if` branches and after `!` are checked like any other.
+ * Not parsed: commands inside another shell (`bash -c "…"`), aliases, scripts, `case` branches, function bodies, `env -S`,
+ * zsh `=( )`, `$'…'` quoting and commands built at run time (`eval "$(echo …)"`). Through `xargs`, a push refspec that
+ * comes only from input is not known.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
@@ -64,12 +71,16 @@ export function isSecretFile(path) {
 /**
  * Splits a shell command into simple commands at `;`, `&&`, `||`, `|`, `&` and newlines outside quotes, `$( )` and
  * heredocs. Each part keeps its raw text (heredoc bodies included) and its top-level words with quotes removed.
+ * The returned list also has `substitutions`: the text of each `$( )`, `<( )`, `>( )` and backtick substitution the
+ * shell would run, nested ones included (#220). Single quotes and quoted heredocs (`<<'EOF'`) hold none.
  */
 export function splitCommands(command) {
   const s = String(command);
   const parts = [];
   const stack = []; // open contexts: "'" single quote, '"' double quote, "(" command substitution
   const heredocs = [];
+  const substitutions = [];
+  const starts = []; // where each open "(" substitution or "`" began
   let raw = "";
   let words = [];
   let word = null;
@@ -92,14 +103,18 @@ export function splitCommands(command) {
       let j = i + 1;
       let body = "";
       while (heredocs.length) {
-        const { tag, strip } = heredocs.shift();
+        const { tag, strip, quoted } = heredocs.shift();
+        let text = "";
         while (j < s.length) {
           const end = s.indexOf("\n", j);
           const line = s.slice(j, end === -1 ? s.length : end);
           body += line + "\n";
           j = end === -1 ? s.length : end + 1;
           if ((strip ? line.replace(/^\t+/, "") : line) === tag) break;
+          text += line + "\n";
         }
+        // An unquoted heredoc expands $( ) and backticks, as double quotes do.
+        if (!quoted) substitutions.push(...splitCommands(`"${text.replaceAll('"', '\\"')}"`).substitutions);
       }
       raw += c + body;
       if (stack.length) add(c + body);
@@ -113,16 +128,37 @@ export function splitCommands(command) {
       if (c !== "'" || stack.length) add(c);
       continue;
     }
+    if (c === "\\" && s[i + 1] === "\n" && top !== "'") {
+      raw += "\n";
+      i++;
+      continue;
+    }
     if (c === "\\" && i + 1 < s.length) {
       raw += s[i + 1];
       add(stack.length ? c + s[i + 1] : s[i + 1]);
       i++;
       continue;
     }
+    if (top === "`") {
+      if (c === "`") {
+        stack.pop();
+        const body = s.slice(starts.pop(), i).replace(/\\([`$\\])/g, "$1");
+        substitutions.push(...splitCommands(body).substitutions, body);
+      }
+      add(c);
+      continue;
+    }
+    if (c === "`") {
+      stack.push("`");
+      starts.push(i + 1);
+      add(c);
+      continue;
+    }
     if (top === '"') {
       if (c === '"') stack.pop();
       else if (c === "$" && s[i + 1] === "(") {
         stack.push("(");
+        starts.push(i + 2);
         raw += "(";
         add("$(");
         i++;
@@ -135,7 +171,7 @@ export function splitCommands(command) {
     if (c === "<" && s[i + 1] === "<" && s[i + 2] !== "<") {
       const m = /^<<(-?)[ \t]*(['"]?)([A-Za-z_][\w-]*)\2/.exec(s.slice(i));
       if (m) {
-        heredocs.push({ tag: m[3], strip: m[1] === "-" });
+        heredocs.push({ tag: m[3], strip: m[1] === "-", quoted: Boolean(m[2]) });
         raw += m[0].slice(1);
         if (stack.length) add(m[0]);
         else endWord();
@@ -149,15 +185,19 @@ export function splitCommands(command) {
       stack.push(c);
       continue;
     }
-    if (c === "$" && s[i + 1] === "(") {
+    // $( ), and process substitution <( ) and >( ): the shell runs what's inside.
+    if ((c === "$" || c === "<" || c === ">") && s[i + 1] === "(") {
       stack.push("(");
+      starts.push(i + 2);
       raw += "(";
-      add("$(");
+      add(`${c}(`);
       i++;
       continue;
     }
-    if (top === "(") {
-      if (c === ")") stack.pop();
+    if (top === "(" || top === "p") {
+      // A bare "(" inside a substitution (a subshell) nests: "p" closes without ending the substitution.
+      if (c === "(") stack.push("p");
+      else if (c === ")" && stack.pop() === "(") substitutions.push(s.slice(starts.pop(), i));
       add(c);
       continue;
     }
@@ -173,6 +213,7 @@ export function splitCommands(command) {
     add(c);
   }
   endPart();
+  parts.substitutions = substitutions;
   return parts;
 }
 
@@ -204,7 +245,7 @@ const branchOf = (ref) => ref.replace(/^\+/, "").replace(/^refs\/heads\//, "");
 const PUSH_VALUE_OPTS = new Set(["--repo", "--receive-pack", "--exec", "-o", "--push-option", "--signed"]);
 
 /** The branches a `git push` would update, as far as its words say. `null` stands for "every branch". */
-export function pushTargets(args, dir, current = currentBranch(dir)) {
+export function pushTargets(args, dir, current = currentBranch(dir), fromInput = false) {
   const rest = [];
   let all = false;
   let tagsOnly = false;
@@ -220,7 +261,7 @@ export function pushTargets(args, dir, current = currentBranch(dir)) {
   if (all) return null;
   const refspecs = rest.slice(1);
   if (!refspecs.length) {
-    if (tagsOnly || deleting) return [];
+    if (tagsOnly || deleting || fromInput) return [];
     return current ? [current] : [];
   }
   return refspecs.map((r) => {
@@ -318,6 +359,7 @@ function messageText(args, dir, { values, files }, raw) {
 }
 
 const deny = (reason) => ({ decision: "deny", reason });
+const keychainDeny = (what) => deny(`Blocked: ${what} prints a Keychain secret. Use the keychain-tokens helper (apply, or lookup for a tool's config), which never shows the value.`);
 
 // ---- Wiping ----
 const isDir = (p) => {
@@ -462,8 +504,18 @@ function unwrap(words) {
     else if (["sudo", "doas"].includes(basename(w[0]))) {
       w = w.slice(1);
       while (w[0]?.startsWith("-")) w = w.slice(["-u", "-g", "-C", "-h", "-p", "-U", "-r", "-t"].includes(w[0]) ? 2 : 1);
-    } else if (["command", "builtin", "exec", "nohup", "time", "noglob", "stdbuf"].includes(w[0])) w = w.slice(1).filter((x, i) => i > 0 || !x.startsWith("-"));
-    else if (w[0] === "env") w = w.slice(1).filter((x, i, a) => !(a.slice(0, i + 1).every((y) => y.startsWith("-") || y.includes("="))));
+    } else if (["!", "if", "then", "elif", "else", "while", "until", "do", "{", "("].includes(w[0])) w = w.slice(1);
+    else if (/^\(+[^(]/.test(w[0])) w = [w[0].replace(/^\(+/, ""), ...w.slice(1)];
+    else if (w[0] === "command" && /^-[pvV]*[vV]/.test(w[1] ?? "")) break; // `command -v x` looks x up, never runs it
+    else if (["command", "builtin", "exec", "nohup", "time", "noglob", "stdbuf"].includes(w[0])) w = w.slice(1).filter((x, i) => i > 0 || !x.startsWith("-"));
+    else if (basename(w[0]) === "env") {
+      w = w.slice(1);
+      while (w.length && (w[0].startsWith("-") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0]))) w = w.slice(["-u", "--unset", "-C", "--chdir"].includes(w[0]) ? 2 : 1);
+    } else if (basename(w[0]) === "xargs") {
+      w = w.slice(1);
+      // Options that take the next word as a value (GNU and BSD xargs); `--opt=value` is one word.
+      while (w[0]?.startsWith("-")) w = w.slice(["-I", "-J", "-L", "-R", "-S", "-n", "-P", "-s", "-E", "-d", "-a", "--max-args", "--max-procs", "--max-chars", "--max-lines", "--delimiter", "--arg-file", "--eof", "--replace"].includes(w[0]) ? 2 : 1);
+    }
     else if (w[0] === "nice" || w[0] === "timeout") w = w.slice(1).filter((x, i, a) => !(a.slice(0, i + 1).every((y) => y.startsWith("-") || /^\d/.test(y))));
     else break;
   }
@@ -547,7 +599,17 @@ export function check(command, cwd = process.cwd(), options = {}) {
   // Folder the next command runs in; null after a `cd` that can't be followed (relative paths are then unknown).
   let known = true;
   const vars = new Map();
-  for (const part of splitCommands(command)) {
+  const split = splitCommands(command);
+  // eval bodies already checked in this call; without it `$(eval $(eval …))` costs 2^depth.
+  const evals = options.evals ?? new Set();
+  if (options.nested) split.substitutions = [];
+  // What a substitution runs is checked like any command: `T=$(security … -w)` hands the value to the agent too.
+  // Nested substitutions are in the list too, so the recursion is one level deep at most per entry.
+  for (const inner of split.substitutions) {
+    const result = check(inner, cwd, { ...options, nested: true, evals });
+    if (result?.decision === "deny") return result;
+  }
+  for (const part of split) {
     const { raw } = part;
     let first = part.words;
     // A subshell or group: `(rm -rf .)`, `{ rm -rf .; }`.
@@ -572,6 +634,15 @@ export function check(command, cwd = process.cwd(), options = {}) {
         known = true;
       }
       continue;
+    }
+    const keychain = keychainRead(words, command);
+    if (keychain) return keychainDeny(keychain);
+    // `eval` runs its words as a command.
+    const evalKey = `${known ? dir : cwd}\n${words.slice(1).join(" ")}`;
+    if (words[0] === "eval" && words.length > 1 && !evals.has(evalKey)) {
+      evals.add(evalKey);
+      const inner = check(words.slice(1).join(" "), known ? dir : cwd, { ...options, nested: false, evals });
+      if (inner?.decision === "deny") return inner;
     }
     const pub = publishes(words);
     if (pub) {
@@ -613,7 +684,9 @@ export function check(command, cwd = process.cwd(), options = {}) {
     const to = switchedTo(call.sub, call.args, call.dir);
     if (to) switched.set(call.dir, to);
     if (call.sub === "push") {
-      const targets = pushTargets(call.args, call.dir, branchIn(call.dir));
+      // Through xargs the refspecs come from input, so only a protected branch named here counts.
+      const viaXargs = first.slice(0, first.length - words.length).some((x) => basename(x) === "xargs");
+      const targets = pushTargets(call.args, call.dir, branchIn(call.dir), viaXargs);
       const hit = targets === null ? "every branch" : targets.find((t) => PROTECTED.includes(t));
       if (hit) return deny(`Blocked: git push to ${hit}. Push a feature branch and open a PR instead.`);
     }
@@ -745,6 +818,48 @@ export function checkTool(name, input = {}, self = selfEmails()) {
   if (!others.length && !read.bad) return { decision: "allow", reason: "Email to the owner only." };
   const parts = [others.length && others.join(", "), read.bad && `${read.bad} recipient${read.bad === 1 ? "" : "s"} it couldn't read`].filter(Boolean);
   return { decision: "ask", reason: `Email to someone other than the owner (${parts.join("; ")}). The owner approves it first.` };
+}
+
+/** Options of `security find-*-password` that take a value: their letter ends a joined cluster such as `-sw`. */
+const KEYCHAIN_VALUES = { "find-generic-password": "acCDGjls", "find-internet-password": "acCdDjlpPrst" };
+
+/**
+ * A `security` call that prints a Keychain secret (#220), as text for the reason, or null. `whole` is the full command,
+ * for interactive mode (`security -i`, or no subcommand), where the subcommands arrive on stdin.
+ */
+export function keychainRead(words, whole = "") {
+  if (basename(words[0] ?? "") !== "security") return null;
+  let i = 1;
+  let interactive = false;
+  let help = false;
+  while (i < words.length && /^-[A-Za-z]/.test(words[i])) {
+    const f = words[i];
+    // -i, or -p (an interactive prompt), reads subcommands from stdin; -h only prints help.
+    if (/^-[hlqv]*[ip]/.test(f)) interactive = true;
+    if (f.includes("h")) help = true;
+    i += /^-[hilqv]*p$/.test(f) ? 2 : 1;
+  }
+  const sub = words[i];
+  if (help && sub === undefined) return null;
+  if (interactive || sub === undefined) {
+    return /\b(find-(generic|internet)-password|dump-keychain)\b/.test(whole) ? "interactive security with a Keychain read" : null;
+  }
+  if (sub === "dump-keychain") return "security dump-keychain";
+  const values = KEYCHAIN_VALUES[sub];
+  if (!values) return null;
+  for (let j = i + 1; j < words.length; j++) {
+    const a = words[j];
+    if (a === "--") break;
+    if (!/^-[A-Za-z]/.test(a)) continue;
+    for (let k = 1; k < a.length; k++) {
+      if (a[k] === "w" || a[k] === "g") return `security ${sub} -${a[k]}`;
+      if (values.includes(a[k])) {
+        if (k === a.length - 1) j++; // the value is the next word
+        break;
+      }
+    }
+  }
+  return null;
 }
 
 /** `gh` commands that make something public: they ask first. */
