@@ -237,6 +237,14 @@ test("without git, env: refuses rather than guessing the file is safe", () => {
   assert.equal(r.code, 1);
   assert.match(r.err, /git isn't available/);
   assert.ok(!existsSync(join(s.dir, "p", ".env")));
+  // A git that runs but fails (a shim, say) is refused too.
+  const broken = join(s.dir, "broken-git");
+  mkdirSync(broken);
+  writeFileSync(join(broken, "git"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  const shim = s.cli(["apply", "resend/api", "--to", `env:${join(s.dir, "p", ".env")}:K`], { extra: { PATH: `${broken}:${fakes}:${dirname(process.execPath)}:/bin` } });
+  assert.equal(shim.code, 1);
+  assert.match(shim.err, /git didn't answer/);
+  assert.ok(!existsSync(join(s.dir, "p", ".env")));
 });
 
 test("a corrupt index, --to on save, and a failed clipboard clear are each reported", () => {

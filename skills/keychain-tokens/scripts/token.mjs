@@ -232,7 +232,10 @@ export function checkEnvFile(path) {
     if (r.error) throw new TokenError("git isn't available, so whether the file is ignored can't be checked.");
     return r;
   };
-  if (git("rev-parse", "--is-inside-work-tree").stdout?.trim() !== "true") return { path: real, why: "outside a repository" };
+  // git exits 128 outside a repository; any other failure (a broken git or a shim) can't vouch for the file.
+  const inside = git("rev-parse", "--is-inside-work-tree");
+  if (inside.status === 128) return { path: real, why: "outside a repository" };
+  if (inside.status !== 0 || inside.stdout?.trim() !== "true") throw new TokenError("git didn't answer, so whether the file is ignored can't be checked.");
   if (git("ls-files", "--error-unmatch", "--", real).status === 0) throw new TokenError(`${path} is tracked by git; put the token in a git-ignored file.`);
   if (git("check-ignore", "-q", "--", real).status !== 0) throw new TokenError(`${path} isn't git-ignored; add it to .gitignore first.`);
   return { path: real, why: "git-ignored" };
