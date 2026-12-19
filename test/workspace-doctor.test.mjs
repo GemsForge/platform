@@ -104,3 +104,14 @@ test("on the work profile the doctor names no brand skill", async () => {
   assert.ok(![...facts.skills.claude, ...facts.skills.codex].some((n) => n.startsWith("gemsforge-")));
   assert.ok(facts.skills.claude.includes("workspace-doctor"));
 });
+
+test("the skill ships 2–3 test prompts in skill-creator's case-folder layout", () => {
+  const evals = join(root, "skills/workspace-doctor/evals");
+  const cases = readdirSync(evals);
+  assert.ok(cases.length >= 2 && cases.length <= 3, `${cases.length} cases`);
+  for (const name of cases) {
+    assert.match(readFileSync(join(evals, name, "case.yaml"), "utf8"), new RegExp(`^schema_version: "1.1"\\nname: ${name}\\n`));
+    assert.match(readFileSync(join(evals, name, "prompt.md"), "utf8"), /^---\n[\s\S]*?\n---\n\n\S/);
+    assert.ok(readdirSync(join(evals, name, "graders")).length >= 1);
+  }
+});
