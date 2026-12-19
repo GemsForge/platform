@@ -8,8 +8,16 @@
 # backup.
 #
 # What it sets up:
-#   - Your workspace folder ("My AI Workspace" in your home folder) with folders
-#     for Taxes, Home, Real estate, Shop, Content, Personal and To sort.
+#   - Your workspace folder ("My AI Workspace" in your home folder) with the
+#     folders for your workspace type:
+#       personal  Taxes, Home, Real estate, Shop, Content, Personal
+#       business  Ownership and compliance, Brand kit, Templates, Business
+#                 knowledge, Clients, Products and services, Marketing, Tools
+#       both      all of them
+#     Every type also gets Projects and To sort. The type is remembered in
+#     "My workspace type.txt" in the workspace; a later run without a choice
+#     keeps it. A new computer without a choice gets "personal".
+#   - "My filing system" in the workspace: what goes in which folder.
 #   - Your rules (AGENTS.md) in the workspace and in Codex's home folder
 #     (~/.codex), so Codex follows them in every chat.
 #   - "How my AI helper is set up" in the workspace: where everything lives
@@ -18,7 +26,8 @@
 #   - A starter project in My AI Workspace/Projects (added only when missing).
 #
 # Double-click "Start Setup (Mac).command" in the kit folder to run it.
-# Options (for tests): --home <folder>  --workspace <name>  --no-pause
+# Options: --type personal|business|both   (which folders to make)
+# For tests: --home <folder>  --workspace <name>  --no-pause
 # Works with the bash that comes with macOS (3.2) and newer.
 
 set -u
@@ -26,11 +35,13 @@ set -u
 HOME_DIR="$HOME"
 WORKSPACE_NAME="My AI Workspace"
 NO_PAUSE=0
+TYPE_CHOICE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --home) HOME_DIR="${2:-}"; shift 2 ;;
     --workspace) WORKSPACE_NAME="${2:-}"; shift 2 ;;
     --no-pause) NO_PAUSE=1; shift ;;
+    --type) TYPE_CHOICE="$(printf '%s' "${2:-}" | tr '[:upper:]' '[:lower:]')"; shift 2 ;;
     *) shift ;;
   esac
 done
@@ -41,6 +52,13 @@ LOGO="$KIT_ROOT/setup/gemsforge-logo.png"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 DOWNLOAD_URL="https://learn.chatgpt.com/docs/app"
 SUMMARY=""
+# The top-level folders of each workspace type, separated by "|". Every type
+# also gets the shared ones. "My filing system.md" describes each folder; a
+# test keeps that file, this list and Setup-MyAI.ps1 the same.
+PERSONAL_FOLDERS="Taxes|Home|Real estate|Shop|Content|Personal"
+BUSINESS_FOLDERS="Ownership and compliance|Brand kit|Templates|Business knowledge|Clients|Products and services|Marketing|Tools"
+SHARED_FOLDERS="Projects|To sort|To sort/To delete"
+TYPE_FILE="My workspace type.txt"
 
 # Explains an error in plain words and keeps the window open, then stops.
 fail() {
@@ -112,6 +130,10 @@ copy_kit_file() {
 
 [ -f "$KIT_DIR/AGENTS.md" ] || fail "The kit files are missing. Keep Setup-MyAI.sh next to the 'codex' folder it came with."
 [ -n "$HOME_DIR" ] && [ -d "$HOME_DIR" ] || fail "Couldn't find your home folder ($HOME_DIR)."
+case "$TYPE_CHOICE" in
+  ""|personal|business|both) ;;
+  *) fail "I don't know the workspace type '$TYPE_CHOICE'. Use personal, business or both." ;;
+esac
 
 echo ""
 echo "  =========================================================="
@@ -159,13 +181,48 @@ fi
 # Step 2: workspace folders.
 show_step 2 "Make your workspace folder, '$WORKSPACE_NAME'"
 WORKSPACE="$HOME_DIR/$WORKSPACE_NAME"
-for name in "Taxes" "Home" "Real estate" "Shop" "Content" "Personal" "To sort" "To sort/To delete"; do
+# The workspace type: what was asked for now, else what an earlier run
+# remembered, else personal. Only one of the three words counts as remembered.
+REMEMBERED=""
+if [ -f "$WORKSPACE/$TYPE_FILE" ]; then
+  REMEMBERED="$(head -n 1 "$WORKSPACE/$TYPE_FILE" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
+  case "$REMEMBERED" in personal|business|both) ;; *) REMEMBERED="" ;; esac
+fi
+WORKSPACE_TYPE="${TYPE_CHOICE:-${REMEMBERED:-personal}}"
+if [ -z "$TYPE_CHOICE" ] && [ "$NO_PAUSE" -eq 0 ]; then
+  case "$WORKSPACE_TYPE" in business) current="Business" ;; both) current="Both" ;; *) current="Personal" ;; esac
+  choice="$(dialog "What is this workspace for?
+
+Personal: my own taxes, home, real estate, shop, content and personal files.
+Business: my business files and my clients' files.
+Both: all of them.
+
+You can change this later by running the setup again. Folders are only ever added, never removed." "Personal
+Business
+Both" "$current")"
+  case "$choice" in Personal) WORKSPACE_TYPE="personal" ;; Business) WORKSPACE_TYPE="business" ;; Both) WORKSPACE_TYPE="both" ;; esac
+fi
+case "$WORKSPACE_TYPE" in
+  personal) FOLDERS="$PERSONAL_FOLDERS|$SHARED_FOLDERS" ;;
+  business) FOLDERS="$BUSINESS_FOLDERS|$SHARED_FOLDERS" ;;
+  *) FOLDERS="$PERSONAL_FOLDERS|$BUSINESS_FOLDERS|$SHARED_FOLDERS" ;;
+esac
+OLD_IFS="$IFS"; IFS="|"
+for name in $FOLDERS; do
   if [ ! -d "$WORKSPACE/$name" ]; then
     mkdir -p "$WORKSPACE/$name" || fail "Couldn't make the folder $WORKSPACE/$name."
     note "Made folder: $WORKSPACE/$name"
   fi
 done
+IFS="$OLD_IFS"
+# Remember the type for the next run and for "Check my setup". One word, so
+# anyone can read it. Written only when it changed.
+if [ "$REMEMBERED" != "$WORKSPACE_TYPE" ]; then
+  printf '%s\n' "$WORKSPACE_TYPE" > "$WORKSPACE/$TYPE_FILE" || fail "Couldn't save your workspace type."
+  note "Remembered your workspace type ($WORKSPACE_TYPE): $WORKSPACE/$TYPE_FILE"
+fi
 show_done "Your workspace is at: $WORKSPACE"
+echo "  Workspace type: $WORKSPACE_TYPE. I only add folders; I never remove one."
 echo "  This is the one folder Codex works in. Find it in Finder under your name."
 
 # Step 3: rules.
@@ -176,6 +233,9 @@ copy_kit_file "$KIT_DIR/AGENTS.md" "$HOME_DIR/.codex/AGENTS.md"
 # replaces it and keeps the old copy as a backup.
 SETUP_GUIDE="How my AI helper is set up.md"
 copy_kit_file "$KIT_DIR/$SETUP_GUIDE" "$WORKSPACE/$SETUP_GUIDE"
+# The filing map Codex reads before it files anything. Kit-owned too.
+FILING_MAP="My filing system.md"
+copy_kit_file "$KIT_DIR/$FILING_MAP" "$WORKSPACE/$FILING_MAP"
 show_done "Codex has your rules."
 echo "  In every chat it will use plain words, ask before it changes or sends anything,"
 echo "  and keep your private things private."
@@ -195,17 +255,34 @@ done
 show_done "Codex has your 8 job skills."
 
 # Step 5: a starter project (added only when missing; never replaces your notes).
+# A starter file is added only when its top folder belongs to your workspace
+# type. The note in Clients is the kit's own (it holds the rules for client
+# files), so a newer kit replaces it and keeps the old copy as a backup.
 show_step 5 "Set up your first project"
 if [ -d "$KIT_DIR/workspace" ]; then
   while IFS= read -r file; do
-    [ -n "$file" ] && add_kit_file "$file" "$WORKSPACE/${file#"$KIT_DIR/workspace/"}"
+    [ -n "$file" ] || continue
+    relative="${file#"$KIT_DIR/workspace/"}"
+    case "|$FOLDERS|" in *"|${relative%%/*}|"*) ;; *) continue ;; esac
+    if [ "$relative" = "Clients/Read me first.md" ]; then
+      copy_kit_file "$file" "$WORKSPACE/$relative"
+    else
+      add_kit_file "$file" "$WORKSPACE/$relative"
+    fi
   done <<EOF
 $(find "$KIT_DIR/workspace" -type f)
 EOF
 fi
 show_done "Your first project is ready in: $WORKSPACE/Projects"
 echo "  It has a project note for Codex to read, and a short guide called 'How projects work'."
-echo "  You also get an empty accounts list in Personal and a shop catalog in Shop. Codex keeps them up to date."
+case "$WORKSPACE_TYPE" in
+  business) ;;
+  *) echo "  You also get an empty accounts list in Personal and a shop catalog in Shop. Codex keeps them up to date." ;;
+esac
+case "$WORKSPACE_TYPE" in
+  personal) ;;
+  *) echo "  Your Clients folder has a note called 'Read me first'. Read it before you put a client's file there." ;;
+esac
 
 # Step 6: first steps.
 show_step 6 "Try it"

@@ -12,7 +12,11 @@ const skillsDir = join(codex, ".agents", "skills");
 const skills = readdirSync(skillsDir);
 const expected = ["connect-accounts", "facebook-merchant", "home-owner", "organize-workspace", "real-estate", "secure-digital-life", "tax-paperwork", "tiktok-content"];
 const setupGuide = "How my AI helper is set up.md";
-const kitText = () => [join(codex, "AGENTS.md"), join(codex, setupGuide), join(kit, "README.md"), join(kit, "Setup-MyAI.ps1"), join(kit, "Setup-MyAI.sh"), join(kit, "setup", "Setup-Window.ps1"), join(kit, "setup", "SetupOutput.ps1"), ...skills.map((s) => join(skillsDir, s, "SKILL.md"))]
+// PLAT-240: the filing map, the note in Clients and the one-word file that remembers the workspace type.
+const filingMap = "My filing system.md";
+const clientsNote = join("Clients", "Read me first.md");
+const typeFile = "My workspace type.txt";
+const kitText = () => [join(codex, "AGENTS.md"), join(codex, setupGuide), join(codex, filingMap), join(codex, "workspace", clientsNote), join(kit, "installer", "windows", "info-before.txt"), join(kit, "README.md"), join(kit, "Setup-MyAI.ps1"), join(kit, "Setup-MyAI.sh"), join(kit, "setup", "Setup-Window.ps1"), join(kit, "setup", "SetupOutput.ps1"), ...skills.map((s) => join(skillsDir, s, "SKILL.md"))]
   .map((f) => [f, readFileSync(f, "utf8")]);
 
 test("the kit has the rules file and one skill per job", () => {
@@ -57,7 +61,7 @@ test("the kit has one version, and the rules and both installer builds carry it"
 
 test("the rules state the purpose, keep things in files and fit on one screen", () => {
   const rules = readFileSync(join(codex, "AGENTS.md"), "utf8");
-  assert.match(rules.split("\n## ")[0], /\*\*What this workspace is for:\*\* .+ don't belong here\./, "purpose comes before the first section");
+  assert.match(rules.split("\n## ")[0], /\*\*What this workspace is for:\*\* my own .+ my clients' files \(only in `Clients`\)\. If you see anyone else's private files outside `Clients`, tell me and leave them alone\./, "purpose comes before the first section");
   assert.match(rules, /\n- \*\*Files, not memory:\*\* .+ offer to save it in a file in the folder it belongs to/);
   // Saving to files never outranks the safety rules: no secrets, nothing copied out of the private folders unasked.
   assert.match(rules, /\n- \*\*Safety comes first:\*\* .+ Never save a secret, and don't copy from my private folders unless I ask\./);
@@ -98,7 +102,7 @@ test("the setup guide names the places the setup scripts and installers really u
   // Every skill and workspace folder the check-up lists is one the kit really makes.
   for (const name of expected) assert.ok(guide.includes("`" + name + "`"), name);
   for (const folder of ["Taxes", "Home", "Real estate", "Shop", "Content", "Personal", "Projects", "To sort"]) assert.ok(guide.includes(folder), folder);
-  assert.match(guide, /Codex only looks\. It changes nothing\. It doesn't open or list the files inside Taxes, Home, Real estate or Personal/);
+  assert.match(guide, /Codex only looks\. It changes nothing\. It doesn't open or list the files inside Taxes, Home, Real estate, Personal or Clients/);
   // Claims about the installers: the backup name, the Mac's home-only install, the app's name in Windows Settings.
   assert.ok(guide.includes("`.backup-`"));
   for (const script of [ps1, sh]) assert.match(script, /\.backup-/);
@@ -338,4 +342,184 @@ test("the walkthrough offers Windows or Mac and names both launchers", () => {
   assert.match(page, /Start Setup \(Mac\)/);
   assert.match(page, /'Computer: '/, "the notes say which computer");
   for (const f of ["Start Setup (Windows).cmd", "Start Setup (Mac).command"]) assert.ok(existsSync(join(kit, f)), f);
+});
+
+// PLAT-240: a filing system that fits the workspace. Setup takes a workspace type (personal, business or both),
+// makes only that type's top-level folders, and remembers the choice in the workspace.
+const quoted = (text) => [...text.matchAll(/'([^']+)'/g)].map((m) => m[1]);
+const folderLists = () => {
+  const sh = readFileSync(join(kit, "Setup-MyAI.sh"), "utf8");
+  const ps1 = readFileSync(join(kit, "Setup-MyAI.ps1"), "utf8");
+  const fromSh = (name) => sh.match(new RegExp(`^${name}_FOLDERS="([^"]+)"$`, "m"))[1].split("|");
+  const fromPs1 = (name) => quoted(ps1.match(new RegExp(`^\\$${name}Folders = @\\((.+)\\)$`, "m"))[1]);
+  const lists = { personal: fromSh("PERSONAL"), business: fromSh("BUSINESS"), shared: fromSh("SHARED") };
+  assert.deepEqual({ personal: fromPs1("Personal"), business: fromPs1("Business"), shared: fromPs1("Shared") }, lists, "Windows and Mac make the same folders");
+  return lists;
+};
+const lists = folderLists();
+const topLevel = (names) => names.filter((n) => !n.includes("/")).sort();
+const foldersOf = { personal: topLevel([...lists.personal, ...lists.shared]), business: topLevel([...lists.business, ...lists.shared]), both: topLevel([...lists.personal, ...lists.business, ...lists.shared]) };
+const filesOf = {
+  personal: [join("Personal", "My accounts.csv"), join("Shop", "Catalog.csv")],
+  business: [clientsNote],
+  both: [join("Personal", "My accounts.csv"), join("Shop", "Catalog.csv"), clientsNote],
+};
+const madeFolders = (home) => readdirSync(join(home, "My AI Workspace"), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort();
+const snapshot = (dir) => readdirSync(dir, { recursive: true }).map(String).sort();
+
+test("the folder lists are the owner's base areas, and personal is today's folders", () => {
+  assert.deepEqual(lists.personal, ["Taxes", "Home", "Real estate", "Shop", "Content", "Personal"]);
+  assert.deepEqual(lists.business, ["Ownership and compliance", "Brand kit", "Templates", "Business knowledge", "Clients", "Products and services", "Marketing", "Tools"]);
+  assert.deepEqual(lists.shared, ["Projects", "To sort", "To sort/To delete"]);
+  // The paths the 8 skills use keep their names.
+  const rules = readFileSync(join(codex, "AGENTS.md"), "utf8");
+  for (const path of ["Personal/My accounts.csv", "Shop/Catalog.csv", "To sort/To delete"]) assert.ok(rules.includes("`" + path + "`"), path);
+});
+
+test("the filing map names every folder the setup makes and no other", () => {
+  const map = readFileSync(join(codex, filingMap), "utf8");
+  const section = (title) => map.split("\n## ").find((part) => part.startsWith(title + "\n"));
+  const rows = (title) => [...section(title).matchAll(/^\| `([^`]+)` \| (.+) \|$/gm)].map((m) => m[1]);
+  assert.deepEqual(rows("Personal areas"), lists.personal);
+  assert.deepEqual(rows("Business areas"), lists.business);
+  assert.deepEqual(rows("Every workspace"), lists.shared);
+  // Every folder says what belongs in it, and no other table names a folder.
+  const all = [...map.matchAll(/^\| `([^`]+)` \| (.+) \|$/gm)];
+  assert.equal(all.length, lists.personal.length + lists.business.length + lists.shared.length);
+  for (const [, name, what] of all) assert.ok(what.trim().length > 20, `${name}: says what belongs there`);
+  for (const title of ["Where a new file goes", "Naming files", "When to add a subfolder", "My clients' files", "Never", "Example"]) assert.ok(section(title), title);
+  assert.match(map, /\*\*Date first:\*\* .+`2026-12-15 repair quote\.pdf`/);
+  assert.match(map, /\*\*The third of a kind:\*\* /);
+  assert.match(map, /\*\*One per client:\*\* a client's folder is made when the first file for that client arrives/);
+  assert.match(map, /\*\*Never without my yes:\*\* Codex never moves, renames or deletes my files or folders until/);
+  assert.ok(map.includes("`" + typeFile + "`"), "the map says where the type is remembered");
+  // The setup guide lists the same folders for each type.
+  const guide = readFileSync(join(codex, setupGuide), "utf8");
+  assert.ok(guide.includes(`| **personal** | ${lists.personal.join(", ")} |`), "guide: personal folders");
+  assert.ok(guide.includes(`| **business** | ${lists.business.join(", ")} |`), "guide: business folders");
+  assert.ok(guide.includes("`" + typeFile + "`"));
+  assert.match(guide, /\*\*Folders:\*\* Codex compares the top of my workspace with the table for my type, plus Projects and To sort, and names each folder that is missing/);
+  // Both setups install the map, and the rules and the organizing skill send Codex to it.
+  for (const f of ["Setup-MyAI.ps1", "Setup-MyAI.sh"]) assert.ok(readFileSync(join(kit, f), "utf8").includes(filingMap), f);
+  assert.match(readFileSync(join(codex, "AGENTS.md"), "utf8"), /\n- \*\*Where files go:\*\* .+read `My filing system\.md` in my workspace and follow it\./);
+  assert.match(readFileSync(join(skillsDir, "organize-workspace", "SKILL.md"), "utf8"), /\n1\. Read `My filing system\.md` in my workspace first\./);
+});
+
+test("clients' files have one folder and three rules, and the old rule is gone", () => {
+  const rules = readFileSync(join(codex, "AGENTS.md"), "utf8");
+  for (const [file, text] of kitText()) assert.doesNotMatch(text, /clients' documents and anyone else's private files don't belong here/i, file);
+  assert.doesNotMatch(rules, /don't belong here/);
+  assert.match(rules, /\n- \*\*Sensitive folders:\*\* treat anything in `Taxes`, `Home`, `Real estate` and `Clients`,/);
+  assert.match(rules, /\n- \*\*Client files, ask before opening:\*\* open a file in `Clients` only when I name that client or that file in my request\./);
+  assert.match(rules, /\n- \*\*Client files stay in `Clients`:\*\* never copy anything from a client's file into another folder, a summary, a note or a project unless I ask\./);
+  assert.match(rules, /\n- \*\*Client files are never sent or deleted:\*\* never email, upload, share or delete a client's file/);
+  // The note in Clients repeats the three in her words, with the ChatGPT setting as her own step.
+  const note = readFileSync(join(codex, "workspace", clientsNote), "utf8");
+  const guide = readFileSync(join(codex, setupGuide), "utf8");
+  for (const label of ["**Ask before opening:**", "**It stays in the folder:**", "**Never sent, never deleted:**"]) assert.ok(note.includes(label), label);
+  for (const [name, text] of [["note", note], ["guide", guide]]) {
+    assert.match(text, /I turn off \*\*Improve the model for everyone\*\*/, `${name}: names the setting`);
+    assert.match(text, /\*\*Settings\*\*, then \*\*Data controls\*\*/, `${name}: says where it is`);
+    assert.match(text, /Codex can't see or change this setting/, `${name}: it is her step`);
+  }
+  assert.match(guide, /\*\*Client setting:\*\* .+ It can't check that for me\./);
+});
+
+const runMacType = (home, type) => spawnSync("bash", [join(kit, "Setup-MyAI.sh"), "--home", home, "--no-pause", ...(type ? ["--type", type] : [])], { encoding: "utf8" });
+const runType = (home, type) => spawnSync(pwsh, ["-NoProfile", "-File", join(kit, "Setup-MyAI.ps1"), "-HomeDir", home, "-NoPause", ...(type ? ["-WorkspaceType", type] : [])], { encoding: "utf8" });
+
+// The same checks for the Mac script and the Windows script.
+for (const [system, setup, skip] of [["Mac", runMacType, false], ["Windows", runType, !pwsh && "PowerShell not installed"]]) {
+  test(`${system} setup makes exactly the folders of each workspace type, and a second run changes nothing`, { skip }, () => {
+    for (const type of ["personal", "business", "both"]) {
+      const home = mkdtempSync(join(tmpdir(), "gf-client-type-"));
+      const first = setup(home, type);
+      assert.equal(first.status, 0, first.stderr);
+      const ws = join(home, "My AI Workspace");
+      assert.deepEqual(madeFolders(home), foldersOf[type], type);
+      assert.ok(existsSync(join(ws, "To sort", "To delete")), `${type}: To delete`);
+      assert.equal(readFileSync(join(ws, typeFile), "utf8"), type + "\n");
+      for (const f of ["AGENTS.md", setupGuide, filingMap, join("Projects", "My first project", "Project note.md"), ...filesOf[type]]) assert.ok(existsSync(join(ws, f)), `${type}: ${f}`);
+      for (const f of filesOf.both.filter((x) => !filesOf[type].includes(x))) assert.ok(!existsSync(join(ws, f)), `${type}: no ${f}`);
+      const before = snapshot(home);
+      // A run without a choice keeps the remembered type.
+      const second = setup(home);
+      assert.equal(second.status, 0, second.stderr);
+      assert.doesNotMatch(second.stdout, /Added:|Updated|Made folder|Remembered/, type);
+      assert.match(second.stdout, new RegExp(`Workspace type: ${type}\\.`));
+      assert.deepEqual(snapshot(home), before, `${type}: second run changes nothing`);
+    }
+  });
+
+  test(`${system} setup without a choice makes today's folders, widening only adds, narrowing removes nothing`, { skip }, () => {
+    const home = mkdtempSync(join(tmpdir(), "gf-client-type-"));
+    const ws = join(home, "My AI Workspace");
+    assert.equal(setup(home).status, 0);
+    assert.deepEqual(madeFolders(home), ["Content", "Home", "Personal", "Projects", "Real estate", "Shop", "Taxes", "To sort"]);
+    assert.equal(readFileSync(join(ws, typeFile), "utf8"), "personal\n");
+    // Her own files and an extra folder of hers.
+    writeFileSync(join(ws, "Taxes", "2026-01-15 synthetic form.txt"), "mine\n");
+    mkdirSync(join(ws, "My own folder"));
+    writeFileSync(join(ws, "Personal", "My accounts.csv"), "my list\n");
+    const before = snapshot(home);
+    const wider = setup(home, "both");
+    assert.equal(wider.status, 0, wider.stderr);
+    const after = snapshot(home);
+    for (const path of before) assert.ok(after.includes(path), `kept: ${path}`);
+    const added = after.filter((path) => !before.includes(path));
+    assert.deepEqual(added, [...lists.business, clientsNote].map((path) => join("My AI Workspace", path)).sort(), "only the business folders and the Clients note are new");
+    assert.equal(readFileSync(join(ws, typeFile), "utf8"), "both\n");
+    assert.equal(readFileSync(join(ws, "Taxes", "2026-01-15 synthetic form.txt"), "utf8"), "mine\n");
+    assert.equal(readFileSync(join(ws, "Personal", "My accounts.csv"), "utf8"), "my list\n");
+    // Narrowing changes the remembered word and nothing else.
+    const narrower = setup(home, "business");
+    assert.equal(narrower.status, 0, narrower.stderr);
+    assert.deepEqual(snapshot(home), after);
+    assert.equal(readFileSync(join(ws, typeFile), "utf8"), "business\n");
+    // A word that isn't a type is refused before anything changes.
+    const wrong = setup(home, "office");
+    assert.notEqual(wrong.status, 0);
+    assert.match(wrong.stdout + wrong.stderr, /Something went wrong: I don't know the workspace type 'office'/);
+    assert.deepEqual(snapshot(home), after);
+  });
+
+  test(`${system} setup replaces the filing map and the Clients note from a newer kit and keeps the old copies`, { skip }, () => {
+    const home = mkdtempSync(join(tmpdir(), "gf-client-type-"));
+    const ws = join(home, "My AI Workspace");
+    assert.equal(setup(home, "business").status, 0);
+    const mine = join(ws, "Clients", "Sample Client", "2026-02-10 synthetic file.txt");
+    mkdirSync(join(ws, "Clients", "Sample Client"));
+    writeFileSync(mine, "a client's file\n");
+    for (const file of [filingMap, clientsNote]) writeFileSync(join(ws, file), "an older copy\n");
+    assert.equal(setup(home).status, 0);
+    for (const [file, from] of [[filingMap, join(codex, filingMap)], [clientsNote, join(codex, "workspace", clientsNote)]]) {
+      assert.equal(readFileSync(join(ws, file), "utf8"), readFileSync(from, "utf8"), file);
+      const dir = join(ws, file, "..");
+      const backups = readdirSync(dir).filter((f) => f.startsWith(file.split(/[\\/]/).pop() + ".backup-"));
+      assert.equal(backups.length, 1, `${file}: one backup`);
+      assert.equal(readFileSync(join(dir, backups[0]), "utf8"), "an older copy\n");
+    }
+    assert.equal(readFileSync(mine, "utf8"), "a client's file\n");
+  });
+}
+
+test("every way into the setup can pass the workspace type", () => {
+  const window = readFileSync(join(kit, "setup", "Setup-Window.ps1"), "utf8");
+  for (const name of ["TypePersonal", "TypeBusiness", "TypeBoth"]) assert.match(window, new RegExp(`<RadioButton x:Name="${name}" GroupName="WorkspaceType"`), name);
+  assert.match(window, /-NoPause -WorkspaceType \{1\}" -f .+, \(Get-ChosenType\)/);
+  assert.ok(window.includes(typeFile), "the window starts on the remembered type");
+  const iss = readFileSync(join(kit, "installer", "windows", "MyAIKit.iss"), "utf8");
+  assert.match(iss, /CreateInputOptionPage\(wpInfoBefore, 'What is this workspace for\?'/);
+  assert.match(iss, /\{param:WORKSPACETYPE\|\}/);
+  assert.match(iss, /' -WorkspaceType ' \+ WorkspaceType/);
+  assert.ok(iss.includes(typeFile));
+  // Mac: the launcher's dialog asks; the installer can't, so its kit copy carries the launcher for a later run.
+  const sh = readFileSync(join(kit, "Setup-MyAI.sh"), "utf8");
+  assert.match(sh, /--type\) TYPE_CHOICE=/);
+  assert.match(sh, /"Personal\nBusiness\nBoth" "\$current"/);
+  assert.match(readFileSync(join(kit, "installer", "mac", "build-pkg.sh"), "utf8"), /cp "\$KIT\/Setup-MyAI\.sh" "\$KIT\/Start Setup \(Mac\)\.command" /);
+  const guide = readFileSync(join(codex, setupGuide), "utf8");
+  assert.match(guide, /\*\*The Mac installer doesn't ask:\*\* it keeps my remembered type\./);
+  // Windows PowerShell 5.1 reads a script without a byte order mark as ANSI, so the classic setup stays plain ASCII.
+  assert.doesNotMatch(readFileSync(join(kit, "Setup-MyAI.ps1"), "utf8"), /[^\x00-\x7f]/);
 });

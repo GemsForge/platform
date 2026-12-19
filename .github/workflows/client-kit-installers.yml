@@ -39,8 +39,11 @@ jobs:
         shell: pwsh
         run: |
           $exe = "dist\client-kit\GemsForge-My-AI-Kit-Setup.exe"
-          function Install-Kit($n) {
-            $p = Start-Process $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=$env:RUNNER_TEMP\install-$n.log" -Wait -PassThru
+          # $type: a workspace type to pass as /WORKSPACETYPE=; without it the setup keeps the remembered type.
+          function Install-Kit($n, $type) {
+            $installArgs = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=$env:RUNNER_TEMP\install-$n.log")
+            if ($type) { $installArgs += "/WORKSPACETYPE=$type" }
+            $p = Start-Process $exe -ArgumentList $installArgs -Wait -PassThru
             $log = "$env:RUNNER_TEMP\install-$n.log"
             if ($p.ExitCode -ne 0) { Get-Content $log; throw "Install $n exit code $($p.ExitCode)" }
             # Silent installs hide the error box, so check the setup script's own result too.
@@ -52,6 +55,7 @@ jobs:
             $need = @(
               (Join-Path $ws 'Taxes'), (Join-Path $ws 'To sort\To delete'), (Join-Path $ws 'AGENTS.md'),
               (Join-Path $ws 'Projects\How projects work.md'), (Join-Path $ws 'How my AI helper is set up.md'),
+              (Join-Path $ws 'My filing system.md'), (Join-Path $ws 'My workspace type.txt'),
               (Join-Path $env:USERPROFILE '.codex\AGENTS.md'))
             foreach ($p in $need) { if (-not (Test-Path -LiteralPath $p)) { throw "Missing: $p" } }
             $skills = @(Get-ChildItem (Join-Path $env:USERPROFILE '.agents\skills') -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') })
@@ -61,20 +65,69 @@ jobs:
             if (-not (Select-String -LiteralPath (Join-Path $env:USERPROFILE '.codex\AGENTS.md') -SimpleMatch -Pattern "version $kitVersion" -Quiet)) { throw "The installed rules don't name kit version $kitVersion" }
             Write-Host "OK: workspace, rules and $($skills.Count) skills in place"
           }
+          # The workspace's top-level folders must be exactly those of its type (PLAT-240).
+          $personal = 'Taxes','Home','Real estate','Shop','Content','Personal'
+          $business = 'Ownership and compliance','Brand kit','Templates','Business knowledge','Clients','Products and services','Marketing','Tools'
+          function Test-Folders($type) {
+            $ws = Join-Path $env:USERPROFILE 'My AI Workspace'
+            $want = @('Projects','To sort')
+            if ($type -ne 'business') { $want += $personal }
+            if ($type -ne 'personal') { $want += $business }
+            $have = @(Get-ChildItem -LiteralPath $ws -Directory | ForEach-Object { $_.Name })
+            $diff = Compare-Object ($want | Sort-Object) ($have | Sort-Object)
+            if ($diff) { $diff | Format-Table | Out-String | Write-Host; throw "Folders don't match workspace type $type" }
+            $word = (Get-Content -LiteralPath (Join-Path $ws 'My workspace type.txt') -Raw).Trim()
+            if ($word -ne $type) { throw "Remembered workspace type is '$word', expected '$type'" }
+            Write-Host "OK: exactly the $type folders"
+          }
           $app = Join-Path $env:LOCALAPPDATA 'GemsForge\My AI Kit'
-          Install-Kit 1; Test-Kit
+          Install-Kit 1; Test-Kit; Test-Folders 'personal'
           Get-Content (Join-Path $app 'setup-log.txt')
           # A note the client wrote must survive a second install.
           $note = Join-Path $env:USERPROFILE 'My AI Workspace\Projects\My first project\Project note.md'
           Set-Content -LiteralPath $note -Value 'Synthetic test note'
-          Install-Kit 2; Test-Kit
+          Install-Kit 2; Test-Kit; Test-Folders 'personal'
           if ((Get-Content -LiteralPath $note -Raw).Trim() -ne 'Synthetic test note') { throw 'Second install replaced the project note' }
+          # A wider type only adds folders, and an install without a choice keeps it.
+          Install-Kit 3 'both'; Test-Kit; Test-Folders 'both'
+          if (-not (Test-Path -LiteralPath (Join-Path $env:USERPROFILE 'My AI Workspace\Clients\Read me first.md'))) { throw 'Missing the Clients note' }
+          Install-Kit 4; Test-Kit; Test-Folders 'both'
+          if ((Get-Content -LiteralPath $note -Raw).Trim() -ne 'Synthetic test note') { throw 'A later install replaced the project note' }
           # Uninstall removes the kit copy only, never the client's files.
           $p = Start-Process (Join-Path $app 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           Start-Sleep -Seconds 5
           if (Test-Path (Join-Path $app 'Setup-MyAI.ps1')) { throw 'Uninstall left the kit copy' }
           Test-Kit
           Write-Host 'OK: uninstall kept the workspace, rules and skills'
+      - name: Run the setup in Windows PowerShell 5.1 for each workspace type
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          "Windows PowerShell $($PSVersionTable.PSVersion)"
+          $personal = 'Taxes','Home','Real estate','Shop','Content','Personal'
+          $business = 'Ownership and compliance','Brand kit','Templates','Business knowledge','Clients','Products and services','Marketing','Tools'
+          foreach ($type in 'personal','business','both') {
+            $home2 = Join-Path $env:RUNNER_TEMP "kit-$type"
+            New-Item -ItemType Directory -Path $home2 | Out-Null
+            $first = & powershell -NoProfile -ExecutionPolicy Bypass -File clients\kit\Setup-MyAI.ps1 -HomeDir $home2 -NoPause -WorkspaceType $type | Out-String
+            if ($first -notmatch 'All done!') { Write-Host $first; throw "Setup for $type didn't finish" }
+            $ws = Join-Path $home2 'My AI Workspace'
+            $want = @('Projects','To sort')
+            if ($type -ne 'business') { $want += $personal }
+            if ($type -ne 'personal') { $want += $business }
+            $have = @(Get-ChildItem -LiteralPath $ws -Directory | ForEach-Object { $_.Name })
+            $diff = Compare-Object ($want | Sort-Object) ($have | Sort-Object)
+            if ($diff) { $diff | Format-Table | Out-String | Write-Host; throw "Folders don't match workspace type $type" }
+            $bytes = [IO.File]::ReadAllBytes((Join-Path $ws 'My workspace type.txt'))
+            if ([Text.Encoding]::ASCII.GetString($bytes) -ne "$type`n") { throw "My workspace type.txt doesn't hold '$type'" }
+            # A second run without a choice keeps the type and changes nothing.
+            $second = & powershell -NoProfile -ExecutionPolicy Bypass -File clients\kit\Setup-MyAI.ps1 -HomeDir $home2 -NoPause | Out-String
+            if ($second -notmatch "Workspace type: $type\.") { Write-Host $second; throw "Second run didn't keep type $type" }
+            if ($second -match 'Added:|Updated|Made folder|Remembered') { Write-Host $second; throw "Second run for $type changed something" }
+            Write-Host "OK: $type makes exactly its folders, and a second run changes nothing"
+          }
+          # The checks above judge each run by what it did; Windows PowerShell's own exit code isn't used.
+          exit 0
       - name: Click through the wizard and take screenshots
         shell: pwsh
         run: |
@@ -93,9 +146,10 @@ jobs:
           for ($i = 0; $i -lt 30 -and -not $shell.AppActivate($title); $i++) { Start-Sleep -Seconds 1 }
           Shot '1-welcome'; [void]$shell.AppActivate($title); $shell.SendKeys('{ENTER}')
           Shot '2-what-it-does'; [void]$shell.AppActivate($title); $shell.SendKeys('{ENTER}')
-          Shot '3-ready'; [void]$shell.AppActivate($title); $shell.SendKeys('{ENTER}')
+          Shot '3-workspace-type'; [void]$shell.AppActivate($title); $shell.SendKeys('{ENTER}')
+          Shot '4-ready'; [void]$shell.AppActivate($title); $shell.SendKeys('{ENTER}')
           Start-Sleep -Seconds 12
-          Shot '4-finished'
+          Shot '5-finished'
           # Untick "Open the guide" so no browser opens on the runner, then Finish.
           [void]$shell.AppActivate($title); $shell.SendKeys(' '); Start-Sleep -Seconds 1; $shell.SendKeys('{ENTER}')
           $p.WaitForExit(30000) | Out-Null
@@ -134,6 +188,7 @@ jobs:
           check() {
             ws="$HOME/My AI Workspace"
             for p in "$ws/Taxes" "$ws/To sort/To delete" "$ws/AGENTS.md" "$ws/Projects/How projects work.md" "$ws/How my AI helper is set up.md" "$HOME/.codex/AGENTS.md" \
+                     "$ws/My filing system.md" "$ws/My workspace type.txt" \
                      "$HOME/Library/Application Support/GemsForge/My AI Kit/Start-Here.html"; do
               [ -e "$p" ] || { echo "Missing: $p"; exit 1; }
             done
@@ -144,15 +199,40 @@ jobs:
             grep -qF "version $v" "$HOME/.codex/AGENTS.md" || { echo "The installed rules don't name kit version $v"; exit 1; }
             echo "OK: workspace, rules and $n skills in place"
           }
+          # The top-level folders of a workspace must be exactly those of its type (PLAT-240).
+          personal="Content|Home|Personal|Real estate|Shop|Taxes"
+          business="Brand kit|Business knowledge|Clients|Marketing|Ownership and compliance|Products and services|Templates|Tools"
+          folders() {  # folders <home> <type>
+            case "$2" in personal) want="$personal|Projects|To sort" ;; business) want="$business|Projects|To sort" ;; *) want="$personal|$business|Projects|To sort" ;; esac
+            want=$(printf '%s' "$want" | tr '|' '\n' | sort)
+            have=$(cd "$1/My AI Workspace" && find . -mindepth 1 -maxdepth 1 -type d | sed 's|^\./||' | sort)
+            [ "$have" = "$want" ] || { echo "Folders don't match workspace type $2:"; echo "$have"; exit 1; }
+            [ "$(cat "$1/My AI Workspace/My workspace type.txt")" = "$2" ] || { echo "Remembered type isn't $2"; exit 1; }
+            echo "OK: exactly the $2 folders"
+          }
           installer -pkg "$pkg" -target CurrentUserHomeDirectory
-          check
+          check; folders "$HOME" personal
           cat "$HOME/Library/Logs/GemsForge-My-AI-Kit.log"
           note="$HOME/My AI Workspace/Projects/My first project/Project note.md"
           echo "Synthetic test note" > "$note"
           installer -pkg "$pkg" -target CurrentUserHomeDirectory
-          check
+          check; folders "$HOME" personal
           [ "$(cat "$note")" = "Synthetic test note" ] || { echo "Second install replaced the project note"; exit 1; }
           echo "OK: second install kept the project note"
+          # The installer can't ask for the type: the kit's own copy carries the launcher and the setup for that.
+          app="$HOME/Library/Application Support/GemsForge/My AI Kit"
+          [ -x "$app/Start Setup (Mac).command" ] || { echo "The kit copy has no runnable Start Setup (Mac).command"; exit 1; }
+          /bin/bash "$app/Setup-MyAI.sh" --no-pause --type both > /dev/null
+          check; folders "$HOME" both
+          [ -f "$HOME/My AI Workspace/Clients/Read me first.md" ] || { echo "Missing the Clients note"; exit 1; }
+          # A later install keeps the remembered type and the project note.
+          installer -pkg "$pkg" -target CurrentUserHomeDirectory
+          check; folders "$HOME" both
+          [ "$(cat "$note")" = "Synthetic test note" ] || { echo "A later install replaced the project note"; exit 1; }
+          # A business workspace on a new home has no personal folders.
+          mkdir "$RUNNER_TEMP/kit-business"
+          /bin/bash clients/kit/Setup-MyAI.sh --home "$RUNNER_TEMP/kit-business" --no-pause --type business > /dev/null
+          folders "$RUNNER_TEMP/kit-business" business
       - name: Open the wizard and take screenshots
         continue-on-error: true
         run: |
