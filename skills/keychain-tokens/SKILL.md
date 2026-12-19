@@ -10,7 +10,7 @@ metadata:
 - **What it does:** stores each API token in the macOS login Keychain under a clear name, then puts it where it's used (#216).
 - **How the value moves:** from the clipboard, a file or a hidden prompt into the Keychain; from there to `gh`, `wrangler` or a git-ignored `.env`, on stdin.
 - **What the agent sees:** names, dates and targets only.
-- **Never:** read, print, echo or paste a token's value, with `cat`, `grep`, `security … -w` or a script of your own. Not into chat, a commit, an issue or a log.
+- **Never:** read, print, echo or paste a token's value, with `cat`, `grep`, `security … -w` or a script of your own. Not into chat, a commit, an issue or a log. The guard hook blocks `security … -w`, `-g` and `dump-keychain` in your shell calls (#220); the helper runs `security` itself.
 - **Token files:** don't open one to look; give its path to the helper.
 - **Terminal questions:** never answer the helper's hidden prompt or its delete question yourself; they're for the owner.
 - **If a value shows up anyway:** don't repeat it, and tell the owner to rotate that token.

@@ -16,6 +16,9 @@
  *   a Google Drive root, `~/.claude`, `~/.codex`, `~/.agents` or `~/.gemsforge`, a git repository's root, its `.git`
  *   folder, a folder holding repositories, or a folder above any of these. Repositories inside temporary folders, linked
  *   worktrees (`git worktree remove` too) and anything inside a repository are the agent's call.
+ * - **Keychain secrets:** `security find-generic-password` or `find-internet-password` with `-w` or `-g` (they print the
+ *   value), `security dump-keychain`, and interactive `security` given either, also inside `$( )` or backticks (#220). The keychain-tokens helper runs
+ *   `security` itself and pipes values inside its own process, so its commands still work.
  *
  * It asks first (Claude Code only; Codex hooks can only deny, so in Codex these print nothing):
  * - **Publishing:** `gh repo create --public`, `gh repo edit --visibility public`, `gh gist create --public`, and a Drive
@@ -547,6 +550,13 @@ export function check(command, cwd = process.cwd(), options = {}) {
   // Folder the next command runs in; null after a `cd` that can't be followed (relative paths are then unknown).
   let known = true;
   const vars = new Map();
+  // A Keychain read inside a command substitution (`T=$(security … -w)`) hands the value to the agent too.
+  for (const m of String(command).matchAll(/\$\(([^()]*)\)|`([^`]*)`/g)) {
+    for (const inner of splitCommands(m[1] ?? m[2])) {
+      const keychain = keychainRead(unwrap(inner.words), m[1] ?? m[2]);
+      if (keychain) return deny(`Blocked: ${keychain} prints a Keychain secret. Use the keychain-tokens helper (apply, or lookup for a tool's config), which never shows the value.`);
+    }
+  }
   for (const part of splitCommands(command)) {
     const { raw } = part;
     let first = part.words;
@@ -573,6 +583,8 @@ export function check(command, cwd = process.cwd(), options = {}) {
       }
       continue;
     }
+    const keychain = keychainRead(words, command);
+    if (keychain) return deny(`Blocked: ${keychain} prints a Keychain secret. Use the keychain-tokens helper (apply, or lookup for a tool's config), which never shows the value.`);
     const pub = publishes(words);
     if (pub) {
       asked ??= { decision: "ask", reason: `Publishing: ${pub} makes it public. The owner approves it first.` };
@@ -745,6 +757,44 @@ export function checkTool(name, input = {}, self = selfEmails()) {
   if (!others.length && !read.bad) return { decision: "allow", reason: "Email to the owner only." };
   const parts = [others.length && others.join(", "), read.bad && `${read.bad} recipient${read.bad === 1 ? "" : "s"} it couldn't read`].filter(Boolean);
   return { decision: "ask", reason: `Email to someone other than the owner (${parts.join("; ")}). The owner approves it first.` };
+}
+
+/** Options of `security find-*-password` that take a value: their letter ends a joined cluster such as `-sw`. */
+const KEYCHAIN_VALUES = { "find-generic-password": "acCDGjls", "find-internet-password": "acCdDjlpPrst" };
+
+/**
+ * A `security` call that prints a Keychain secret (#220), as text for the reason, or null. `whole` is the full command,
+ * for interactive mode (`security -i`, or no subcommand), where the subcommands arrive on stdin.
+ */
+export function keychainRead(words, whole = "") {
+  if (basename(words[0] ?? "") !== "security") return null;
+  let i = 1;
+  let interactive = false;
+  while (i < words.length && /^-[A-Za-z]/.test(words[i])) {
+    const f = words[i];
+    if (/^-[hlqv]*i/.test(f)) interactive = true;
+    i += f === "-p" ? 2 : 1;
+  }
+  const sub = words[i];
+  if (interactive || sub === undefined) {
+    return /\b(find-(generic|internet)-password|dump-keychain)\b/.test(whole) ? "interactive security with a Keychain read" : null;
+  }
+  if (sub === "dump-keychain") return "security dump-keychain";
+  const values = KEYCHAIN_VALUES[sub];
+  if (!values) return null;
+  for (let j = i + 1; j < words.length; j++) {
+    const a = words[j];
+    if (a === "--") break;
+    if (!/^-[A-Za-z]/.test(a)) continue;
+    for (let k = 1; k < a.length; k++) {
+      if (a[k] === "w" || a[k] === "g") return `security ${sub} -${a[k]}`;
+      if (values.includes(a[k])) {
+        if (k === a.length - 1) j++; // the value is the next word
+        break;
+      }
+    }
+  }
+  return null;
 }
 
 /** `gh` commands that make something public: they ask first. */
