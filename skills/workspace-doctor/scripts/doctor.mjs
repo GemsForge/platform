@@ -1,0 +1,228 @@
+#!/usr/bin/env node
+/**
+ * workspace-doctor facts: audits this computer against the 11-slot schema in GemsForge/platform
+ * standards/ai-workspace.md and prints a table rated by slot (#201). Read-only: it never writes, moves or deletes a file.
+ *
+ * Usage: node doctor.mjs [--json] [--platform <platform checkout>] [--home <folder>]
+ *
+ * - Rates the slots it can measure (2, 3, 5, 6, 11) good, weak or empty, and marks the others "judge" for the agent.
+ * - Reads the machine profile and the platform checkout from ~/.gemsforge/machine.json (written by workspace-sync).
+ * - Reports names only: connector, hook and plugin names, never their settings, tokens or file contents.
+ */
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+/** Skill folders each tool reads at user level; ~/.codex/skills is Codex's older location. */
+export const SKILL_HOMES = { claude: ".claude/skills", codex: ".agents/skills", legacy: ".codex/skills" };
+
+/** The 11 slots, used when no platform checkout is found to read them from. */
+const FALLBACK_SLOTS = [
+  "Purpose", "Standing rules", "Procedures", "Access", "Boundary", "Guardrails",
+  "Roles and review", "Multi-stage work", "Unattended work", "Records and memory", "Sync and live copy",
+].map((name, i) => ({ n: i + 1, name, check: "" }));
+
+const read = (path) => (existsSync(path) ? readFileSync(path, "utf8") : null);
+const json = (path) => {
+  try {
+    return JSON.parse(read(path) ?? "null");
+  } catch {
+    return null;
+  }
+};
+const isDir = (p) => existsSync(p) && statSync(p).isDirectory();
+const lines = (text) => (text == null ? 0 : text.trimEnd().split("\n").length);
+
+/** Reads the slot table (number, name, check) from standards/ai-workspace.md, so the schema has one copy. */
+export function readSlots(platform) {
+  const text = platform ? read(join(platform, "standards/ai-workspace.md")) : null;
+  const slots = [...(text ?? "").matchAll(/^\| \*\*(\d+)\. ([^*]+)\*\* \|[^|]*\|[^|]*\| ([^|]+) \|$/gm)].map((m) => ({
+    n: Number(m[1]),
+    name: m[2].trim(),
+    check: m[3].trim(),
+  }));
+  return slots.length === 11 ? slots : FALLBACK_SLOTS;
+}
+
+/** Lists user-level skills in one folder: name → SKILL.md text. */
+function skillsIn(dir) {
+  if (!isDir(dir)) return new Map();
+  return new Map(
+    readdirSync(dir)
+      .filter((n) => existsSync(join(dir, n, "SKILL.md")))
+      .sort()
+      .map((n) => [n, readFileSync(join(dir, n, "SKILL.md"), "utf8")]),
+  );
+}
+
+const hasDescription = (text) => /^---\r?\n[\s\S]*?^description:\s*\S/m.test(text);
+/** Names of TOML tables with a given prefix, such as `[mcp_servers.notion]` → notion. Sub-tables are left out. */
+const tomlTables = (toml, prefix) =>
+  [...new Set([...(toml ?? "").matchAll(new RegExp(`^\\[${prefix}\\.("[^"]+"|[^.\\]]+)\\]`, "gm"))].map((m) => m[1].replaceAll('"', "")))];
+const tomlKey = (toml, key) => new RegExp(`^${key}\\s*=\\s*"?([^"\\n]+)"?`, "m").exec(toml ?? "")?.[1] ?? null;
+const hookEvents = (config) => Object.keys(config?.hooks ?? {}).filter((k) => (config.hooks[k] ?? []).length);
+
+/** Gathers every fact the doctor needs. Read-only. */
+export async function gather({ home = homedir(), platform } = {}) {
+  const machine = json(join(home, ".gemsforge/machine.json"));
+  const root = platform ?? machine?.platform ?? null;
+  const platformOk = Boolean(root && existsSync(join(root, "scripts/workspace-sync.mjs")));
+
+  const skills = Object.fromEntries(Object.entries(SKILL_HOMES).map(([k, d]) => [k, skillsIn(join(home, d))]));
+  const names = [...new Set([...skills.claude.keys(), ...skills.codex.keys()])].sort();
+  const onlyClaude = names.filter((n) => !skills.codex.has(n));
+  const onlyCodex = names.filter((n) => !skills.claude.has(n));
+  const drift = names.filter((n) => skills.claude.has(n) && skills.codex.has(n) && skills.claude.get(n) !== skills.codex.get(n));
+  const noDescription = names.filter((n) => !hasDescription(skills.claude.get(n) ?? skills.codex.get(n)));
+
+  const claudeSettings = json(join(home, ".claude/settings.json")) ?? {};
+  const codexToml = read(join(home, ".codex/config.toml"));
+  const codexHooks = json(join(home, ".codex/hooks.json"));
+  const claudeUser = json(join(home, ".claude.json")) ?? {};
+
+  let sync = null;
+  if (platformOk && machine?.profile) {
+    try {
+      const mod = await import(pathToFileURL(join(root, "scripts/workspace-sync.mjs")).href);
+      const plan = mod.planSync({ home, profile: mod.readProfile(machine.profile, root), root });
+      const count = (s) => plan.rows.reduce((n, r) => n + Object.values(r.copies).filter((v) => v === s).length, 0);
+      sync = { missing: count("missing"), outdated: count("outdated"), yours: count("yours"), notInProfile: count("not in profile") };
+    } catch (error) {
+      sync = { error: error.message };
+    }
+  }
+
+  return {
+    profile: machine?.profile ?? null,
+    platform: platformOk ? root : null,
+    slots: readSlots(platformOk ? root : null),
+    rules: {
+      claude: lines(read(join(home, ".claude/CLAUDE.md"))),
+      codex: lines(read(join(home, ".codex/AGENTS.md"))),
+    },
+    skills: {
+      claude: [...skills.claude.keys()],
+      codex: [...skills.codex.keys()],
+      legacy: [...skills.legacy.keys()],
+      onlyClaude,
+      onlyCodex,
+      drift,
+      noDescription,
+    },
+    sync,
+    hooks: { claude: hookEvents(claudeSettings), codex: hookEvents(codexHooks) },
+    permissions: {
+      claude: {
+        allow: claudeSettings.permissions?.allow?.length ?? 0,
+        deny: claudeSettings.permissions?.deny?.length ?? 0,
+        ask: claudeSettings.permissions?.ask?.length ?? 0,
+        defaultMode: claudeSettings.permissions?.defaultMode ?? null,
+      },
+      codex: {
+        approvalPolicy: tomlKey(codexToml, "approval_policy"),
+        sandboxMode: tomlKey(codexToml, "sandbox_mode"),
+        rules: isDir(join(home, ".codex/rules")) ? readdirSync(join(home, ".codex/rules")).length : 0,
+      },
+    },
+    connectors: {
+      claude: Object.keys(claudeUser.mcpServers ?? {}).sort(),
+      codex: tomlTables(codexToml, "mcp_servers").sort(),
+    },
+    plugins: {
+      claude: Object.keys(claudeSettings.enabledPlugins ?? {}).filter((k) => claudeSettings.enabledPlugins[k]).sort(),
+      codex: tomlTables(codexToml, "plugins").sort(),
+    },
+  };
+}
+
+const list = (a) => (a.length ? a.join(", ") : "none");
+
+/** Rates each slot from the facts: good, weak, empty, or judge (the agent rates it with the slot's check). */
+export function rate(f) {
+  const r = (rating, found, next = "") => ({ rating, found, next });
+  const ratings = {};
+  const { rules, skills, sync, hooks, permissions: p } = f;
+
+  ratings[2] =
+    !rules.claude && !rules.codex
+      ? r("empty", "No user rules file for either tool", "Add short personal rules, the same for both tools")
+      : !rules.claude || !rules.codex
+        ? r("weak", `Only ${rules.claude ? "Claude Code" : "Codex"} has a user rules file`, "Give both tools the same short rules")
+        : Math.max(rules.claude, rules.codex) > 60
+          ? r("weak", `Rules files are ${rules.claude} and ${rules.codex} lines`, "Move procedures into skills")
+          : r("good", `Both tools have short rules (${rules.claude} and ${rules.codex} lines)`);
+
+  const both = skills.claude.filter((n) => skills.codex.includes(n));
+  const skillGaps = [
+    skills.onlyClaude.length && `only in Claude Code: ${list(skills.onlyClaude)}`,
+    skills.onlyCodex.length && `only in Codex: ${list(skills.onlyCodex)}`,
+    skills.drift.length && `different copies: ${list(skills.drift)}`,
+    skills.noDescription.length && `no description: ${list(skills.noDescription)}`,
+    skills.legacy.length && `in the older ~/.codex/skills: ${list(skills.legacy)}`,
+  ].filter(Boolean);
+  ratings[3] =
+    !skills.claude.length && !skills.codex.length
+      ? r("empty", "No user-level skills", "Run workspace-sync with --write")
+      : skillGaps.length
+        ? r("weak", `${both.length} in both tools; ${skillGaps.join("; ")}`, "Move each skill into platform or local-skills and run workspace-sync")
+        : r("good", `${both.length} skills, the same in both tools`);
+
+  ratings[4] = r(
+    "judge",
+    `Connectors: Claude Code ${list(f.connectors.claude)}; Codex ${list(f.connectors.codex)}. Plugins: Claude Code ${f.plugins.claude.length}, Codex ${f.plugins.codex.length} (names in --json)`,
+    "Remove any connector no skill or task uses",
+  );
+
+  const claudeLimits = p.claude.deny + p.claude.ask;
+  const codexLimits = Boolean(p.codex.sandboxMode || p.codex.approvalPolicy || p.codex.rules);
+  ratings[5] =
+    claudeLimits && codexLimits
+      ? r("good", `Claude Code: ${p.claude.deny} deny, ${p.claude.ask} ask; Codex: sandbox ${p.codex.sandboxMode ?? "default"}, approvals ${p.codex.approvalPolicy ?? "default"}, ${p.codex.rules} rules file(s)`)
+      : claudeLimits || codexLimits || p.claude.allow
+        ? r("weak", `Claude Code: ${p.claude.allow} allow, ${p.claude.deny} deny, ${p.claude.ask} ask; Codex: ${codexLimits ? "limits set" : "defaults only"}`, "Write the data boundary down and match both tools to it")
+        : r("empty", "Both tools run on default permissions", "Write the data boundary down and set it in both tools");
+
+  ratings[6] =
+    hooks.claude.length && hooks.codex.length
+      ? r("good", `Claude Code: ${list(hooks.claude)}; Codex: ${list(hooks.codex)}`)
+      : hooks.claude.length || hooks.codex.length
+        ? r("weak", `Hooks only in ${hooks.claude.length ? "Claude Code" : "Codex"}`, "Give each must-never an enforcer in both tools")
+        : r("empty", "No user-level hooks (repository hooks are checked per repository)", "Name each must-never and its enforcer");
+
+  if (!f.profile) ratings[11] = r("empty", "No machine profile", "Run workspace-sync with --profile personal or --profile work");
+  else if (!f.platform) ratings[11] = r("weak", `Profile ${f.profile}, but no platform checkout found`, "Run workspace-sync --write from a platform checkout");
+  else if (sync?.error) ratings[11] = r("weak", `Profile ${f.profile}; sync check failed: ${sync.error}`, "Pull platform and run workspace-sync");
+  else {
+    const gaps = sync.missing + sync.outdated + sync.notInProfile + skills.drift.length;
+    ratings[11] = gaps
+      ? r("weak", `Profile ${f.profile}: ${sync.missing} missing, ${sync.outdated} outdated, ${sync.notInProfile} not in profile, ${skills.drift.length} drifted`, "Run workspace-sync --write (add --prune to remove copies outside the profile)")
+      : r("good", `Profile ${f.profile}: every skill current, no drift`);
+  }
+
+  return f.slots.map((s) => ({ ...s, ...(ratings[s.n] ?? r("judge", "", s.check ? `Check: ${s.check}` : "Rate it with its check in standards/ai-workspace.md")) }));
+}
+
+/** The report: one row per slot. */
+export function table(f, rows) {
+  const out = [
+    `**Computer:** profile ${f.profile ?? "not set"} · platform ${f.platform ? "found" : "not found"} · read-only, nothing changed`,
+    "",
+    "| Slot | Rating | What was found | Next step |",
+    "|---|---|---|---|",
+  ];
+  const cell = (t) => String(t || "-").replaceAll("|", "/");
+  for (const s of rows) out.push(`| ${s.n}. ${s.name} | ${s.rating} | ${cell(s.found)} | ${cell(s.next)} |`);
+  return out.join("\n");
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2);
+  const valueOf = (flag) => {
+    const i = args.indexOf(flag);
+    return i === -1 ? undefined : args[i + 1];
+  };
+  const facts = await gather({ home: valueOf("--home") ?? homedir(), platform: valueOf("--platform") });
+  const rows = rate(facts);
+  console.log(args.includes("--json") ? JSON.stringify({ ...facts, ratings: rows }, null, 2) : table(facts, rows));
+}
