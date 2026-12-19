@@ -29,6 +29,7 @@ flowchart LR
 - **Names only:** report connector, hook and plugin names, never their settings, tokens or file contents.
 - **Work computer:** the same audit applies. Don't suggest GemsForge brand, email or Notion skills there; the `work` profile leaves them out on purpose.
 - **Machine profile:** the script reads `~/.gemsforge/machine.json`, written by `workspace-sync --write`. No profile rates slot 11 **empty**.
+- **Boundary (slot 5):** good when both tools match `standards/security.md`: Claude Code's secret-file ask rules and email guard, and Codex's `gemsforge` profile and publishing rules. The found text names what Codex can't do. A missing piece rates **weak** and is named.
 
 ## Example
 
@@ -39,7 +40,8 @@ flowchart LR
 | Slot | Rating | What was found | Next step |
 |---|---|---|---|
 | 3. Procedures | weak | 8 in both tools; only in Claude Code: notes-helper | Move notes-helper into local-skills and run workspace-sync |
+| 5. Boundary | weak | Boundary set in part; missing: the Codex secret-files profile | Run workspace-sync --write |
 | 6. Guardrails | empty | No user-level hooks | Run workspace-sync --write to install the guard hook in both tools |
 | 11. Sync and live copy | good | Profile personal: every skill current, no drift | - |
 
-**Next steps:** install the guard hook (Hooks, slot 6), then move notes-helper (Skills, slot 3).
+**Next steps:** run workspace-sync --write for the guard hook and the boundary (Hooks, slots 5 and 6), then move notes-helper (Skills, slot 3).

@@ -90,6 +90,14 @@ const GUARD_SCRIPT = ".gemsforge/hooks/guard.mjs";
 const hasGuard = (config) =>
   (Array.isArray(config?.hooks?.PreToolUse) ? config.hooks.PreToolUse : []).some((e) => (e?.hooks ?? []).some((h) => /\.gemsforge[\\/]hooks[\\/]guard\.mjs/.test(String(h?.command ?? ""))));
 
+/** The boundary workspace-sync sets (#214). Kept in step with scripts/workspace-sync.mjs by a test. */
+export const SECRET_ASK_RULES = ["//**/.env*", "~/.ssh/**", "~/.aws/**", "~/.codex/auth.json", "//**/*.pem", "//**/*.key"].flatMap((p) => [`Read(${p})`, `Edit(${p})`]);
+const CODEX_PROFILE = "gemsforge";
+const CODEX_RULES_FILE = ".codex/rules/gemsforge.rules";
+/** True when Claude Code runs the guard on MCP send or share tools. */
+const guardsTools = (config) =>
+  (Array.isArray(config?.hooks?.PreToolUse) ? config.hooks.PreToolUse : []).some((e) => /^\^?mcp__/.test(String(e?.matcher ?? "")) && (e?.hooks ?? []).some((h) => /\.gemsforge[\\/]hooks[\\/]guard\.mjs/.test(String(h?.command ?? ""))));
+
 /** Gathers every fact the doctor needs. Read-only. */
 export async function gather({ home = homedir(), platform } = {}) {
   const machine = json(join(home, ".gemsforge/machine.json"));
@@ -148,6 +156,19 @@ export async function gather({ home = homedir(), platform } = {}) {
   const claudeUser = json(join(home, ".claude.json")) ?? {};
 
   let sync = null;
+  // The Codex boundary as workspace-sync would write it; null when the platform checkout isn't here.
+  let codexBoundary = null;
+  let codexNote = null;
+  if (platformOk) {
+    try {
+      const mod = await import(pathToFileURL(join(root, "scripts/workspace-sync.mjs")).href);
+      const merged = mod.mergeCodexConfig?.(codexToml ?? "");
+      codexBoundary = merged?.status ?? null;
+      codexNote = merged?.status === "left alone" ? merged.note : null;
+    } catch {
+      codexBoundary = null;
+    }
+  }
   if (platformOk && machine?.profile) {
     try {
       const mod = await import(pathToFileURL(join(root, "scripts/workspace-sync.mjs")).href);
@@ -200,6 +221,18 @@ export async function gather({ home = homedir(), platform } = {}) {
         sandboxMode: tomlKey(codexToml, "sandbox_mode", CODEX_SANDBOX),
         rules: isDir(join(home, ".codex/rules")) ? readdirSync(join(home, ".codex/rules")).length : 0,
       },
+    },
+    boundary: {
+      claudeSecrets: SECRET_ASK_RULES.every((r) => (claudeSettings.permissions?.ask ?? []).includes(r)),
+      claudeTools: guardsTools(claudeSettings),
+      // With the platform checkout: exactly what sync would leave. Without it: one managed table and the default set.
+      codexProfile: codexBoundary
+        ? codexBoundary === "current"
+        : /^\s*default_permissions\s*=\s*"gemsforge"/m.test(codexToml ?? "") && ((codexToml ?? "").match(new RegExp(`^\\s*\\[permissions\\.${CODEX_PROFILE}\\]`, "gm")) ?? []).length === 1 && !/^\s*sandbox_mode\s*=/m.test(codexToml ?? ""),
+      codexRules: existsSync(join(home, CODEX_RULES_FILE)),
+      // Why sync leaves the Codex config alone, when it does: sync alone can't fix that.
+      codexNote,
+      selfEmails: Array.isArray(machine?.selfEmails) ? machine.selfEmails.length : 0,
     },
     connectors: {
       // User servers, plus servers scoped to one project (named once each).
@@ -264,12 +297,32 @@ export function rate(f) {
   const claudeLimits = !claudeOpen && p.claude.deny + p.claude.ask > 0;
   const codexLimits = !codexOpen && Boolean(p.codex.sandboxMode || p.codex.approvalPolicy || p.codex.rules);
   const open = [claudeOpen && `Claude Code mode ${p.claude.defaultMode}`, codexOpen && `Codex ${p.codex.sandboxMode === "danger-full-access" ? "sandbox off" : "approvals never"}`].filter(Boolean);
+  const b = f.boundary ?? {};
+  const missing = [
+    !b.claudeSecrets && "Claude Code ask rules for secret files",
+    !b.claudeTools && "the guard on email and Drive sharing in Claude Code",
+    !b.codexProfile && "the Codex secret-files profile",
+    !b.codexRules && "the Codex publishing rules",
+  ].filter(Boolean);
+  const boundary = [
+    "Secret files ask first → Claude Code ask rules; Codex sandbox profile (a read needs approval to run outside the sandbox)",
+    "publishing asks first → guard hook (Claude Code); Codex rules (every gh repo create or edit, and gist create)",
+    `email to anyone but the owner asks → guard hook (Claude Code, ${b.selfEmails ?? 0} own address(es)); Codex can't read recipients, so its own approvals apply`,
+    "deleting is the agent's call; wiping is blocked (slot 6)",
+  ].join("; ");
   ratings[5] =
-    claudeLimits && codexLimits
-      ? r("good", `Claude Code: ${p.claude.deny} deny, ${p.claude.ask} ask; Codex: sandbox ${p.codex.sandboxMode ?? "default"}, approvals ${p.codex.approvalPolicy ?? "default"}, ${p.codex.rules} rules file(s)`)
+    !open.length && !missing.length
+      ? r("good", boundary, b.selfEmails ? "" : "Run workspace-sync --write --self-email <your addresses> so email to you sends without asking")
+      : missing.length < 4 && !open.length
+        ? r("weak", `Boundary set in part; missing: ${missing.join(", ")}`, !b.codexProfile && b.codexNote ? `~/.codex/config.toml: ${b.codexNote}; then run workspace-sync --write` : "Run workspace-sync --write")
+        : ratings5Legacy();
+  function ratings5Legacy() {
+    return claudeLimits && codexLimits
+      ? r("weak", `Limits set, but not the written boundary. Claude Code: ${p.claude.deny} deny, ${p.claude.ask} ask; Codex: sandbox ${p.codex.sandboxMode ?? "default"}, approvals ${p.codex.approvalPolicy ?? "default"}, ${p.codex.rules} rules file(s)`, "Run workspace-sync --write")
       : claudeLimits || codexLimits || p.claude.allow || open.length
         ? r("weak", `Claude Code: ${p.claude.allow} allow, ${p.claude.deny} deny, ${p.claude.ask} ask; Codex: ${codexLimits ? "limits set" : "defaults only"}${open.length ? `; no boundary: ${open.join(", ")}` : ""}`, "Write the data boundary down and match both tools to it")
         : r("empty", "Both tools run on default permissions", "Write the data boundary down and set it in both tools");
+  }
 
   const guard = f.guard ?? {};
   const enforced = MUST_NEVERS.map((m) => `${m} → guard hook`).join("; ");

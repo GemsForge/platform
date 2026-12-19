@@ -29,6 +29,12 @@
  *   script's SHA-256, so a changed script waits for the next sync. A settings file that isn't valid JSON is reported as
  *   `unreadable` and never written.
  *
+ * - Boundary (#214): Claude Code `permissions.ask` rules for secret files and the guard on email and Drive sharing tools;
+ *   in Codex a `gemsforge` permission profile that keeps sandboxed commands out of secret files (made the default in
+ *   place of `sandbox_mode = "workspace-write"`) and ~/.codex/rules/gemsforge.rules, which asks before publishing.
+ *   `--self-email a@x,b@y` saves the owner's own addresses in ~/.gemsforge/machine.json; email only to them sends
+ *   without a prompt.
+ *
  * Repository installs stay with scripts/install.mjs; this script reuses its helpers.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
@@ -36,6 +42,7 @@ import { homedir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { codexHookCheck, listFiles, markManaged, readBlock, scriptHash } from "./install.mjs";
+import { parseAddress, TOOL_MATCHER } from "./hooks/guard.mjs";
 import { loadedPlugins, pluginProvides, skillPlugin } from "../skills/workspace-doctor/scripts/plugins.mjs";
 
 const platformRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -224,6 +231,126 @@ export const GUARD_TARGET = ".gemsforge/hooks/guard.mjs";
 /** User-level settings files this script merges into, relative to the home folder. */
 export const CLAUDE_SETTINGS = ".claude/settings.json";
 export const CODEX_HOOKS = ".codex/hooks.json";
+export const CODEX_CONFIG = ".codex/config.toml";
+export const CODEX_RULES = ".codex/rules/gemsforge.rules";
+
+/** Secret files: reading or editing them asks first (owner, 19 Dec 2026). Claude Code permission rule paths. */
+export const SECRET_PATHS = ["//**/.env*", "~/.ssh/**", "~/.aws/**", "~/.codex/auth.json", "//**/*.pem", "//**/*.key"];
+export const ASK_RULES = SECRET_PATHS.flatMap((p) => [`Read(${p})`, `Edit(${p})`]);
+
+/** The Codex permission profile: workspace writes as before, secret files closed to sandboxed commands. */
+export const CODEX_PROFILE = "gemsforge";
+const BLOCK_START = "# >>> GemsForge boundary (managed by workspace-sync from GemsForge/platform; edit it there)";
+const BLOCK_END = "# <<< GemsForge boundary";
+export const CODEX_PROFILE_BLOCK = [
+  BLOCK_START,
+  `[permissions.${CODEX_PROFILE}]`,
+  'extends = ":workspace"',
+  "",
+  `[permissions.${CODEX_PROFILE}.filesystem]`,
+  '"~/.ssh" = "deny"',
+  '"~/.aws" = "deny"',
+  '"~/.codex/auth.json" = "deny"',
+  "",
+  `[permissions.${CODEX_PROFILE}.filesystem.":workspace_roots"]`,
+  "# Read-only as in :workspace, so a sandboxed command can't plant git hooks or tool config.",
+  '".git" = "read"',
+  '".codex" = "read"',
+  '".agents" = "read"',
+  '"**/.env" = "deny"',
+  '"**/.env.*" = "deny"',
+  '"**/*.pem" = "deny"',
+  '"**/*.key" = "deny"',
+  BLOCK_END,
+].join("\n");
+
+/** Codex rules: publishing commands ask first. Prefixes only, so every such command asks. */
+export const CODEX_RULES_TEXT = [
+  "# Managed by GemsForge/platform (workspace-sync, #214). Edit it there.",
+  ...[["gh", "repo", "create"], ["gh", "repo", "edit"], ["gh", "gist", "create"]].map(
+    (p) => `prefix_rule(pattern=${JSON.stringify(p).replaceAll(",", ", ")}, decision="prompt", justification="Publishing asks the owner first (GemsForge boundary)")`,
+  ),
+  "",
+].join("\n");
+
+/**
+ * Where each line of a TOML file starts: clean (a top-level key or a table header can begin there), or inside a
+ * multi-line string or array. Enough to find top-level keys and headers safely; not a full parser.
+ */
+export function tomlLines(text) {
+  const lines = text.split("\n");
+  const clean = [];
+  let multi = null; // the closing quotes while inside a multi-line string
+  let depth = 0; // open [ and { inside a value
+  for (const line of lines) {
+    clean.push(!multi && depth === 0);
+    const header = !multi && depth === 0 && /^\s*\[/.test(line);
+    for (let i = 0; i < line.length; i++) {
+      if (multi) {
+        if (line.startsWith(multi, i)) {
+          i += 2;
+          multi = null;
+        } else if (multi === '"""' && line[i] === "\\") i++;
+        continue;
+      }
+      const c = line[i];
+      if (c === "#") break;
+      if (line.startsWith('"""', i) || line.startsWith("'''", i)) {
+        multi = line.slice(i, i + 3);
+        i += 2;
+      } else if (c === '"' || c === "'") {
+        for (i++; i < line.length && line[i] !== c; i++) if (c === '"' && line[i] === "\\") i++;
+      } else if (!header && (c === "[" || c === "{")) depth++;
+      else if (!header && (c === "]" || c === "}")) depth = Math.max(0, depth - 1);
+    }
+  }
+  return { lines, clean };
+}
+
+/**
+ * Codex config.toml with the boundary: the managed profile block (replaced or appended) and `default_permissions` in
+ * place of `sandbox_mode = "workspace-write"`. Returns { text, status, note }: status current, missing, outdated or
+ * "left alone". The owner's choice is left alone and reported: another sandbox mode, another default profile, no
+ * sandbox mode at all, or a gemsforge table of their own outside the block.
+ */
+export function mergeCodexConfig(text) {
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  const { lines, clean } = tomlLines(text.replace(/\r\n/g, "\n"));
+  const firstTable = lines.findIndex((l, i) => clean[i] && /^\s*\[/.test(l));
+  const top = firstTable === -1 ? lines.length : firstTable;
+  const keyAt = (key) => lines.slice(0, top).findIndex((l, i) => clean[i] && new RegExp(`^\\s*${key}\\s*=`).test(l));
+  const value = (i) => {
+    const m = /=\s*(?:"([^"]*)"|'([^']*)')/.exec(lines[i]);
+    return m ? (m[1] ?? m[2]) : undefined;
+  };
+  const leave = (note) => ({ text, status: "left alone", note });
+  const startAt = lines.indexOf(BLOCK_START);
+  const endAt = lines.indexOf(BLOCK_END);
+  const header = new RegExp(`^\\s*\\[\\s*permissions\\.${CODEX_PROFILE}\\b`);
+  if (lines.some((l, i) => clean[i] && header.test(l) && !(i > startAt && i < endAt))) {
+    return leave(`a [permissions.${CODEX_PROFILE}] table of yours is outside the managed block`);
+  }
+  const sandbox = keyAt("sandbox_mode");
+  const perms = keyAt("default_permissions");
+  if (perms !== -1 && value(perms) !== CODEX_PROFILE) return leave(`default_permissions is ${value(perms) ?? "set"}`);
+  if (sandbox !== -1 && value(sandbox) !== "workspace-write") return leave(`sandbox_mode is ${value(sandbox) ?? "set"}`);
+  if (sandbox === -1 && perms === -1) return leave('no sandbox_mode; set sandbox_mode = "workspace-write" to use the boundary');
+  const out = [...lines];
+  let note = "";
+  if (sandbox !== -1) {
+    const comment = /\s+#.*$/.exec(lines[sandbox].replace(/=\s*("[^"]*"|'[^']*')/, "="))?.[0] ?? "";
+    note = `replaces \`${lines[sandbox].slice(0, lines[sandbox].length - comment.length).trim()}\``;
+    if (perms === -1) out[sandbox] = `default_permissions = "${CODEX_PROFILE}"${comment}`;
+    else out.splice(sandbox, 1);
+  }
+  let body = out.join("\n");
+  const start = body.indexOf(BLOCK_START);
+  const end = body.indexOf(BLOCK_END);
+  if (start !== -1 && end > start) body = body.slice(0, start) + CODEX_PROFILE_BLOCK + body.slice(end + BLOCK_END.length);
+  else body = `${body.replace(/\n*$/, "")}${body.trim() ? "\n\n" : ""}${CODEX_PROFILE_BLOCK}\n`;
+  body = body.replace(/\n/g, eol);
+  return { text: body, status: body === text ? "current" : text.includes(BLOCK_START) || perms !== -1 ? "outdated" : "missing", note };
+}
 
 /** The guard script as installed, with a managed note after the shebang. */
 export function installedGuard(root = platformRoot) {
@@ -232,7 +359,7 @@ export function installedGuard(root = platformRoot) {
 }
 
 /** A hook command that runs the guard: Claude Code runs it directly, Codex only while its SHA-256 matches. */
-export const guardCommand = (tool, path, sha256) => (tool === "codex" ? `${codexHookCheck(sha256)} ${JSON.stringify(path)}` : `node ${JSON.stringify(path)}`);
+export const guardCommand = (tool, path, sha256) => (tool === "codex" ? `${codexHookCheck(sha256)} ${JSON.stringify(path)} --codex` : `node ${JSON.stringify(path)}`);
 const isGuardHook = (h) => /\.gemsforge[\\/]hooks[\\/]guard\.mjs/.test(String(h?.command ?? ""));
 /** Hook entries without the guard; another command in the same entry is kept. */
 const withoutGuard = (entries) =>
@@ -242,8 +369,11 @@ const withoutGuard = (entries) =>
     if (others.length === all.length) return [entry];
     return others.length ? [{ ...entry, hooks: others }] : [];
   });
-/** The guard entry in a settings object, or undefined. */
-const guardEntry = (config) => (Array.isArray(config?.hooks?.PreToolUse) ? config.hooks.PreToolUse.find((e) => (e?.hooks ?? []).some(isGuardHook)) : undefined);
+/** The guard entries in a settings object, or undefined when there are none. */
+const guardEntry = (config) => {
+  const found = (Array.isArray(config?.hooks?.PreToolUse) ? config.hooks.PreToolUse : []).filter((e) => (e?.hooks ?? []).some(isGuardHook));
+  return found.length ? found : undefined;
+};
 
 /**
  * The managed pieces of each user-level settings file: what each adds and how to find it again. Each piece's `apply`
@@ -257,12 +387,27 @@ function settingsPieces(home, root) {
     get: guardEntry,
     apply: (config) => {
       const hooks = config.hooks && typeof config.hooks === "object" ? config.hooks : {};
-      const entry = { matcher: "Bash", hooks: [{ type: "command", command: guardCommand(tool, guardPath, sha), timeout: 10 }] };
-      return { ...config, hooks: { ...hooks, PreToolUse: [...withoutGuard(hooks.PreToolUse), entry] } };
+      const run = [{ type: "command", command: guardCommand(tool, guardPath, sha), timeout: 10 }];
+      // Claude Code also runs it on email and Drive sharing tools (#214); Codex hooks can only deny, so there it's shell only.
+      const entries = tool === "claude" ? [{ matcher: "Bash", hooks: run }, { matcher: TOOL_MATCHER, hooks: run }] : [{ matcher: "Bash", hooks: run }];
+      return { ...config, hooks: { ...hooks, PreToolUse: [...withoutGuard(hooks.PreToolUse), ...entries] } };
     },
   });
+  const ask = {
+    item: "secret files ask first",
+    get: (config) => {
+      const have = new Set(Array.isArray(config?.permissions?.ask) ? config.permissions.ask : []);
+      const present = ASK_RULES.filter((r) => have.has(r));
+      return present.length ? present : undefined;
+    },
+    apply: (config) => {
+      const permissions = config.permissions && typeof config.permissions === "object" ? config.permissions : {};
+      const existing = Array.isArray(permissions.ask) ? permissions.ask : [];
+      return { ...config, permissions: { ...permissions, ask: [...existing, ...ASK_RULES.filter((r) => !existing.includes(r))] } };
+    },
+  };
   return [
-    { file: CLAUDE_SETTINGS, pieces: [guard("claude")] },
+    { file: CLAUDE_SETTINGS, pieces: [guard("claude"), ask] },
     { file: CODEX_HOOKS, pieces: [guard("codex")] },
   ];
 }
@@ -272,7 +417,7 @@ function settingsPieces(home, root) {
  * Returns { rows: [{ file, item, status }], writes }. Statuses: current, missing, outdated, unreadable (not valid JSON:
  * reported, never written).
  */
-export function planSettings({ home = homedir(), root = platformRoot } = {}) {
+export function planSettings({ home = homedir(), root = platformRoot, selfEmails } = {}) {
   const rows = [];
   const writes = [];
   const script = installedGuard(root);
@@ -302,17 +447,41 @@ export function planSettings({ home = homedir(), root = platformRoot } = {}) {
     }
     if (changed) writes.push({ path, content: `${JSON.stringify(next, null, 2)}\n` });
   }
+  // Codex: the permission profile in config.toml, and the publishing rules file.
+  const configPath = join(home, CODEX_CONFIG);
+  const toml = existsSync(configPath) ? readFileSync(configPath, "utf8") : "";
+  const merged = mergeCodexConfig(toml);
+  rows.push({ file: `~/${CODEX_CONFIG}`, item: "secret files profile", status: merged.status, ...(merged.note ? { note: merged.note } : {}) });
+  if (merged.text !== toml) writes.push({ path: configPath, content: merged.text });
+  const rulesPath = join(home, CODEX_RULES);
+  const rules = existsSync(rulesPath) ? readFileSync(rulesPath, "utf8") : null;
+  rows.push({ file: `~/${CODEX_RULES}`, item: "publishing asks first", status: rules === null ? "missing" : rules === CODEX_RULES_TEXT ? "current" : "outdated" });
+  if (rules !== CODEX_RULES_TEXT) writes.push({ path: rulesPath, content: CODEX_RULES_TEXT });
+  // The owner's own addresses: email only to them sends without a prompt.
+  const saved = readMachine(home)?.selfEmails;
+  const wanted = selfEmails ?? saved;
+  rows.push({ file: `~/${MACHINE_FILE}`, item: "owner's email addresses", status: !wanted?.length ? "not set (all email asks)" : JSON.stringify(wanted) === JSON.stringify(saved) ? "current" : "missing", count: wanted?.length ?? 0 });
   return { rows, writes };
 }
 
 /** Runs planSync and, unless dryRun, writes the copies, applies removals and saves the machine profile. */
-export function sync({ home = homedir(), profileName, root = platformRoot, dryRun = true, prune = false, force = false, plugins } = {}) {
+export function sync({ home = homedir(), profileName, root = platformRoot, dryRun = true, prune = false, force = false, plugins, selfEmails } = {}) {
   const machine = readMachine(home);
   const name = profileName ?? machine?.profile;
   if (!name) throw new Error("No machine profile yet. Run again with --profile personal or --profile work.");
   const profile = readProfile(name, root);
   const skills = planSync({ home, profile, root, prune, force, ...(plugins ? { plugins } : {}) });
-  const settings = planSettings({ home, root });
+  // The owner's addresses: all must read cleanly, or nothing changes (the saved list stays). Values are never echoed.
+  let emails;
+  if (selfEmails) {
+    const given = selfEmails.map((e) => String(e).trim()).filter(Boolean);
+    const parsed = given.map(parseAddress);
+    const bad = parsed.filter((a) => !a).length;
+    if (!given.length) throw new Error("No addresses were given to --self-email; nothing was changed.");
+    if (bad) throw new Error(`${bad} address${bad === 1 ? "" : "es"} given to --self-email ${bad === 1 ? "isn't" : "aren't"} valid; nothing was changed. Give plain addresses, comma-separated.`);
+    emails = [...new Set(parsed)];
+  }
+  const settings = planSettings({ home, root, selfEmails: emails });
   const result = { ...skills, settings: settings.rows, writes: [...skills.writes, ...settings.writes] };
   if (dryRun) return { ...result, dryRun, prune };
   for (const { path, content } of result.writes) {
@@ -323,9 +492,10 @@ export function sync({ home = homedir(), profileName, root = platformRoot, dryRu
     if (isDir(path)) rmSync(path, { recursive: true });
     else if (existsSync(path)) unlinkSync(path);
   }
-  if (machine?.profile !== name || machine?.platform !== root) {
+  const next = { ...machine, profile: name, platform: root, ...(emails ? { selfEmails: emails } : {}) };
+  if (JSON.stringify(next) !== JSON.stringify(machine)) {
     mkdirSync(join(home, dirname(MACHINE_FILE)), { recursive: true });
-    writeFileSync(join(home, MACHINE_FILE), `${JSON.stringify({ ...machine, profile: name, platform: root }, null, 2)}\n`);
+    writeFileSync(join(home, MACHINE_FILE), `${JSON.stringify(next, null, 2)}\n`);
   }
   return { ...result, dryRun, prune };
 }
@@ -347,11 +517,11 @@ export function report({ profile, rows, skipped = [], settings = [], writes, rem
   if (skipped.length) lines.push(`**Left out by this profile:** ${skipped.length} skill(s).`);
   if (settings.length) {
     lines.push("", "| Setting | File | Status |", "|---|---|---|");
-    for (const r of settings) lines.push(`| ${r.item} | ${r.file} | ${r.status} |`);
+    for (const r of settings) lines.push(`| ${r.item}${r.count ? ` (${r.count})` : ""} | ${r.file} | ${r.status}${r.note ? `: ${r.note}` : ""} |`);
     lines.push("");
     if (settings.some((r) => r.status === "unreadable")) lines.push("**Fix first:** a settings file isn't valid JSON, so it was left alone.");
   }
-  if (dryRun && (writes.length || removals.length)) lines.push("**Next:** run again with `--write` to apply.");
+  if (dryRun && (writes.length || removals.length || settings.some((r) => ["missing", "outdated"].includes(r.status)))) lines.push("**Next:** run again with `--write` to apply.");
   if (count("not in profile") + count("retired") + count("duplicate of plugin") && !prune) lines.push("**Remove:** add `--prune` to remove copies outside the profile, retired, or duplicating a plugin.");
   return lines.join("\n");
 }
@@ -363,7 +533,17 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     return i === -1 ? undefined : args[i + 1];
   };
   try {
+    let selfEmails = valueOf("--self-email")?.split(",");
+    // Asked once, in a terminal, on --write: never printed back, never in the repository.
+    if (!selfEmails && args.includes("--write") && process.stdin.isTTY && !readMachine(valueOf("--home") ?? homedir())?.selfEmails) {
+      const { createInterface } = await import("node:readline/promises");
+      const rl = createInterface({ input: process.stdin, output: process.stdout });
+      const answer = await rl.question("Your own email addresses, comma-separated (email only to them sends without asking; blank to skip): ");
+      rl.close();
+      if (answer.trim()) selfEmails = answer.split(",");
+    }
     const result = sync({
+      selfEmails,
       home: valueOf("--home") ?? homedir(),
       profileName: valueOf("--profile"),
       dryRun: !args.includes("--write"),
