@@ -301,3 +301,41 @@ test("wiping: a repository inside a temporary folder is the agent's call; the te
   wipeAllowed("git clean -fdx", r, opts);
   wipeBlocked("rm -rf ~", r, opts, /the home folder/);
 });
+
+test("wiping (review 2): nested repositories inside a repository are the agent's call", () => {
+  const { home, repo: r, opts } = fakeHome();
+  for (const sub of ["node_modules/pkg", ".build/checkouts/dep", "test/fixtures/sample-repo"]) {
+    mkdirSync(join(r, sub, ".git"), { recursive: true });
+  }
+  for (const cmd of ["rm -rf node_modules", "rm -rf node_modules/pkg", "rm -rf .build/checkouts", "rm -rf test/fixtures", "rm -rf test/fixtures/sample-repo"]) wipeAllowed(cmd, r, opts);
+  wipeBlocked("rm -rf ~/code/app", home, opts, /a git repository/);
+});
+
+test("wiping (review 2): substitutions, braces, groups and variables are followed; an unknown cd is not guessed", () => {
+  const { home, repo: r, opts } = fakeHome();
+  for (const [cmd, dir] of [
+    ['rm -rf "$(pwd)"', r],
+    ["rm -rf $(git rev-parse --show-toplevel)", join(r, "src")],
+    ['cd "$(git rev-parse --show-toplevel)" && rm -rf .', join(r, "src")],
+    ["rm -rf ~/code/app/{.git,src}", home],
+    ["rm -rf ~/code/*/", home],
+    ["(rm -rf .)", r],
+    ["{ rm -rf .; }", r],
+    ['D=$PWD; rm -rf "$D"', r],
+    ["export D=~/.claude; rm -rf $D", home],
+  ]) wipeBlocked(cmd, dir, opts, /would wipe/);
+  for (const [cmd, dir] of [
+    ['cd "$(mktemp -d)" && rm -rf .', r],
+    ['cd "$(mktemp -d)" && git clone x app && rm -rf app', join(home, "code")],
+    ["git clean -fdx -e .env", r],
+    ["git clean -fdx --exclude=.env.local", r],
+  ]) wipeAllowed(cmd, dir, opts);
+});
+
+test("wiping (review 2): many paths cost one git call per folder", () => {
+  const { repo: r, opts } = fakeHome();
+  const paths = Array.from({ length: 300 }, (_, i) => `build/out-${i}`).join(" ");
+  const start = Date.now();
+  wipeAllowed(`rm -rf ${paths}`, r, opts);
+  assert.ok(Date.now() - start < 3000, `took ${Date.now() - start} ms`);
+});

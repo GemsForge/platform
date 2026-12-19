@@ -18,7 +18,7 @@
  *   worktrees (`git worktree remove` too) and anything inside a repository are the agent's call.
  *
  * Everything else is allowed. Any error inside the hook allows the command (fail open), and nothing is printed on allow.
- * A reason names the rule and, for secrets, the file; never a file's contents or text from the command.
+ * A reason names the rule and, for secrets, the file name and, for wiping, the folder; never a file's contents.
  * Not parsed: commands inside another shell (`bash -c "…"`), aliases and scripts.
  */
 import { execFileSync } from "node:child_process";
@@ -323,7 +323,7 @@ const isDir = (p) => {
 /** A path with links resolved as far as it exists; the rest is kept as written. */
 export function real(p) {
   try {
-    return realpathSync(p);
+    return realpathSync.native(p); // .native gives the real letter case on macOS.
   } catch {
     const parent = dirname(p);
     return parent === p ? p : join(real(parent), basename(p));
@@ -339,16 +339,29 @@ const TOOL_FOLDERS = [".claude", ".codex", ".agents", ".gemsforge"];
 export function wipeContext({ home = process.env.HOME || homedir(), temp } = {}) {
   const h = real(home);
   const temps = temp ?? [...new Set([real(tmpdir()), "/private/tmp", "/private/var/folders"])];
-  return { home: h, temp: temps };
+  // One git call per folder and command: the repository root a folder is in, or null.
+  const tops = new Map();
+  const top = (d) => {
+    if (!tops.has(d)) {
+      try {
+        tops.set(d, real(git(d, "rev-parse", "--show-toplevel")));
+      } catch {
+        tops.set(d, null);
+      }
+    }
+    return tops.get(d);
+  };
+  return { home: h, temp: temps, top };
 }
 
 /**
  * What deleting the folder `t` (absolute, links resolved) would wipe, or null when it is the agent's call.
  * `repoTop` is the main repository the command runs in, if any.
  */
-export function wipes(t, { home, temp }, repoTop = null) {
+export function wipes(t, { home, temp, top = () => null }, repoTop = null) {
   const segs = t.split("/").filter(Boolean);
   if (segs.length <= 1 || (segs[0] === "private" && segs.length <= 2)) return t === "/" ? "the whole disk" : "a top-level system folder";
+  if (segs[0] === "Volumes" && segs.length === 2) return "a mounted drive";
   if (["Users", "home"].includes(segs[0]) && segs.length === 2) return covers(t, home) ? "the home folder" : "a home folder";
   if (covers(t, home)) return "the home folder";
   for (const n of TOOL_FOLDERS) if (covers(t, join(home, n))) return `~/${n}`;
@@ -366,6 +379,9 @@ export function wipes(t, { home, temp }, repoTop = null) {
     // Missing: the checks below find nothing.
   }
   if (basename(t) === ".git" && isDir(t)) return "a .git folder";
+  // Inside another repository's working tree (fixtures, vendored or cloned dependencies, build output): the agent's call.
+  const outer = top(dirname(t));
+  if (outer && t !== outer && t.startsWith(`${outer}/`)) return null;
   if (isDir(join(t, ".git"))) return "a git repository";
   if (repoTop && covers(t, repoTop) && !temp.some((d) => repoTop.startsWith(`${d}/`))) return "a git repository";
   if (isDir(t)) {
@@ -379,28 +395,50 @@ export function wipes(t, { home, temp }, repoTop = null) {
   return null;
 }
 
-/** Expands ~, $HOME, $PWD and set variables in a path word; null when it can't be known ($( ), unset variables, ~user). */
-function expand(word, dir, home) {
+/**
+ * Expands ~, $HOME, $PWD, $(pwd), $(git rev-parse --show-toplevel), variables set earlier in the command and set
+ * environment variables in a path word; null when it can't be known (other $( ), unset variables, ~user, or a relative
+ * path after a `cd` that couldn't be followed).
+ */
+function expand(word, dir, home, vars = new Map(), top = () => null) {
   let w = word;
   if (w === "~" || w.startsWith("~/")) w = home + w.slice(1);
   else if (w.startsWith("~")) return null;
-  w = w.replace(/\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?/g, (m, v) => (v === "HOME" ? home : v === "PWD" ? dir : (process.env[v] ?? m)));
-  return /[$`]/.test(w) ? null : w;
+  if (dir) {
+    w = w.replace(/\$\(\s*pwd\s*\)|`pwd`/g, dir);
+    w = w.replace(/\$\(\s*git rev-parse --show-toplevel\s*\)/g, (m) => top(dir) ?? m);
+  }
+  w = w.replace(/\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?/g, (m, v) => {
+    if (v === "HOME") return home;
+    if (v === "PWD") return dir ?? m;
+    if (vars.has(v)) return vars.get(v) ?? m;
+    return process.env[v] ?? m;
+  });
+  if (/[$`]/.test(w)) return null;
+  return dir || isAbsolute(w) ? w : null;
+}
+
+/** `a/{b,c}` as `a/b` and `a/c` (one group at a time, a few levels deep). */
+function braces(word, depth = 0) {
+  const m = /^(.*?)\{([^{}]*,[^{}]*)\}(.*)$/s.exec(word);
+  if (!m || depth > 3) return [word];
+  return m[2].split(",").flatMap((o) => braces(`${m[1]}${o}${m[3]}`, depth + 1));
 }
 
 /**
  * The folder a delete argument would remove, links resolved: `x/*` and `x/.*` count as `x`; another pattern, or a
  * word that can't be known, gives null. A link named without a trailing slash is removed itself, not what it points to.
  */
-export function deleteTarget(word, dir, home) {
-  let w = expand(word, dir, home);
+export function deleteTarget(word, dir, home, vars, top) {
+  let w = expand(word, dir, home, vars, top);
   if (w === null || w === "") return null;
+  if (/\/\*\/+$/.test(w)) w = w.replace(/\/+$/, ""); // `x/*/` is every folder in x
   const parts = w.split("/");
   if (["*", ".*"].includes(parts.at(-1)) && parts.length > 1) w = parts.slice(0, -1).join("/") || "/";
   else if (["*", ".*"].includes(w)) w = ".";
   if (/[*?[\]{}]/.test(w)) return null;
   const slash = w.endsWith("/") && w !== "/";
-  const path = resolve(dir, w);
+  const path = resolve(dir ?? "/", w);
   try {
     if (!slash && lstatSync(path).isSymbolicLink()) return join(real(dirname(path)), basename(path));
   } catch {
@@ -460,30 +498,30 @@ function deleteArgs(words, dir) {
 
 /** For `git clean`: the folders it would empty when it also removes ignored files (-x or -X) and folders (-d). */
 function cleanArgs(args) {
+  const excludes = [];
   const flags = new Set();
   const paths = [];
   let opts = true;
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (opts && a === "--") opts = false;
-    else if (opts && (a === "-e" || a === "--exclude")) i++;
+    else if (opts && (a === "-e" || a === "--exclude")) excludes.push(args[++i] ?? "");
+    else if (opts && /^(-e|--exclude=)./.test(a)) excludes.push(a.replace(/^(-e|--exclude=)/, ""));
     else if (opts && a.startsWith("--")) flags.add(a);
     else if (opts && /^-[a-zA-Z]+$/.test(a)) for (const c of a.slice(1)) flags.add(c);
     else paths.push(a);
   }
   if (flags.has("n") || flags.has("--dry-run") || flags.has("i") || flags.has("--interactive")) return null;
   if (!(flags.has("f") || flags.has("--force")) || !flags.has("d") || !(flags.has("x") || flags.has("X"))) return null;
+  // Keeping .env with -e is what the reason asks for.
+  if (excludes.some((e) => e.includes(".env"))) return null;
   return paths.length ? paths : ["."];
 }
 
 /** The main repository (its .git is a folder) that `dir` is inside, or null. */
-function mainRepo(dir) {
-  try {
-    const top = real(git(dir, "rev-parse", "--show-toplevel"));
-    return isDir(join(top, ".git")) ? top : null;
-  } catch {
-    return null;
-  }
+function mainRepo(dir, top) {
+  const t = dir && top(dir);
+  return t && isDir(join(t, ".git")) ? t : null;
 }
 
 /**
@@ -498,20 +536,42 @@ export function check(command, cwd = process.cwd(), options = {}) {
   // Branches this command switches to before it commits or pushes, by repository folder.
   const switched = new Map();
   const branchIn = (d) => (switched.has(d) && switched.get(d) !== UNKNOWN ? switched.get(d) : currentBranch(d));
+  // Folder the next command runs in; null after a `cd` that can't be followed (relative paths are then unknown).
+  let known = true;
+  const vars = new Map();
   for (const part of splitCommands(command)) {
     const { raw } = part;
-    const words = unwrap(part.words);
+    let first = part.words;
+    // A subshell or group: `(rm -rf .)`, `{ rm -rf .; }`.
+    if (first[0] === "(" || first[0] === "{") first = first.slice(1);
+    else if (first[0]?.startsWith("(")) first = [first[0].slice(1), ...first.slice(1)];
+    if (part.words[0]?.startsWith("(") && first.at(-1)?.endsWith(")")) first = [...first.slice(0, -1), first.at(-1).slice(0, -1)].filter((w, i, a) => w !== "" || i < a.length - 1);
+    // Plain assignments (`D=$PWD`, `export D=…`) are remembered for later words.
+    const assigns = (first[0] === "export" ? first.slice(1) : first).filter(Boolean);
+    if (assigns.length && assigns.every((w) => /^[A-Za-z_][A-Za-z0-9_]*=/.test(w))) {
+      for (const a of assigns) {
+        const [, k, v] = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s.exec(a);
+        vars.set(k, expand(v, known ? dir : null, wipeCtx().home, vars, wipeCtx().top));
+      }
+      continue;
+    }
+    const words = unwrap(first);
     if (words[0] === "cd" && words.length <= 2) {
-      const to = words[1] === undefined ? wipeCtx().home : expand(words[1], dir, wipeCtx().home);
-      if (to !== null) dir = resolve(dir, to);
+      const to = words[1] === undefined ? wipeCtx().home : expand(words[1], known ? dir : null, wipeCtx().home, vars, wipeCtx().top);
+      if (to === null) known = false;
+      else {
+        dir = resolve(dir, to);
+        known = true;
+      }
       continue;
     }
     const del = deleteArgs(words, dir);
     if (del) {
       const c = wipeCtx();
-      for (const a of del.args) {
-        const t = deleteTarget(a, dir, c.home);
-        const what = t && wipes(t, c, mainRepo(dir));
+      const here = known ? dir : null;
+      for (const a of del.args.flatMap((w) => braces(w))) {
+        const t = deleteTarget(a, here, c.home, vars, c.top);
+        const what = t && wipes(t, c, mainRepo(here, c.top));
         if (what) return deny(`Blocked: ${del.tool} would wipe ${what} (${t.replace(c.home, "~")}). Delete only what's inside that you mean to.`);
       }
       continue;
@@ -527,8 +587,9 @@ export function check(command, cwd = process.cwd(), options = {}) {
     if (call.sub === "clean") {
       const c = wipeCtx();
       for (const p of cleanArgs(call.args) ?? []) {
-        const target = p === ":/" ? mainRepo(call.dir) : real(resolve(call.dir, p));
-        const top = target && mainRepo(target);
+        if (!known && call.dir === dir) continue; // after a `cd` it couldn't follow, only `git -C` says where
+        const target = p === ":/" ? mainRepo(call.dir, c.top) : real(resolve(call.dir, p));
+        const top = target && mainRepo(target, c.top);
         if (top && target === top && !c.temp.some((d) => top.startsWith(`${d}/`))) {
           return deny(`Blocked: git clean -x at a repository root would wipe its ignored files, .env included (${top.replace(c.home, "~")}). Clean a subfolder or leave out -x.`);
         }
