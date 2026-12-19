@@ -87,7 +87,7 @@ export async function gather({ home = homedir(), platform } = {}) {
       const mod = await import(pathToFileURL(join(root, "scripts/workspace-sync.mjs")).href);
       const plan = mod.planSync({ home, profile: mod.readProfile(machine.profile, root), root });
       const count = (s) => plan.rows.reduce((n, r) => n + Object.values(r.copies).filter((v) => v === s).length, 0);
-      sync = { missing: count("missing"), outdated: count("outdated"), yours: count("yours"), notInProfile: count("not in profile") };
+      sync = { missing: count("missing"), outdated: count("outdated"), yours: count("yours"), notInProfile: count("not in profile"), retired: count("retired"), linked: count("linked") };
     } catch (error) {
       sync = { error: error.message };
     }
@@ -194,9 +194,9 @@ export function rate(f) {
   else if (!f.platform) ratings[11] = r("weak", `Profile ${f.profile}, but no platform checkout found`, "Run workspace-sync --write from a platform checkout");
   else if (sync?.error) ratings[11] = r("weak", `Profile ${f.profile}; sync check failed: ${sync.error}`, "Pull platform and run workspace-sync");
   else {
-    const gaps = sync.missing + sync.outdated + sync.notInProfile + skills.drift.length;
+    const gaps = sync.missing + sync.outdated + sync.notInProfile + sync.retired + skills.drift.length;
     ratings[11] = gaps
-      ? r("weak", `Profile ${f.profile}: ${sync.missing} missing, ${sync.outdated} outdated, ${sync.notInProfile} not in profile, ${skills.drift.length} drifted`, "Run workspace-sync --write (add --prune to remove copies outside the profile)")
+      ? r("weak", `Profile ${f.profile}: ${sync.missing} missing, ${sync.outdated} outdated, ${sync.notInProfile} not in profile, ${sync.retired} retired, ${skills.drift.length} drifted`, "Run workspace-sync --write (add --prune to remove copies outside the profile)")
       : r("good", `Profile ${f.profile}: every skill current, no drift`);
   }
 
