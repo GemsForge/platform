@@ -25,6 +25,8 @@
  * and the platform has no design/. Its settings point the hook at scripts/hooks/rules-used.mjs.
  *
  * It does not commit, push, or change repository settings. Review the diff and open a PR.
+ *
+ * For skills at user level on a computer (not in a repository), use scripts/workspace-sync.mjs, which reuses these helpers.
  */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
@@ -196,7 +198,7 @@ export function markManaged(text, version, source) {
   return fm ? `${fm[0]}${note}\n${text.slice(fm[0].length)}` : `${note}\n${text}`;
 }
 
-function listFiles(dir) {
+export function listFiles(dir) {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
     return statSync(path).isDirectory() ? listFiles(path) : [path];

@@ -7,11 +7,13 @@ The playbook for every GemsForge repository: how work is done, by people and by 
 | `agents/AGENTS-block.md` | The shared block every repository's `AGENTS.md` carries between `gemsforge:agents-block` markers |
 | `agents/roles/` | The two agent roles: Builder and Reviewer (the third role is the owner; `decisions/0004`) |
 | `agents/automations/` | Shared automations: the Scrum Master and the work recap |
-| `skills/` | Provider-neutral skills: `design-brief`, `refine-story`, `setup-repo-board`, `verify-ui` (screenshots, axe and a demo video), `gemsforge-visuals` (brand diagrams and visual assets) |
+| `skills/` | Provider-neutral skills: `design-brief`, `refine-story`, `setup-repo-board`, `verify-ui` (screenshots, axe and a demo video), `gemsforge-visuals` (brand diagrams and visual assets), `workspace-doctor` (read-only audit of a computer by slot), `new-skill` (turns a repeated task into a skill), `session-wrap` (end-of-session recap, personal computer only) |
 | `templates/design/` | The design brief template and design prompt |
 | `templates/project/` | `STACK.md`, the tech stack profile a project fills before building |
 | `clients/kit/` | The client AI kit (#144): a client's own Codex rules, 7 job skills, the Windows setup script `Setup-MyAI.ps1` and its guide. Client-safe: no GemsForge-internal rules, no client details. Copied for a client, never installed by `install.mjs` |
 | `scripts/install.mjs` | The installer |
+| `scripts/workspace-sync.mjs` | Installs the skills at user level on a computer, by machine profile (#200) |
+| `profiles/` | Machine profiles: which skill layers each computer gets (`personal`, `work`) |
 | `scripts/hooks/rules-used.mjs` | The Claude Code hook that logs the role files, skills and standards an agent loads, and prints the `Rules used:` line (`decisions/0010`) |
 | `scripts/check-scannability.mjs` | Checks Markdown against `standards/scannability.md` (`node scripts/check-scannability.mjs <file.md>`) |
 | `standards/` | Definition of done, testing, accessibility, security, Git and release, Cloudflare site lifecycle, tech stack profile, AI workspace, scannability, project notebook |
@@ -38,6 +40,33 @@ node scripts/install.mjs ~/GitRepositories/<repo>             # write it
 Managed files say "Managed by GemsForge/platform". Put local facts in the `AGENTS.md` project section instead of editing them.
 
 To change a shared rule, open a PR here, never in a product repository.
+
+## How a computer gets the skills
+
+**What it does:** `scripts/workspace-sync.mjs` installs the skills into `~/.claude/skills` (Claude Code) and `~/.agents/skills` (Codex) on this computer, so both tools read one copy (#200, slot 11 in `standards/ai-workspace.md`).
+
+```sh
+node scripts/workspace-sync.mjs --profile personal           # first run: list what's missing or out of date
+node scripts/workspace-sync.mjs --profile personal --write   # install, and save the profile in ~/.gemsforge/machine.json
+node scripts/workspace-sync.mjs                              # later runs read the saved profile
+```
+
+**Layers:**
+
+| Layer | What it holds | `personal` | `work` |
+|---|---|---|---|
+| `core` | The workspace tools themselves | Yes | Yes |
+| `general` | Brand-free skills | Yes | Yes |
+| `engine` | GemsForge repository workflow (`refine-story`, `verify-ui`, …) | Yes | No |
+| `brand` | `gemsforge-*` skills and anything personal | Yes | No |
+
+- **Where a skill says its layer:** `metadata: layer: <name>` in its `SKILL.md` front matter. No layer means `brand`, so a new skill stays off the work computer until it says otherwise.
+- **Safe by default:** a dry run unless `--write`. A same-named skill you made yourself is reported as `yours` and left alone unless `--force`. `--prune` removes only managed copies the profile no longer includes.
+- **Machine-only skills:** put them in `~/.gemsforge/local-skills/<name>/`. They install on that computer only and never enter a repository.
+
+- **Removed skills:** a managed copy whose source is gone shows as `retired`; `--prune` removes it.
+
+**Example:** on a new work laptop, `node scripts/workspace-sync.mjs --profile work` lists only `core` and `general` skills, such as the workspace tools from #201 and #202, and counts the rest as left out. No `gemsforge-*` skill appears. Adding `--write` installs the listed ones into both folders.
 
 ### Automatic rollout
 
