@@ -156,6 +156,16 @@ export async function gather({ home = homedir(), platform } = {}) {
   const claudeUser = json(join(home, ".claude.json")) ?? {};
 
   let sync = null;
+  // The Codex boundary as workspace-sync would write it; null when the platform checkout isn't here.
+  let codexBoundary = null;
+  if (platformOk) {
+    try {
+      const mod = await import(pathToFileURL(join(root, "scripts/workspace-sync.mjs")).href);
+      codexBoundary = mod.mergeCodexConfig?.(codexToml ?? "").status ?? null;
+    } catch {
+      codexBoundary = null;
+    }
+  }
   if (platformOk && machine?.profile) {
     try {
       const mod = await import(pathToFileURL(join(root, "scripts/workspace-sync.mjs")).href);
@@ -212,7 +222,10 @@ export async function gather({ home = homedir(), platform } = {}) {
     boundary: {
       claudeSecrets: SECRET_ASK_RULES.every((r) => (claudeSettings.permissions?.ask ?? []).includes(r)),
       claudeTools: guardsTools(claudeSettings),
-      codexProfile: /^\s*default_permissions\s*=\s*"gemsforge"/m.test(codexToml ?? "") && (codexToml ?? "").includes(`[permissions.${CODEX_PROFILE}.filesystem]`) && !/^\s*sandbox_mode\s*=/m.test(codexToml ?? ""),
+      // With the platform checkout: exactly what sync would leave. Without it: one managed table and the default set.
+      codexProfile: codexBoundary
+        ? codexBoundary === "current"
+        : /^\s*default_permissions\s*=\s*"gemsforge"/m.test(codexToml ?? "") && ((codexToml ?? "").match(new RegExp(`^\\s*\\[permissions\\.${CODEX_PROFILE}\\]`, "gm")) ?? []).length === 1 && !/^\s*sandbox_mode\s*=/m.test(codexToml ?? ""),
       codexRules: existsSync(join(home, CODEX_RULES_FILE)),
       selfEmails: Array.isArray(machine?.selfEmails) ? machine.selfEmails.length : 0,
     },

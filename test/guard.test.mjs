@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { check, checkTool, commandOf, hasAttribution, isSecretFile, selfEmails, splitCommands } from "../scripts/hooks/guard.mjs";
+import { check, checkTool, commandOf, hasAttribution, isSecretFile, parseAddress, selfEmails, splitCommands, TOOL_MATCHER } from "../scripts/hooks/guard.mjs";
 
 const script = fileURLToPath(new URL("../scripts/hooks/guard.mjs", import.meta.url));
 
@@ -366,13 +366,47 @@ test("email: sends only to the owner's addresses are allowed; anyone else, or un
     ["reply-to-inbox-thread-email", { inboxId: "i", threadId: "t", emailId: "e" }],
     ["send-inbox-draft", { inboxId: "i", draftId: "d" }],
     ["send-broadcast", { id: "b" }],
-    ["send_message", {}],
+    ["send_message", { messageId: "1" }],
   ]) assert.equal(decision(checkTool(`mcp__dfd533d0__${tool}`, input, ME)), "ask", `${tool} ${JSON.stringify(input)}`);
   assert.match(checkTool("mcp__x__send-email", { to: ["client@example.net", "me@example.com"] }, ME).reason, /client@example\.net/);
   assert.doesNotMatch(checkTool("mcp__x__send-email", { to: ["client@example.net", "me@example.com"] }, ME).reason, /me@example\.com/);
   assert.match(checkTool("mcp__x__send-email", { to: ["me@example.com"] }, []).reason, /aren't set/);
   assert.equal(checkTool("mcp__x__create_draft", { to: ["client@example.net"] }, ME), null, "drafts don't send");
   assert.equal(checkTool("Bash", { command: "ls" }, ME), null);
+});
+
+test("email: a recipient counts only when it reads cleanly as one address; anything else asks, and the owner's address is never named", () => {
+  assert.equal(parseAddress("Me <ME@Example.com>"), "me@example.com");
+  assert.equal(parseAddress(" me@example.com "), "me@example.com");
+  for (const bad of ['"Me <me@example.com>" <eve@example.net>', "Me <me@example.com>, eve@example.net", "<me@example.com> eve@example.net", "me@example.com,eve@example.net", "me@example.com eve@example.net", "Me <me@example.com> <eve@example.net>", "me@localhost", { email: "me@example.com" }, ["me@example.com"], 7, ""]) {
+    assert.equal(parseAddress(bad), null, JSON.stringify(bad));
+  }
+  for (const [tool, input] of [
+    ["send-email", { to: ['"Me <me@example.com>" <eve@example.net>'] }],
+    ["send-email", { to: ["Me <me@example.com>, eve@example.net"] }],
+    ["send-email", { to: ["<me@example.com> eve@example.net"] }],
+    ["send-email", { to: "me@example.com", cc: { email: "eve@example.net" } }],
+    ["send-email", { to: ["me@example.com"], bcc: [["eve@example.net"]] }],
+    ["send-batch-emails", { emails: [{ to: ["me@example.com"] }, { subject: "x" }] }],
+    ["send-batch-emails", { emails: [{ to: ["me@example.com"] }, "eve@example.net"] }],
+    ["send-batch-emails", { emails: [] }],
+  ]) {
+    const r = checkTool(`mcp__x__${tool}`, input, ME);
+    assert.equal(decision(r), "ask", JSON.stringify(input));
+    assert.doesNotMatch(r.reason, /me@example\.com/, "never names the owner's address");
+  }
+  assert.match(checkTool("mcp__x__send-email", { to: ["me@example.com,eve@example.net", "bob@example.net"] }, ME).reason, /\(bob@example\.net; 1 recipient it couldn't read\)/);
+});
+
+test("chat tools that share Gmail's names are left alone; Resend sharing and events ask", () => {
+  for (const [tool, input] of [["send_message", { channel: "C1", text: "hi" }], ["reply", { chat_id: "1", text: "hi" }], ["forward", { from_chat: "1", message_id: 2 }]]) {
+    assert.equal(checkTool(`mcp__slack__${tool}`, input, ME), null, tool);
+  }
+  assert.equal(decision(checkTool("mcp__dfd533d0__share-email", { id: "e1" }, ME)), "ask");
+  assert.match(checkTool("mcp__dfd533d0__share-email", { id: "e1" }, ME).reason, /^Publishing/);
+  assert.equal(decision(checkTool("mcp__dfd533d0__send-event", { event: "signup" }, ME)), "ask");
+  for (const t of ["share-email", "send-event", "send_message", "share_file"]) assert.match(`mcp__abc__${t}`, new RegExp(TOOL_MATCHER));
+  assert.doesNotMatch("mcp__abc__send_message_later", new RegExp(TOOL_MATCHER));
 });
 
 test("sharing: a Drive file shared with anyone with the link asks; sharing with a person is the agent's call", () => {

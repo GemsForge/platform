@@ -291,6 +291,8 @@ const guardHooks = (config) => (config.hooks?.PreToolUse ?? []).flatMap((e) => e
 test("the guard hook is planned on every profile, dry run first, and written with --write", () => {
   for (const profileName of ["personal", "work"]) {
     const home = freshHome();
+    mkdirSync(join(home, ".codex"), { recursive: true });
+    writeFileSync(join(home, CODEX_CONFIG), 'sandbox_mode = "workspace-write"\n');
     const dry = sync({ home, profileName, root });
     assert.deepEqual(dry.settings.map((r) => r.status), [...Array(6).fill("missing"), "not set (all email asks)"]);
     assert.ok(!existsSync(join(home, GUARD_TARGET)) && !existsSync(join(home, CLAUDE_SETTINGS)));
@@ -386,7 +388,32 @@ test("Codex config: another sandbox mode or default profile is the owner's choic
     assert.equal(r.status, "left alone");
     assert.equal(r.text, text);
   }
-  assert.equal(mergeCodexConfig("").text, `default_permissions = "gemsforge"\n\n${CODEX_PROFILE_BLOCK}\n`);
+  // No sandbox mode at all (Codex's default, or no config yet): left alone, with a note saying how to opt in.
+  for (const text of ["", 'model = "x"\n']) assert.deepEqual(mergeCodexConfig(text), { text, status: "left alone", note: 'no sandbox_mode; set sandbox_mode = "workspace-write" to use the boundary' });
+  // A gemsforge table of the owner's own outside the block would become a duplicate key: left alone.
+  const own = 'sandbox_mode = "workspace-write"\n\n[permissions.gemsforge]\nextends = ":read-only"\n';
+  assert.equal(mergeCodexConfig(own).status, "left alone");
+});
+
+test("Codex config: multi-line strings and arrays, single quotes, comments and CRLF merge without breaking the file", () => {
+  const shapes = {
+    array: 'notify = [\n  ["say", "done"],\n]\nsandbox_mode = "workspace-write"\n\n[tui]\nx = 1\n',
+    string: 'instructions = """\n[not a table]\nsandbox_mode = "read-only"\n"""\nsandbox_mode = "workspace-write"\n',
+    literal: "developer = \'\'\'\n[still text]\n\'\'\'\nsandbox_mode = \'workspace-write\'  # mine\n",
+    crlf: 'sandbox_mode = "workspace-write"\r\n\r\n[features]\r\nhooks = true\r\n',
+  };
+  for (const [name, text] of Object.entries(shapes)) {
+    const r = mergeCodexConfig(text);
+    assert.equal(r.status, "missing", name);
+    assert.match(r.note, /^replaces `sandbox_mode = ["']workspace-write["']`$/, name);
+    assert.ok(!/^sandbox_mode = .workspace-write/m.test(r.text), name);
+    assert.equal(r.text.match(/^default_permissions = "gemsforge"/gm).length, 1, name);
+    assert.equal(mergeCodexConfig(r.text).text, r.text, `${name}: a second merge changes nothing`);
+  }
+  // The strings' own text is untouched; the comment stays on its line; CRLF stays CRLF.
+  assert.match(mergeCodexConfig(shapes.string).text, /^instructions = """\n\[not a table\]\nsandbox_mode = "read-only"\n"""\ndefault_permissions = "gemsforge"\n/);
+  assert.match(mergeCodexConfig(shapes.literal).text, /^default_permissions = "gemsforge"  # mine$/m);
+  assert.ok(!/[^\r]\n/.test(mergeCodexConfig(shapes.crlf).text));
 });
 
 const hasCodex = spawnSync("codex", ["--version"], { encoding: "utf8" }).status === 0;
@@ -400,6 +427,11 @@ test("Codex keeps sandboxed commands out of secret files with this profile, and 
   const read = (f) => spawnSync("codex", ["sandbox", "--", "sh", "-c", `cat '${join(home, f)}' >/dev/null 2>&1 && echo READ || echo DENIED`], { cwd: join(home, "proj"), encoding: "utf8", env }).stdout.trim().split("\n").at(-1);
   for (const f of [".ssh/id_test", "proj/.env", "proj/sub/.env.local", "proj/x.pem"]) assert.equal(read(f), "DENIED", f);
   assert.equal(read("proj/ok.txt"), "READ");
+  // Writes: the project as before, but .git, .codex and .agents stay read-only (no planted hooks or tool config).
+  for (const d of ["proj/.codex", "proj/.agents"]) mkdirSync(join(home, d), { recursive: true });
+  const write = (f) => spawnSync("codex", ["sandbox", "--", "sh", "-c", `echo x > '${join(home, f)}' 2>/dev/null && echo WROTE || echo DENIED`], { cwd: join(home, "proj"), encoding: "utf8", env }).stdout.trim().split("\n").at(-1);
+  assert.equal(write("proj/sub/new.txt"), "WROTE");
+  for (const f of ["proj/.git/hooks/pre-commit", "proj/.git/probe", "proj/.codex/probe", "proj/.agents/probe"]) assert.equal(write(f), "DENIED", f);
   writeFileSync(join(home, "gf.rules"), CODEX_RULES_TEXT);
   const policy = (...cmd) => JSON.parse(execFileSync("codex", ["execpolicy", "check", "--rules", join(home, "gf.rules"), ...cmd], { encoding: "utf8" })).decision;
   assert.equal(policy("gh", "repo", "edit", "--visibility", "public"), "prompt");
@@ -422,7 +454,10 @@ test("secret-file ask rules are added once, beside the owner's own ask and allow
 
 test("the owner's addresses are saved in machine.json with --write only, cleaned and kept beside the profile", () => {
   const home = freshHome();
-  const emails = [" Me@Example.com", "not-an-address", "me@example.com"];
+  assert.throws(() => sync({ home, profileName: "work", root, dryRun: false, selfEmails: ["me@example.com", "typo"] }), /1 address given to --self-email isn't valid; nothing was changed/);
+  assert.throws(() => sync({ home, profileName: "work", root, dryRun: false, selfEmails: ["Me <me@example.com>, other@example.net"] }), /isn't valid/);
+  assert.ok(!existsSync(join(home, MACHINE_FILE)));
+  const emails = [" Me@Example.com", "Me <me@example.com>"];
   assert.equal(sync({ home, profileName: "work", root, selfEmails: emails }).settings.at(-1).status, "missing");
   assert.ok(!existsSync(join(home, MACHINE_FILE)));
   sync({ home, profileName: "work", root, dryRun: false, selfEmails: emails });
@@ -431,4 +466,7 @@ test("the owner's addresses are saved in machine.json with --write only, cleaned
   assert.deepEqual(machine.selfEmails, ["me@example.com"]);
   assert.equal(sync({ home, root }).settings.at(-1).status, "current");
   assert.match(report(sync({ home, root })), /owner's email addresses \(1\)/);
+  // A typo later keeps the saved list.
+  assert.throws(() => sync({ home, root, dryRun: false, selfEmails: ["typo"] }));
+  assert.deepEqual(readJson(join(home, MACHINE_FILE)).selfEmails, ["me@example.com"]);
 });

@@ -42,7 +42,7 @@ import { homedir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { codexHookCheck, listFiles, markManaged, readBlock, scriptHash } from "./install.mjs";
-import { TOOL_MATCHER } from "./hooks/guard.mjs";
+import { parseAddress, TOOL_MATCHER } from "./hooks/guard.mjs";
 import { loadedPlugins, pluginProvides, skillPlugin } from "../skills/workspace-doctor/scripts/plugins.mjs";
 
 const platformRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -253,6 +253,10 @@ export const CODEX_PROFILE_BLOCK = [
   '"~/.codex/auth.json" = "deny"',
   "",
   `[permissions.${CODEX_PROFILE}.filesystem.":workspace_roots"]`,
+  "# Read-only as in :workspace, so a sandboxed command can't plant git hooks or tool config.",
+  '".git" = "read"',
+  '".codex" = "read"',
+  '".agents" = "read"',
   '"**/.env" = "deny"',
   '"**/.env.*" = "deny"',
   '"**/*.pem" = "deny"',
@@ -270,39 +274,82 @@ export const CODEX_RULES_TEXT = [
 ].join("\n");
 
 /**
+ * Where each line of a TOML file starts: clean (a top-level key or a table header can begin there), or inside a
+ * multi-line string or array. Enough to find top-level keys and headers safely; not a full parser.
+ */
+export function tomlLines(text) {
+  const lines = text.split("\n");
+  const clean = [];
+  let multi = null; // the closing quotes while inside a multi-line string
+  let depth = 0; // open [ and { inside a value
+  for (const line of lines) {
+    clean.push(!multi && depth === 0);
+    const header = !multi && depth === 0 && /^\s*\[/.test(line);
+    for (let i = 0; i < line.length; i++) {
+      if (multi) {
+        if (line.startsWith(multi, i)) {
+          i += 2;
+          multi = null;
+        } else if (multi === '"""' && line[i] === "\\") i++;
+        continue;
+      }
+      const c = line[i];
+      if (c === "#") break;
+      if (line.startsWith('"""', i) || line.startsWith("'''", i)) {
+        multi = line.slice(i, i + 3);
+        i += 2;
+      } else if (c === '"' || c === "'") {
+        for (i++; i < line.length && line[i] !== c; i++) if (c === '"' && line[i] === "\\") i++;
+      } else if (!header && (c === "[" || c === "{")) depth++;
+      else if (!header && (c === "]" || c === "}")) depth = Math.max(0, depth - 1);
+    }
+  }
+  return { lines, clean };
+}
+
+/**
  * Codex config.toml with the boundary: the managed profile block (replaced or appended) and `default_permissions` in
  * place of `sandbox_mode = "workspace-write"`. Returns { text, status, note }: status current, missing, outdated or
- * "left alone" (another sandbox mode or default profile is the owner's choice; reported, never changed).
+ * "left alone". The owner's choice is left alone and reported: another sandbox mode, another default profile, no
+ * sandbox mode at all, or a gemsforge table of their own outside the block.
  */
 export function mergeCodexConfig(text) {
-  const lines = text.split("\n");
-  const firstTable = lines.findIndex((l) => /^\s*\[/.test(l));
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  const { lines, clean } = tomlLines(text.replace(/\r\n/g, "\n"));
+  const firstTable = lines.findIndex((l, i) => clean[i] && /^\s*\[/.test(l));
   const top = firstTable === -1 ? lines.length : firstTable;
-  const keyAt = (key) => lines.slice(0, top).findIndex((l) => new RegExp(`^\\s*${key}\\s*=`).test(l));
-  const value = (i) => /=\s*"([^"]*)"/.exec(lines[i])?.[1];
+  const keyAt = (key) => lines.slice(0, top).findIndex((l, i) => clean[i] && new RegExp(`^\\s*${key}\\s*=`).test(l));
+  const value = (i) => {
+    const m = /=\s*(?:"([^"]*)"|'([^']*)')/.exec(lines[i]);
+    return m ? (m[1] ?? m[2]) : undefined;
+  };
+  const leave = (note) => ({ text, status: "left alone", note });
+  const startAt = lines.indexOf(BLOCK_START);
+  const endAt = lines.indexOf(BLOCK_END);
+  const header = new RegExp(`^\\s*\\[\\s*permissions\\.${CODEX_PROFILE}\\b`);
+  if (lines.some((l, i) => clean[i] && header.test(l) && !(i > startAt && i < endAt))) {
+    return leave(`a [permissions.${CODEX_PROFILE}] table of yours is outside the managed block`);
+  }
   const sandbox = keyAt("sandbox_mode");
   const perms = keyAt("default_permissions");
-  if (perms !== -1 && value(perms) !== CODEX_PROFILE) return { text, status: "left alone", note: `default_permissions is ${value(perms)}` };
-  if (sandbox !== -1 && value(sandbox) !== "workspace-write") return { text, status: "left alone", note: `sandbox_mode is ${value(sandbox)}` };
-  let out = [...lines];
+  if (perms !== -1 && value(perms) !== CODEX_PROFILE) return leave(`default_permissions is ${value(perms) ?? "set"}`);
+  if (sandbox !== -1 && value(sandbox) !== "workspace-write") return leave(`sandbox_mode is ${value(sandbox) ?? "set"}`);
+  if (sandbox === -1 && perms === -1) return leave('no sandbox_mode; set sandbox_mode = "workspace-write" to use the boundary');
+  const out = [...lines];
   let note = "";
   if (sandbox !== -1) {
-    note = `replaces \`${lines[sandbox].trim()}\``;
-    if (perms === -1) out[sandbox] = `default_permissions = "${CODEX_PROFILE}"`;
+    const comment = /\s+#.*$/.exec(lines[sandbox].replace(/=\s*("[^"]*"|'[^']*')/, "="))?.[0] ?? "";
+    note = `replaces \`${lines[sandbox].slice(0, lines[sandbox].length - comment.length).trim()}\``;
+    if (perms === -1) out[sandbox] = `default_permissions = "${CODEX_PROFILE}"${comment}`;
     else out.splice(sandbox, 1);
-  } else if (perms === -1) {
-    // After the last top-level line, before any blank lines that lead into the first table.
-    let at = top;
-    while (at > 0 && !lines[at - 1].trim()) at--;
-    out.splice(at, 0, `default_permissions = "${CODEX_PROFILE}"`);
   }
   let body = out.join("\n");
   const start = body.indexOf(BLOCK_START);
   const end = body.indexOf(BLOCK_END);
   if (start !== -1 && end > start) body = body.slice(0, start) + CODEX_PROFILE_BLOCK + body.slice(end + BLOCK_END.length);
   else body = `${body.replace(/\n*$/, "")}${body.trim() ? "\n\n" : ""}${CODEX_PROFILE_BLOCK}\n`;
-  const had = text.includes(BLOCK_START);
-  return { text: body, status: body === text ? "current" : had || perms !== -1 ? "outdated" : "missing", note };
+  body = body.replace(/\n/g, eol);
+  return { text: body, status: body === text ? "current" : text.includes(BLOCK_START) || perms !== -1 ? "outdated" : "missing", note };
 }
 
 /** The guard script as installed, with a managed note after the shebang. */
@@ -424,7 +471,15 @@ export function sync({ home = homedir(), profileName, root = platformRoot, dryRu
   if (!name) throw new Error("No machine profile yet. Run again with --profile personal or --profile work.");
   const profile = readProfile(name, root);
   const skills = planSync({ home, profile, root, prune, force, ...(plugins ? { plugins } : {}) });
-  const emails = selfEmails && [...new Set(selfEmails.map((e) => String(e).trim().toLowerCase()).filter((e) => /^[^@\s]+@[^@\s]+$/.test(e)))];
+  // The owner's addresses: all must read cleanly, or nothing changes (the saved list stays). Values are never echoed.
+  let emails;
+  if (selfEmails) {
+    const given = selfEmails.map((e) => String(e).trim()).filter(Boolean);
+    const parsed = given.map(parseAddress);
+    const bad = parsed.filter((a) => !a).length;
+    if (!given.length || bad) throw new Error(`${bad || "No"} address${bad === 1 ? "" : "es"} given to --self-email ${bad === 1 ? "isn't" : "aren't"} valid; nothing was changed. Give plain addresses, comma-separated.`);
+    emails = [...new Set(parsed)];
+  }
   const settings = planSettings({ home, root, selfEmails: emails });
   const result = { ...skills, settings: settings.rows, writes: [...skills.writes, ...settings.writes] };
   if (dryRun) return { ...result, dryRun, prune };

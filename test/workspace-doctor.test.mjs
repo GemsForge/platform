@@ -315,4 +315,9 @@ test("slot 5 is good once workspace-sync sets the boundary in both tools, and na
   const weak = rate(await gather({ home })).find((r) => r.n === 5);
   assert.equal(weak.rating, "weak");
   assert.match(weak.found, /Codex publishing rules/);
+  // A second gemsforge table of the owner's (a duplicate key Codex refuses) isn't rated as the boundary.
+  sync({ home, profileName: "work", root, dryRun: false });
+  const toml = readFileSync(join(home, ".codex/config.toml"), "utf8");
+  put(home, ".codex/config.toml", `${toml}\n[permissions.gemsforge]\nextends = ":read-only"\n`);
+  assert.match(rate(await gather({ home })).find((r) => r.n === 5).found, /the Codex secret-files profile/);
 });

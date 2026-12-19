@@ -643,32 +643,80 @@ export function check(command, cwd = process.cwd(), options = {}) {
 
 // ---- Boundary (#214): what asks first ----
 
-/** MCP tools that send email, by the name after `mcp__<server>__`, and how to read their recipients. */
-const list = (v) => (Array.isArray(v) ? v : typeof v === "string" ? [v] : []);
-const toCcBcc = (i) => [...list(i.to), ...list(i.cc), ...list(i.bcc)];
+/**
+ * One recipient, strictly: a bare `local@domain`, or `Name <local@domain>` whose name has no <, >, @, comma,
+ * semicolon or quote. Anything else (several addresses in one string, a quoted name, an object) is null.
+ */
+const EMAIL = /^[^\s@<>",;()\[\]]+@[^\s@<>",;()\[\]]+\.[^\s@<>",;()\[\]]+$/;
+export function parseAddress(value) {
+  if (typeof value !== "string") return null;
+  const s = value.trim();
+  if (EMAIL.test(s)) return s.toLowerCase();
+  const named = /^([^<>@,;"]*)<([^<>]+)>$/.exec(s);
+  return named && EMAIL.test(named[2].trim()) ? named[2].trim().toLowerCase() : null;
+}
+
+/** Reads to, cc and bcc: { ok: [addresses], bad: count it couldn't read }. Missing fields are fine. */
+function recipients(input) {
+  const ok = [];
+  let bad = 0;
+  for (const field of ["to", "cc", "bcc"]) {
+    const v = input?.[field];
+    if (v === undefined || v === null) continue;
+    for (const item of Array.isArray(v) ? v : [v]) {
+      const a = parseAddress(item);
+      if (a) ok.push(a);
+      else bad++;
+    }
+  }
+  return { ok, bad };
+}
+/** A batch: every item must be an object with at least one readable recipient. */
+function batch(input) {
+  if (!Array.isArray(input.emails) || !input.emails.length) return null;
+  const all = { ok: [], bad: 0 };
+  for (const item of input.emails) {
+    const r = item && typeof item === "object" && !Array.isArray(item) ? recipients(item) : { ok: [], bad: 1 };
+    if (!r.ok.length && !r.bad) r.bad = 1;
+    all.ok.push(...r.ok);
+    all.bad += r.bad;
+  }
+  return all;
+}
+/** Gmail's send_message, reply and forward share their names with chat tools; only email-shaped calls count. */
+const EMAIL_FIELDS = ["to", "cc", "bcc", "draftId", "messageId", "threadId"];
+const emailShaped = (i) => EMAIL_FIELDS.some((f) => Object.hasOwn(i, f));
+
+/**
+ * MCP tools that send email, by the name after `mcp__<server>__`: how to read their recipients. `undefined` means not
+ * an email (no opinion); `null` means the recipients can't be read from the call.
+ */
 export const SEND_TOOLS = {
-  send_message: (i) => (i.draftId ? null : toCcBcc(i)),
-  reply: (i) => (i.replyAll || !list(i.to).length ? null : toCcBcc(i)),
-  forward: toCcBcc,
-  "send-email": toCcBcc,
-  "send-batch-emails": (i) => (Array.isArray(i.emails) ? i.emails.flatMap(toCcBcc) : null),
-  "send-new-inbox-email": toCcBcc,
-  "forward-inbox-thread-email": toCcBcc,
+  send_message: (i) => (!emailShaped(i) ? undefined : i.draftId ? null : recipients(i)),
+  reply: (i) => (!emailShaped(i) ? undefined : i.replyAll || i.to === undefined ? null : recipients(i)),
+  forward: (i) => (!emailShaped(i) ? undefined : recipients(i)),
+  "send-email": recipients,
+  "send-batch-emails": batch,
+  "send-new-inbox-email": recipients,
+  "forward-inbox-thread-email": recipients,
   "reply-to-inbox-thread-email": () => null,
   "send-inbox-draft": () => null,
   "send-broadcast": () => null,
 };
-/** The hook matcher for these tools and Drive sharing, for Claude Code settings. */
-export const TOOL_MATCHER = `^mcp__.+__(${[...Object.keys(SEND_TOOLS), "share_file"].join("|")})$`;
-
-/** The address in "Name <a@b>" or "a@b", lower case. */
-const address = (s) => (/<([^>]+)>/.exec(String(s))?.[1] ?? String(s)).trim().toLowerCase();
+/** Other tools that ask first: sharing publicly, and events that can send email. */
+const ASK_TOOLS = {
+  share_file: (i) => (i.permissionId === "anyoneWithLink" ? "Publishing: this shares a Drive file with anyone who has the link. The owner approves it first." : null),
+  "share-email": () => "Publishing: this makes a public link to an email. The owner approves it first.",
+  "send-event": () => "Email: this event can start automations that email contacts. The owner approves it first.",
+};
+/** The hook matcher for these tools, for Claude Code settings. */
+export const TOOL_MATCHER = `^mcp__.+__(${[...Object.keys(SEND_TOOLS), ...Object.keys(ASK_TOOLS)].join("|")})$`;
 
 /** The owner's own addresses from ~/.gemsforge/machine.json `selfEmails`; empty when unset or unreadable. */
 export function selfEmails(home = process.env.HOME || homedir()) {
   try {
     const m = JSON.parse(readFileSync(join(home, ".gemsforge", "machine.json"), "utf8"));
-    return Array.isArray(m.selfEmails) ? m.selfEmails.map(address).filter(Boolean) : [];
+    return Array.isArray(m.selfEmails) ? m.selfEmails.map(parseAddress).filter(Boolean) : [];
   } catch {
     return [];
   }
@@ -676,22 +724,26 @@ export function selfEmails(home = process.env.HOME || homedir()) {
 
 /**
  * Decides on an MCP tool call. Returns { decision: "allow" | "ask", reason } or null for no opinion.
- * Email: allow when every recipient is the owner's; ask otherwise. Drive: ask before sharing with anyone with the link.
+ * Email: allow only when every recipient reads cleanly as one of the owner's; ask otherwise. The reason names only
+ * other recipients that read cleanly, never the owner's addresses.
  */
 export function checkTool(name, input = {}, self = selfEmails()) {
   const tool = /^mcp__.+?__(.+)$/.exec(String(name))?.[1];
   if (!tool || !input || typeof input !== "object") return null;
-  if (tool === "share_file") {
-    return input.permissionId === "anyoneWithLink" ? { decision: "ask", reason: "Publishing: this shares a Drive file with anyone who has the link. The owner approves it first." } : null;
+  if (Object.hasOwn(ASK_TOOLS, tool)) {
+    const reason = ASK_TOOLS[tool](input);
+    return reason ? { decision: "ask", reason } : null;
   }
   if (!Object.hasOwn(SEND_TOOLS, tool)) return null;
-  const recipients = SEND_TOOLS[tool](input);
-  if (!recipients?.length) return { decision: "ask", reason: "Email: the recipients can't be read from this call, so the owner approves it first." };
+  const read = SEND_TOOLS[tool](input);
+  if (read === undefined) return null;
+  if (!read || (!read.ok.length && !read.bad)) return { decision: "ask", reason: "Email: the recipients can't be read from this call, so the owner approves it first." };
   const mine = new Set(self);
-  const others = [...new Set(recipients.map(address))].filter((a) => !mine.has(a));
-  if (!others.length) return { decision: "allow", reason: "Email to the owner only." };
   if (!mine.size) return { decision: "ask", reason: "Email: the owner's own addresses aren't set (workspace-sync --self-email), so every send is approved first." };
-  return { decision: "ask", reason: `Email to someone other than the owner (${others.join(", ")}). The owner approves it first.` };
+  const others = [...new Set(read.ok)].filter((a) => !mine.has(a));
+  if (!others.length && !read.bad) return { decision: "allow", reason: "Email to the owner only." };
+  const parts = [others.length && others.join(", "), read.bad && `${read.bad} recipient${read.bad === 1 ? "" : "s"} it couldn't read`].filter(Boolean);
+  return { decision: "ask", reason: `Email to someone other than the owner (${parts.join("; ")}). The owner approves it first.` };
 }
 
 /** `gh` commands that make something public: they ask first. */
