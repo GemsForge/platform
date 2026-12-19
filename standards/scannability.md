@@ -45,7 +45,7 @@
 - **Notion and GitHub:** a `mermaid` code block, which both render natively.
 - **Google Docs:** Docs can't render Mermaid, so every chart is followed by its text equivalent: a **From / To / How** table, one row per arrow (owner rule, 12 Dec 2026, #92).
 - **Example row:** *Write the Mermaid* → *check-visual* → "Run check-visual.mjs on the file".
-- **Image above the table:** the PNG, with a bold title and caption, goes above the table once its link exists; until then a note says the image is pending. The Mermaid source stays beside the doc so it can be edited.
+- **Image above the table:** the PNG, published at the portfolio's `/charts/` route, goes directly above the table (owner, 17 Dec 2026, PLAT-190). Steps, size rule and PDF check: the `gemsforge-visuals` skill, **Google Docs: image and table**. A pending note appears only until the image is live; the Mermaid source stays beside the doc.
 - **Where Google Docs images live** (decided 12 Dec 2026, owner decision card): on the portfolio Worker under an unguessable path, `/charts/<random id>.png`; docs copy the image in once when it is inserted. Anyone holding the exact link can view the chart, so charts never show secrets, client data or personal details. No index page lists them.
 - **Style:** brand greens (#365e3c lines and borders, #e3ede4 fills, #1f2a22 text); top-to-bottom for procedures, left-to-right for data flows; 12 boxes at most, split bigger flows.
 

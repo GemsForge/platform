@@ -2,6 +2,22 @@
 
 How GemsForge sets up its workspace so that any AI tool (Claude, Claude Code, Codex or the next one) can do good work with little supervision. Written 12 December 2026 from the review in "A realistic AI Scrum team" (Drive: Development Utility > GemsForge Dev Engine).
 
+## The philosophy: Earned structure
+
+**The short answer:** the workspace starts as plain chat and gains structure only when a need has proved it is real. Then that structure lives in files every tool can read, and machines enforce the parts that must never slip. Approved by the owner on 18 Dec 2026 ([platform#192](https://github.com/GemsForge/platform/issues/192), `decisions/0015`).
+
+**Five principles:**
+
+| Principle | What it means | Example |
+|---|---|---|
+| **1. Files, not memory** | Nothing important lives only in a chat or in AI memory (the one rule below) | A decision made in chat is written to `decisions/` in the same session |
+| **2. Earn it by repeating it** | A task stays a chat prompt until it repeats. Then pick the smallest tool that fits, by asking the decision path's questions (below) in order | The third hand-written release note becomes a skill, not a new agent |
+| **3. One copy, every tool** | Each rule and skill has one home that Claude, Codex, Copilot and Gemini can all read. Copies are tracked, never hand-edited | A skill lives in `skills/` here; the installer copies it into each repository |
+| **4. Machines guard the must-nevers** | A rule that must never be skipped becomes a hook or workflow, not a louder sentence | "Never push to `master`" is a branch policy, not a bolded line |
+| **5. Fresh eyes, and retire one to add one** | Nothing reviews its own work. Every new tool replaces or justifies itself against an old one | A new automation retires the manual checklist it replaces |
+
+**What it rules out:** structure added "just in case", rules that live in one tool only, and long rules pasted into prompts.
+
 ## The one rule
 
 **Nothing important lives only in a chat or in AI memory.** Other tools and future sessions can't see those. If an agent, a scheduled task or a future you will need it, it goes in a file that the work reads.
@@ -26,6 +42,103 @@ Every efficient AI workspace has these layers. Each has exactly one home.
 | Tool setup | Which connectors each tool has, cloud environments, and which actions still ask a person first | Each tool's own settings (see "Permissions" below) | That tool |
 
 Business knowledge, client delivery and personal notes are outside this standard.
+
+## The workspace schema
+
+**What this is:** the 11 slots every good AI workspace fills, in 5 branches. A workspace is any place agents work, such as a computer, a repository or a client project. Rate each slot **good**, **weak** or **empty** with its check, and the empty and weak slots say what to build next (decided 18 Dec 2026, `decisions/0015`).
+
+**The schema at a glance:**
+
+```mermaid
+flowchart LR
+  W["AI workspace"] --> F["Foundation: what it is"]
+  W --> C["Capabilities: what it can do"]
+  W --> X["Control: how it stays safe"]
+  W --> S["Scale: work beyond one session"]
+  W --> N["Continuity: what carries over"]
+  F --> s1["1 Purpose · Rules"]
+  F --> s2["2 Standing rules · Rules"]
+  C --> s3["3 Procedures · Skills"]
+  C --> s4["4 Access · Connectors"]
+  X --> s5["5 Boundary · Settings"]
+  X --> s6["6 Guardrails · Hooks"]
+  X --> s7["7 Roles and review · Subagents"]
+  S --> s8["8 Multi-stage work · Workflows"]
+  S --> s9["9 Unattended work · Automations"]
+  N --> s10["10 Records and memory · Files"]
+  N --> s11["11 Sync and live copy · Plugins and settings scopes"]
+```
+
+**Caption:** each slot names the tool type that usually fills it.
+
+**The slots and their checks:**
+
+| Slot | Tool type | Pass when | Check |
+|---|---|---|---|
+| **1. Purpose** | Rules | A one-sentence purpose names which work, brands and clients belong here | Could a brand-new agent say what this workspace is for? |
+| **2. Standing rules** | Rules | Fits on one screen, no procedures; one copy every tool reads | Is any rule longer than three lines? Move it to a skill |
+| **3. Procedures** | Skills | Each skill has a trigger description, 2–3 test prompts and its scripts inside it; none installed twice | Is any task done three times by hand without a skill, or any step repeated identically without a script? |
+| **4. Access** | Connectors | Least access the work needs; unused connectors removed | Is every connector used by at least one skill or task? |
+| **5. Boundary** | Settings | The data boundary is written down, and sandbox, permission rules and content exclusions match it; owner approvals still stop | Could a new agent reach off-limits data or skip an approval? |
+| **6. Guardrails** | Hooks | Every must-never has an enforcer (hook or CI), approved in each tool | Can you name what stops each must-never? |
+| **7. Roles and review** | Subagents | The builder never reviews its own work | Was every change reviewed by something other than the session that made it? |
+| **8. Multi-stage work** | Workflows | Used only where the structure matters, with the cost known first | Could one subagent do this instead? |
+| **9. Unattended work** | Automations | The saved prompt is one line pointing to a file; where it runs is known | Can you name what starts it, what it reads and writes, and where it runs? |
+| **10. Records and memory** | Files | Decisions are logged with what, why and date | Can a new session find last week's decisions without you? |
+| **11. Sync and live copy** | Plugins and settings scopes | One source for every rule, skill and setting; a change is done when every live copy has it | Does a doctor run show no drift from the source? |
+
+**Example:** a repository with an `AGENTS.md`, three skills and no hooks rates slot 6 **empty**. Its next story adds a hook that blocks pushes to `master`, and slot 6 becomes **good**.
+
+### Which tool type for a need
+
+**How to use it:** ask in order; the first yes wins.
+
+```mermaid
+flowchart TD
+  q1{"Applies to every task?"} -->|yes| t1["Rules"]
+  q1 -->|no| q2{"A fixed limit on what it may touch or do?"}
+  q2 -->|yes| t2["Settings"]
+  q2 -->|no| q3{"Must never be skipped?"}
+  q3 -->|yes| t3["Hook"]
+  q3 -->|no| q4{"Repeatable and needs judgment?"}
+  q4 -->|yes| t4["Skill, with scripts for its mechanical steps"]
+  q4 -->|no| q5{"Needs fresh eyes or isolation?"}
+  q5 -->|yes| t5["Subagent"]
+  q5 -->|no| q6{"Several stages in a fixed pattern?"}
+  q6 -->|yes| t6["Workflow"]
+  q6 -->|no| q7{"Runs without you there?"}
+  q7 -->|yes| t7["Automation"]
+  q7 -->|no| q8{"Needs another system's data?"}
+  q8 -->|yes| t8["Connector"]
+  q8 -->|no| t9["Keep it a chat prompt until it repeats"]
+```
+
+**Caption:** a script isn't its own answer; it is the mechanical part of a skill or hook.
+
+**Example:** "Check the label on every PR" doesn't apply to every task and sets no fixed limit, but it must never be skipped, so it stops at question 3 and becomes a hook or workflow check, not a line in `AGENTS.md`.
+
+### Where each vendor documents it
+
+**What this is:** the official docs for each slot, checked on 18 Dec 2026. Vendor docs move often, so re-check a link before relying on it.
+
+| Slot | Claude | OpenAI Codex | GitHub Copilot | Google Gemini |
+|---|---|---|---|---|
+| **1. Purpose** | [Projects](https://support.claude.com/en/articles/9517075-what-are-projects) | [AGENTS.md](https://learn.chatgpt.com/docs/agent-configuration/agents-md) | [Repository instructions](https://docs.github.com/en/copilot/how-tos/configure-custom-instructions/add-repository-instructions) | [GEMINI.md](https://geminicli.com/docs/cli/gemini-md/) |
+| **2. Standing rules** | [CLAUDE.md and memory](https://code.claude.com/docs/en/memory) | [AGENTS.md](https://learn.chatgpt.com/docs/agent-configuration/agents-md) | [Repository instructions](https://docs.github.com/en/copilot/how-tos/configure-custom-instructions/add-repository-instructions) | [GEMINI.md](https://geminicli.com/docs/cli/gemini-md/) |
+| **3. Procedures** | [Skills](https://code.claude.com/docs/en/skills)<br>[Skills with scripts](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview) | [Build skills](https://learn.chatgpt.com/docs/build-skills) | [Agent skills](https://docs.github.com/en/copilot/concepts/agents/about-agent-skills)<br>[Agent setup steps](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/coding-agent/customize-the-agent-environment) | [Agent skills](https://geminicli.com/docs/cli/skills/)<br>[Custom commands](https://geminicli.com/docs/cli/custom-commands/) |
+| **4. Access** | [MCP](https://code.claude.com/docs/en/mcp) | [MCP](https://learn.chatgpt.com/docs/extend/mcp) | [MCP for the agent](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/coding-agent/extend-coding-agent-with-mcp) | [MCP servers](https://geminicli.com/docs/tools/mcp-server/) |
+| **5. Boundary** | [Security](https://code.claude.com/docs/en/security)<br>[Permissions](https://code.claude.com/docs/en/permissions) | [Sandbox](https://learn.chatgpt.com/docs/sandboxing)<br>[Approvals and security](https://learn.chatgpt.com/docs/agent-approvals-security) | [Content exclusion](https://docs.github.com/en/copilot/how-tos/configure-content-exclusion/exclude-content-from-copilot)<br>[Agent firewall](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/customize-the-agent-firewall) | [Trusted folders](https://geminicli.com/docs/cli/trusted-folders/)<br>[Sandboxing](https://geminicli.com/docs/cli/sandbox/)<br>[Policy engine](https://geminicli.com/docs/reference/policy-engine/) |
+| **6. Guardrails** | [Hooks](https://code.claude.com/docs/en/hooks-guide) | [Hooks](https://learn.chatgpt.com/docs/hooks) | [Hooks](https://docs.github.com/en/copilot/concepts/agents/coding-agent/about-hooks) | [Hooks](https://geminicli.com/docs/hooks/) |
+| **7. Roles and review** | [Subagents](https://code.claude.com/docs/en/sub-agents) | [Subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents)<br>[Code review](https://learn.chatgpt.com/docs/code-review) | [Custom agents](https://docs.github.com/en/copilot/concepts/agents/coding-agent/about-custom-agents)<br>[Code review](https://docs.github.com/en/copilot/concepts/agents/code-review) | [Subagents](https://geminicli.com/docs/core/subagents/)<br>[Code Assist PR review](https://docs.cloud.google.com/gemini/docs/code-review/review-repo-code) |
+| **8. Multi-stage work** | [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents)<br>[Agent teams](https://code.claude.com/docs/en/agent-teams) | [Agents SDK orchestration](https://openai.github.io/openai-agents-python/multi_agent/)<br>[Handoffs](https://openai.github.io/openai-agents-python/handoffs/) | [Custom agents and handoffs (VS Code)](https://code.visualstudio.com/docs/copilot/customization/custom-agents) | [ADK workflow agents](https://adk.dev/agents/workflow-agents/) |
+| **9. Unattended work** | [Headless runs](https://code.claude.com/docs/en/headless)<br>[Scheduled tasks](https://code.claude.com/docs/en/routines) | [Non-interactive mode](https://learn.chatgpt.com/docs/non-interactive-mode)<br>[GitHub Action](https://learn.chatgpt.com/docs/github-action) | [Assign a task to Copilot](https://docs.github.com/en/copilot/how-tos/copilot-on-github/use-copilot-agents/kick-off-a-task) | [Headless mode](https://geminicli.com/docs/cli/headless/)<br>[GitHub Action](https://github.com/google-github-actions/run-gemini-cli) |
+| **10. Records and memory** | [Memory](https://code.claude.com/docs/en/memory) | [Memories](https://learn.chatgpt.com/docs/customization/memories) | [Copilot Memory](https://docs.github.com/en/copilot/concepts/agents/copilot-memory) | [Memory management](https://geminicli.com/docs/cli/tutorials/memory-management/) |
+| **11. Sync and live copy** | [Settings scopes](https://code.claude.com/docs/en/settings)<br>[Plugins](https://code.claude.com/docs/en/plugins) | [Config basics](https://learn.chatgpt.com/docs/config-file/config-basic) | [Organization instructions](https://docs.github.com/en/copilot/how-tos/configure-custom-instructions/add-organization-instructions) | [Configuration](https://geminicli.com/docs/reference/configuration/)<br>[Extensions](https://geminicli.com/docs/extensions/) |
+
+**Watch for:**
+- **Codex docs moved** from developers.openai.com to learn.chatgpt.com.
+- **Copilot renamed** its coding agent "Copilot cloud agent", and some addresses are changing to match.
+- **Gemini CLI** says Antigravity CLI replaced it on 18 June 2026, so its pages may be legacy.
 
 ## Where each tool reads its instructions
 
@@ -142,13 +255,10 @@ Still recommendations from the 12 December review. They become rules here only w
 
 ## Self-check
 
-A workspace meets this standard when the answer to each question is yes.
+**Start with the schema:** rate each of the 11 slots in "The workspace schema" with its check. A workspace meets this standard when no slot is **empty** and the weak ones have a story.
 
-1. Could a brand-new agent session do a typical story using only the repository, the issue and the skills?
-2. Does each rule have exactly one home, with other places pointing to it?
-3. Does every scheduled task read its instructions from a file?
-4. Is every "must never skip" rule enforced by a workflow?
-5. Does every PR get a review from something other than the session that built it?
-6. Can the owner say, for each automation, what starts it, what it reads and writes, and where it runs?
-7. Did the owner's review time go down this month?
-8. Is every row in "Claude Code and Codex: closing the gaps" closed for each tool in use, including the one-time Codex hook approval per repository?
+**Then these GemsForge checks:**
+
+- **New-session test:** could a brand-new agent session do a typical story using only the repository, the issue and the skills?
+- **Owner time:** did the owner's review time go down this month?
+- **Tool gaps:** is every row in "Claude Code and Codex: closing the gaps" closed for each tool in use, including the one-time Codex hook approval per repository?

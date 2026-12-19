@@ -9,6 +9,7 @@ import { branchName, failureDetail, prBody, readTargets, rolloutRepo, title } fr
 /** A fake GitHub: each checkout is a fresh folder, optionally pre-installed so it is current. */
 function fakeHost({ open = [], current = false, fail, ignored = false } = {}) {
   const failPush = fail === "push";
+  const failLabel = fail === "label";
   const calls = [];
   return {
     calls,
@@ -23,10 +24,11 @@ function fakeHost({ open = [], current = false, fail, ignored = false } = {}) {
     },
     createIssue: (repo, t, body) => (calls.push(["issue", t, body]), 41),
     setIssueTitle: (repo, n, t) => calls.push(["title", n, t]),
+    addLabels: (repo, n, labels) => (failLabel ? (() => { throw new Error("label not found"); })() : calls.push(["label", n, labels])),
     hasChanges: () => !ignored,
     closeIssue: (repo, n, comment) => calls.push(["close", n, comment]),
     commitAndPush: (dir, branch, message) => (failPush ? (() => { const e = new Error("Command failed: git commit"); e.stderr = "error: gpg failed to sign the data\nsecond line"; throw e; })() : calls.push(["push", branch, message, readFileSync(join(dir, "CLAUDE.md"), "utf8")])),
-    createPr: (repo, pr) => (calls.push(["pr", pr]), "https://example.test/pr/1"),
+    createPr: (repo, pr) => (calls.push(["pr", pr]), "https://github.com/GemsForge/x/pull/42"),
     cleanup: () => calls.push(["cleanup"]),
   };
 }
@@ -104,4 +106,29 @@ test("a repository whose only differences are git-ignored is current and gets no
 test("a rollout PR body ends with the Rules used line the shared block asks for", () => {
   const body = prBody(7, "v1.2.3", ["AGENTS.md"], []);
   assert.match(body, /\nRules used: block v1\.2\.3 · role none · skills none · agent rollout workflow\n$/);
+});
+
+test("with a project key at v1, the rollout story, branch, commit and PR carry it (decision 0014)", () => {
+  assert.equal(branchName(12, "v0.10.0", "AURA"), "chore/AURA-12-install-agent-rules-v0-10-0");
+  assert.equal(title(12, "v0.10.0", "AURA"), "chore(agents): AURA-12 install shared agent rules v0.10.0");
+  const host = { ...fakeHost(), projectKeys: () => ({ "GemsForge/x": "XTST" }) };
+  const result = rolloutRepo("GemsForge/x", { version: "v1.2.3", host });
+  assert.equal(result.status, "opened");
+  const push = host.calls.find((c) => c[0] === "push");
+  assert.equal(push[1], "chore/XTST-41-install-agent-rules-v1-2-3");
+  assert.equal(push[2], "chore(agents): XTST-41 install shared agent rules v1.2.3");
+  assert.equal(host.calls.find((c) => c[0] === "title")[2], "chore(agents): XTST-41 install shared agent rules v1.2.3");
+  assert.match(host.calls.find((c) => c[0] === "pr")[1].body, /^Closes #41\n/);
+});
+
+test("labels the install story and PR chore, and a label failure doesn't stop the rollout (#116)", () => {
+  const host = fakeHost();
+  const result = rolloutRepo("GemsForge/x", { version: "v1.2.3", host });
+  assert.equal(result.status, "opened");
+  assert.deepEqual(host.calls.filter((c) => c[0] === "label"), [["label", 41, ["chore"]], ["label", 42, ["chore"]]]);
+  const dry = fakeHost();
+  rolloutRepo("GemsForge/x", { version: "v1.2.3", host: dry, dryRun: true });
+  assert.ok(!dry.calls.some((c) => c[0] === "label"));
+  const failing = fakeHost({ fail: "label" });
+  assert.equal(rolloutRepo("GemsForge/x", { version: "v1.2.3", host: failing }).status, "opened");
 });

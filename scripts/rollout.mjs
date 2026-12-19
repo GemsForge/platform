@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { apply, readBlock } from "./install.mjs";
+import { KEYS_SOURCE, branchRef, contentText, keyFor, parseKeys, titleRef } from "./project-keys.mjs";
 
 const platformRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -38,11 +39,11 @@ export function readTargets(root = platformRoot) {
 /** The text every rollout PR and story title carries for a version; also how duplicates are found. */
 export const marker = (version) => `install shared agent rules ${version}`;
 
-/** Story and PR title, in the shared `type(scope): #issue description` form. */
-export const title = (issue, version) => `chore(agents): #${issue} ${marker(version)}`;
+/** Story and PR title, in the shared `type(scope): KEY-issue description` form (`#issue` with no key, decision 0014). */
+export const title = (issue, version, key = "") => `chore(agents): ${titleRef(issue, key)} ${marker(version)}`;
 
-/** Story branch name, `<type>/<issue>-<description>`, with dots in the version turned into dashes. */
-export const branchName = (issue, version) => `chore/${issue}-install-agent-rules-${version.replace(/\./g, "-")}`;
+/** Story branch name, `<type>/<KEY>-<issue>-<description>` (no key: `<type>/<issue>-…`), with dots in the version turned into dashes. */
+export const branchName = (issue, version, key = "") => `chore/${branchRef(issue, key)}-install-agent-rules-${version.replace(/\./g, "-")}`;
 
 /** The story body: the owner layout plus a Plan, so the story counts as planned and `Ready`. */
 export function storyBody(version, base, changed) {
@@ -98,6 +99,19 @@ export function failureDetail(error) {
 }
 
 /**
+ * Adds the `chore` label the shared label policy requires on install stories and PRs (#116).
+ * Best effort: a missing label logs a warning and never stops the rollout.
+ */
+export function labelChore(host, repo, number) {
+  if (!host.addLabels) return;
+  try {
+    host.addLabels(repo, number, ["chore"]);
+  } catch (error) {
+    console.warn(`::warning::${repo}#${number}: could not add the chore label (${failureDetail(error)})`);
+  }
+}
+
+/**
  * Rolls the rules out to one repository through `host`, which does the GitHub and git work
  * (see githubHost). Returns { repo, status, detail } where status is
  * "opened", "would open", "current", "already open" or "failed".
@@ -116,11 +130,16 @@ export function rolloutRepo(repo, { version, host, dryRun = false }) {
     // The installer may only touch files this repository git-ignores (for example `.agents/`); then there is nothing to commit.
     if (!dryRun && !host.hasChanges(dir)) return { repo, status: "current", detail: `${base}; only git-ignored files differ` };
     if (dryRun) return { repo, status: "would open", detail: `${changed.length} file(s) into ${base}` };
+    // The key comes from the policy version the repository enforces; none yet means `#issue` (decision 0014).
+    const key = keyFor(repo, host.projectKeys?.() ?? {});
     issue = host.createIssue(repo, `chore(agents): ${marker(version)}`, storyBody(version, base, changed));
-    host.setIssueTitle(repo, issue, title(issue, version));
-    const branch = branchName(issue, version);
-    host.commitAndPush(dir, branch, title(issue, version));
-    const url = host.createPr(repo, { title: title(issue, version), head: branch, base, body: prBody(issue, version, changed, open.map((pr) => pr.number)) });
+    labelChore(host, repo, issue);
+    host.setIssueTitle(repo, issue, title(issue, version, key));
+    const branch = branchName(issue, version, key);
+    host.commitAndPush(dir, branch, title(issue, version, key));
+    const url = host.createPr(repo, { title: title(issue, version, key), head: branch, base, body: prBody(issue, version, changed, open.map((pr) => pr.number)) });
+    const prNumber = Number(String(url).match(/\/pull\/(\d+)/)?.[1]);
+    if (prNumber) labelChore(host, repo, prNumber);
     return { repo, status: "opened", detail: url };
   } catch (error) {
     const detail = failureDetail(error);
@@ -143,7 +162,18 @@ export function githubHost() {
   const gh = (...args) => execFileSync("gh", args, { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }).trim();
   const ghJson = (...args) => JSON.parse(gh(...args));
   const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }).trim();
+  let keys;
   return {
+    /** Project keys at GemsForge/.github `v1` (read once per run); {} when unreadable or absent. */
+    projectKeys() {
+      if (keys) return keys;
+      try {
+        keys = parseKeys(contentText(ghJson("api", `repos/${KEYS_SOURCE.repo}/contents/${KEYS_SOURCE.path}?ref=${KEYS_SOURCE.ref}`)));
+      } catch {
+        keys = {};
+      }
+      return keys;
+    },
     baseBranch(repo) {
       try {
         gh("api", `repos/${repo}/branches/staging`, "--jq", ".name");
@@ -168,6 +198,9 @@ export function githubHost() {
         // Best effort: the story is still valid without an assignee.
       }
       return number;
+    },
+    addLabels(repo, number, labels) {
+      gh("api", "-X", "POST", `repos/${repo}/issues/${number}/labels`, ...labels.flatMap((l) => ["-f", `labels[]=${l}`]), "--silent");
     },
     setIssueTitle(repo, issue, issueTitle) {
       gh("api", "-X", "PATCH", `repos/${repo}/issues/${issue}`, "-f", `title=${issueTitle}`, "--silent");

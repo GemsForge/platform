@@ -14,7 +14,7 @@ The playbook for every GemsForge repository: how work is done, by people and by 
 | `scripts/install.mjs` | The installer |
 | `scripts/hooks/rules-used.mjs` | The Claude Code hook that logs the role files, skills and standards an agent loads, and prints the `Rules used:` line (`decisions/0010`) |
 | `scripts/check-scannability.mjs` | Checks Markdown against `standards/scannability.md` (`node scripts/check-scannability.mjs <file.md>`) |
-| `standards/` | Definition of done, testing, accessibility, security, Git and release, Cloudflare site lifecycle, tech stack profile, AI workspace, scannability |
+| `standards/` | Definition of done, testing, accessibility, security, Git and release, Cloudflare site lifecycle, tech stack profile, AI workspace, scannability, project notebook |
 | `decisions/` | Cross-project decision records |
 
 ## How a repository uses it
@@ -64,4 +64,4 @@ The `AGENTS.md` line "Source of truth: GemsForge/platform" tells an agent where 
 
 ## Repository conventions
 
-Branches `<type>/<issue>-<description>`; commit subjects and PR titles `type(scope): #issue imperative description`. The workflows in `.github/workflows/` are callers for GemsForge/.github; don't edit them here.
+Branches `<type>/<KEY>-<issue>-<description>`; commit subjects and PR titles `type(scope): KEY-issue imperative description`. See [project keys](standards/project-keys.md) for the transition window and examples. The workflows in `.github/workflows/` are callers for GemsForge/.github; don't edit them here.

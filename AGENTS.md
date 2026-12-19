@@ -1,6 +1,6 @@
 # AGENTS.md
 
-<!-- gemsforge:agents-block:start v0.21.1 (managed by GemsForge/platform; edit it there, not here) -->
+<!-- gemsforge:agents-block:start v0.23.0 (managed by GemsForge/platform; edit it there, not here) -->
 ## GemsForge shared rules
 
 These rules apply in every GemsForge repository and to every AI agent (Claude Code, Codex or any other). The project section of this file adds local facts: stack, commands, environments, release branch. Where the two differ, the **project section wins** for local facts, and **this block wins** for safety and approval boundaries.
@@ -13,14 +13,21 @@ The lead agent owns story creation, planning, implementation, review and the sta
 - **Skills** named in this block (`refine-story`, `verify-ui`, `design-brief`, `setup-repo-board`, `gemsforge-visuals`, `gemsforge-email`, `gemsforge-docs`, `gemsforge-posts`) are folders with a `SKILL.md`: `.agents/skills/<name>/` for Codex and `.claude/skills/<name>/` for Claude Code, whichever exists. If your tool doesn't load skills, open the `SKILL.md` and follow it.
 - **Platform paths** (`standards/…`, `decisions/…`, `agents/…`) aren't in this repository. GemsForge/platform is public: read them at `https://github.com/GemsForge/platform/blob/staging/<path>`. The rules you need every time are in this block.
 
+### How the owner works: Earned structure
+- **Philosophy:** the workspace starts as plain chat and gains structure only when a need has proved it is real (owner decision, 18 Dec 2026, `decisions/0015`).
+- **Five principles:** files, not memory; earn it by repeating it; one copy, every tool; machines guard the must-nevers; fresh eyes, and retire one to add one.
+- **Before adding a piece:** before adding a rule, setting, skill, hook, agent or automation, use the decision path and the 11-slot schema in `standards/ai-workspace.md` to pick the smallest tool that fits, and say which slot it fills.
+
 ### Work only from a story
 - Every change starts from a GitHub issue. The owner gives the goal, in a story or in plain words in a chat; when the owner gives it in words, the agent writes the story itself (**Story**, **Outcome**, optional **Acceptance criteria** and **Notes**, the default Story template in GemsForge/.github), quotes the owner's request in Notes, and goes ahead without asking for approval of the story. Create stories with this repository's story script (for example `scripts/create-github-story.mjs`; check the path, some repositories use `Scripts/`) where it has one, otherwise with `gh issue create`.
 - **Story and PR metadata:** every story carries the type label (`feature`, `fix`, `documentation`, …) matching its title, a scope label, this repository's own milestone and the owner as assignee, and joins this repository's Project when it has one. Its PR gets the same (the sync workflow copies them from the story). Check them right after creating the story and again after opening the PR; a missing one is a blocker, not a follow-up.
 - **Plan before work:** before creating the story's branch, the agent appends a `## Plan` section to the issue (Scope, Non-goals, Acceptance criteria, Verification, Risks, Delivery checks, Relationships) using the `refine-story` skill. A story without a Plan is not `Ready`, and no branch is created for it. A story with a Plan is `Ready` without the owner: the Builder sets `Ready` itself and starts it without waiting (owner decision, 12 Dec 2026, `decisions/0003`). Only a `Decision needed` item under Risks holds a story for the owner. Never rewrite the owner's sections; stories in the older full layout already count as planned.
 - **Ask only when unclear** (owner decision, 12 Dec 2026, `decisions/0006`): if a story's goal, scope or acceptance is unclear, ask the owner before writing the Plan, and list the question under Risks as `Decision needed` so the story waits for the answer. Otherwise write the Plan and start without asking for approval of it.
 - **Start from the latest `staging`:** before you plan, and again before you create the branch, fetch and pull the latest `staging` (the default branch where there is no `staging`). Confirm the story still applies: it isn't already done, recent merges haven't made it obsolete, and it doesn't conflict with recent merges or open PRs. If it fails any of these, stop and tell the owner instead of building.
-- Branch from `staging` (the default branch where a repository has no `staging`) as `<type>/<issue>-<short-description>`. Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `ci`.
-- Commit subjects and PR titles: `type(scope): #issue imperative description`. The PR body includes `Closes #<issue>`.
+- Branch from `staging` (the default branch where a repository has no `staging`) as `<type>/<KEY>-<issue>-<short-description>` (for example `feat/PORT-399-add-release-button`). Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `ci`.
+- Commit subjects and PR titles: `type(scope): KEY-issue imperative description` (for example `feat(dashboard): PORT-399 add release button`). KEY is this repository's project key from `standards/project-keys.md`. The PR body still includes `Closes #<issue>`, because GitHub only closes issues from the `#` form.
+- **Chat titles** (owner request, 17 Dec 2026): when a chat starts, and again once its story is known, make sure its title is `[KEY-<issue>] topic` (`[GFOPS] topic` for work with no repository). If it isn't, rename it with the `rename-chat` skill without asking. If your tool can't rename its chat, put the correct title on its own line in your first reply.
+- **Resolved chats** (owner request, 17 Dec 2026, #185): whenever you resolve a chat or thread, yours or one you close for the owner, put `✅ ` in front of its title in the same step with the `resolve-chat` skill, without asking. If your tool can't rename the chat, put the `✅` title on its own line in your last reply. When a resolved chat reopens (owner request, 17 Dec 2026, #188), remove the leading `✅ ` from its title in the same step, without asking.
 - Never commit to a default or release branch directly. Never force-push, rewrite shared history or delete branches you did not create.
 - **No AI attribution on GitHub**: no AI co-author trailers, session links, signatures or "generated by" lines in commits, PRs, issues or comments, and no AI name as commit author. Commit as the repository owner's git identity.
   - Claude Code: `.claude/settings.json` sets `"attribution": {"commit": "", "pr": "", "sessionUrl": false}` (the platform installer adds it).
@@ -36,7 +43,7 @@ The lead agent owns story creation, planning, implementation, review and the sta
 - A story PR runs through to its `staging` merge, then ends with a delivery report. An approval in one context does not carry over to the next.
 
 ### Release flow (every repository)
-- **Story branch → `staging` → release PR → `master`.** Story PRs always target `staging`. Production changes only through a release PR into `master`, opened from a `chore/<issue>-release-<date>` branch cut from `staging` (the shared branch policy rejects a PR straight from `staging`). See `standards/git-and-release.md`.
+- **Story branch → `staging` → release PR → `master`.** Story PRs always target `staging`. Production changes only through a release PR into `master`, opened from a `chore/<KEY>-<issue>-release-<date>` branch cut from `staging` (the shared branch policy rejects a PR straight from `staging`). See `standards/git-and-release.md`.
 - Never open a story PR into `master`.
 - Merged is not deployed, and deployed is not accepted. Report each state separately, with evidence.
 
@@ -114,8 +121,8 @@ Codex reads this section when it reviews a pull request; the Reviewer (`reviewer
 - An authentication or authorization bypass, injection, or private data exposed to the wrong user.
 
 ### Flag as P1
-- A story PR that doesn't target `staging` (the default branch where a repository has no `staging`), or a PR into `master`/`main` that isn't a `chore/<issue>-release-<date>` release PR.
-- A title not in `type(scope): #issue imperative description` form, a body without `Closes #<issue>`, or no linked story.
+- A story PR that doesn't target `staging` (the default branch where a repository has no `staging`), or a PR into `master`/`main` that isn't a `chore/<KEY>-<issue>-release-<date>` release PR.
+- A title not in `type(scope): KEY-issue imperative description` form, a body without `Closes #<issue>`, or no linked story.
 - AI attribution in commits: AI co-author or `Claude-Session` trailers, "Generated with/by" lines, session links, or an AI name as author or committer.
 - Existing behavior changed or broken without the story authorizing it, or an acceptance criterion with no test or verification step.
 - Verification claimed but not shown: no commands and results, or a UI change without screenshots, accessibility check and demo video (or a stated reason there is none).

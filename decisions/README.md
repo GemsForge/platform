@@ -19,5 +19,8 @@ Format: `NNNN-short-title.md` with status, date, context, decision, consequences
 | [0011](0011-owner-releases-from-dashboard.md) | The owner releases from the dashboard button; a platform workflow merges the release PRs | Accepted |
 | [0012](0012-agent-owned-delivery.md) | The lead agent reviews (or delegates the review) and merges into staging | Accepted |
 | [0013](0013-codex-pr-finisher.md) | A scheduled Codex session reviews, fixes and merges waiting story PRs; PRs open ready, not draft | Accepted |
+| [0014](0014-project-keys.md) | Story numbers carry a 4–5 letter project key (PORT-399) in titles, commits and branches | Accepted |
+| [0015](0015-earned-structure.md) | The owner's philosophy is Earned structure; every workspace is rated on the 11-slot schema | Accepted |
+| [0016](0016-project-notebook.md) | A project notebook (one live page that remembers a project) follows one platform standard | Accepted |
 
 Earlier records to move here: the UI library direction (GemsForge/dev-wiki-api PR #77, `docs/roadmap/GemsForge-UI-Library-Milestone.md`).
