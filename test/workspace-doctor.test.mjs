@@ -18,12 +18,13 @@ function put(home, path, text) {
 }
 
 /** A home folder with a little of everything, including a secret the report must never print. */
-function fixtureHome() {
+function fixtureHome({ profile = false } = {}) {
   const home = mkdtempSync(join(tmpdir(), "gf-doctor-home-"));
+  if (profile) put(home, ".gemsforge/machine.json", JSON.stringify({ profile: "personal", platform: root }));
   put(home, ".claude/CLAUDE.md", "Be brief.\n");
   put(home, ".claude/settings.json", JSON.stringify({ permissions: { allow: ["Bash(ls:*)"], deny: ["Read(.env)"] }, hooks: { PreToolUse: [{ hooks: [{ command: "x" }] }] } }));
   put(home, ".claude.json", JSON.stringify({ mcpServers: { notion: { url: "https://example.test/mcp", headers: { Authorization: SECRET } } } }));
-  put(home, ".codex/config.toml", `sandbox_mode = "workspace-write"\n[mcp_servers.notion]\nurl = "https://example.test/mcp?key=${SECRET}"\n[mcp_servers.notion.env]\nTOKEN = "${SECRET}"\n`);
+  put(home, ".codex/config.toml", `sandbox_mode = "workspace-write" # ${SECRET}\n[mcp_servers.notion]\nurl = "https://example.test/mcp?key=${SECRET}"\n[mcp_servers.notion.env]\nTOKEN = "${SECRET}"\n`);
   put(home, ".claude/skills/only-claude/SKILL.md", "---\nname: only-claude\ndescription: x\n---\n");
   put(home, ".claude/skills/shared/SKILL.md", "---\nname: shared\ndescription: x\n---\nv1\n");
   put(home, ".agents/skills/shared/SKILL.md", "---\nname: shared\ndescription: x\n---\nv2\n");
@@ -52,16 +53,16 @@ test("the slot table is read from standards/ai-workspace.md: 11 slots, each with
   assert.ok(slots.every((s) => s.check.length > 10), "every slot has a check");
 });
 
-test("a run changes nothing in the home folder", () => {
-  const home = fixtureHome();
+test("a run changes nothing in the home folder, sync check included", () => {
+  const home = fixtureHome({ profile: true });
   const before = snapshot(home);
   execFileSync("node", [script, "--home", home, "--platform", root]);
   execFileSync("node", [script, "--home", home, "--platform", root, "--json"]);
   assert.deepEqual(snapshot(home), before);
 });
 
-test("the report names connectors but never prints their settings or secrets", () => {
-  const home = fixtureHome();
+test("the report names connectors but never prints their settings, comments or secrets", () => {
+  const home = fixtureHome({ profile: true });
   const text = execFileSync("node", [script, "--home", home, "--platform", root]).toString();
   const json = execFileSync("node", [script, "--home", home, "--platform", root, "--json"]).toString();
   for (const out of [text, json]) {
@@ -114,4 +115,82 @@ test("the skill ships 2–3 test prompts in skill-creator's case-folder layout",
     assert.match(readFileSync(join(evals, name, "prompt.md"), "utf8"), /^---\n[\s\S]*?\n---\n\n\S/);
     assert.ok(readdirSync(join(evals, name, "graders")).length >= 1);
   }
+});
+
+/** Plugins in every place they load, plus loose skills that overlap them. */
+function pluginHome() {
+  const home = mkdtempSync(join(tmpdir(), "gf-doctor-plugins-"));
+  const rpm = "Library/Application Support/Claude/local-agent-mode-sessions/acct/org/rpm";
+  put(home, `${rpm}/manifest.json`, JSON.stringify({ plugins: [{ id: "plugin_a", displayName: "GemsForge" }, { id: "plugin_b", displayName: "Rename chat" }] }));
+  put(home, `${rpm}/plugin_a/.claude-plugin/plugin.json`, JSON.stringify({ name: "gemsforge" }));
+  put(home, `${rpm}/plugin_a/skills/gemsforge-email/SKILL.md`, "---\nname: gemsforge-email\ndescription: x\n---\n");
+  put(home, `${rpm}/plugin_a/skills/devwiki-authoring/SKILL.md`, "---\nname: devwiki-authoring\ndescription: x\n---\n");
+  put(home, `${rpm}/plugin_b/.claude-plugin/plugin.json`, JSON.stringify({ name: "rename-chat" }));
+  put(home, `${rpm}/plugin_b/skills/rename-chat/SKILL.md`, "---\nname: rename-chat\ndescription: x\n---\n");
+  put(home, `${rpm}/plugin_old/.claude-plugin/plugin.json`, JSON.stringify({ name: "left-over" }));
+  put(home, "Library/Application Support/Claude/local-agent-mode-sessions/skills-plugin/x/y/.claude-plugin/plugin.json", JSON.stringify({ name: "anthropic-skills" }));
+  put(home, "Library/Application Support/Claude/local-agent-mode-sessions/skills-plugin/x/y/skills/pdf/SKILL.md", "---\nname: pdf\ndescription: x\n---\n");
+  put(home, ".claude/settings.json", JSON.stringify({ enabledPlugins: { "cloudflare@cloudflare": true, "off@market": false } }));
+  put(home, ".claude/plugins/cache/cloudflare/cloudflare/1.2.0/skills/wrangler/SKILL.md", "---\nname: wrangler\ndescription: x\n---\n");
+  put(home, ".codex/config.toml", '[plugins."notion@openai-curated"]\nenabled = true\n[plugins."slack@openai-curated"]\nenabled = false\n');
+  put(home, ".codex/plugins/cache/openai-curated/notion/3.0.9/skills/notion-find/SKILL.md", "---\nname: notion-find\ndescription: x\n---\n");
+  put(home, ".claude/skills/devwiki-authoring/SKILL.md", "---\nname: devwiki-authoring\ndescription: x\n---\n");
+  put(home, ".agents/skills/gemsforge-email/SKILL.md", "---\nname: gemsforge-email\ndescription: x\n---\n");
+  return home;
+}
+
+test("plugins are counted from the desktop app, settings and Codex config, by name", async () => {
+  const f = await gather({ home: pluginHome() });
+  assert.deepEqual(f.plugins.claude.map((p) => p.name), ["anthropic-skills", "cloudflare", "gemsforge", "rename-chat"]);
+  assert.deepEqual(f.plugins.claude.find((p) => p.name === "cloudflare"), { name: "cloudflare", sources: ["settings"], skills: ["wrangler"] });
+  assert.deepEqual(f.plugins.claude.find((p) => p.name === "gemsforge").sources, ["desktop app"]);
+  assert.deepEqual(f.plugins.codex, [{ name: "notion", sources: ["config"], skills: ["notion-find"] }]);
+  const slot4 = rate(f).find((r) => r.n === 4).found;
+  assert.match(slot4, /Plugins: Claude Code 4 \(desktop app 3, settings 1\), Codex 1/);
+});
+
+test("plugin skills are counted apart from loose skills, and each skill says where it comes from", async () => {
+  const f = await gather({ home: pluginHome() });
+  assert.deepEqual(f.skills.plugin, { claude: 5, codex: 1 });
+  assert.deepEqual(f.skills.onlyCodex, [], "gemsforge-email reaches Claude Code through a plugin");
+  assert.deepEqual(f.skills.onlyClaude, ["devwiki-authoring"]);
+  assert.deepEqual(f.skills.sources["gemsforge-email"], { claude: ["plugin gemsforge"], codex: ["~/.agents/skills"] });
+  assert.match(f.skills.alsoInPlugin[0], /devwiki-authoring \(Claude Code: ~\/\.claude\/skills and plugin gemsforge\)/);
+  const slot3 = rate(f).find((r) => r.n === 3).found;
+  assert.match(slot3, /Claude Code: 1 in ~\/\.claude\/skills \+ 5 from 4 plugins; Codex: 1 in ~\/\.agents\/skills \+ 1 from 1 plugins/);
+  assert.ok(!/only in Codex/.test(slot3));
+});
+
+test("a mode that skips every prompt is no boundary, whatever rules sit beside it", async () => {
+  const home = fixtureHome();
+  put(home, ".claude/settings.json", JSON.stringify({ permissions: { defaultMode: "bypassPermissions", ask: ["Bash(rm:*)"] } }));
+  put(home, ".codex/config.toml", 'sandbox_mode = "danger-full-access"\napproval_policy = "never"\n');
+  const slot5 = rate(await gather({ home })).find((r) => r.n === 5);
+  assert.equal(slot5.rating, "weak");
+  assert.match(slot5.found, /no boundary: Claude Code mode bypassPermissions, Codex sandbox off/);
+});
+
+test("hand-made copies of platform skills make slot 11 weak, by name", async () => {
+  const home = mkdtempSync(join(tmpdir(), "gf-doctor-yours-"));
+  sync({ home, profileName: "personal", root, dryRun: false });
+  for (const dir of [".claude/skills", ".agents/skills"]) put(home, `${dir}/refine-story/SKILL.md`, "---\nname: refine-story\ndescription: mine\n---\n");
+  const slot11 = rate(await gather({ home })).find((r) => r.n === 11);
+  assert.equal(slot11.rating, "weak");
+  assert.match(slot11.found, /2 hand-made \(hand-made copies: refine-story\)/);
+});
+
+test("connectors in dotted keys, spaced headers and project scopes are named", async () => {
+  const home = fixtureHome();
+  put(home, ".codex/config.toml", 'mcp_servers.linear.url = "https://example.test"\n[ mcp_servers."my docs" ]\ncommand = "x"\n');
+  put(home, ".claude.json", JSON.stringify({ mcpServers: { a: {} }, projects: { "/p": { mcpServers: { b: {}, a: {} } } } }));
+  const f = await gather({ home });
+  assert.deepEqual(f.connectors.codex.sort(), ["linear", "my docs"]);
+  assert.deepEqual(f.connectors.claude, ["a", "b"]);
+});
+
+test("a description line below the front matter doesn't count", async () => {
+  const home = fixtureHome();
+  put(home, ".claude/skills/bare/SKILL.md", "---\nname: bare\n---\ndescription: not front matter\n");
+  const f = await gather({ home });
+  assert.ok(f.skills.noDescription.includes("bare"));
 });

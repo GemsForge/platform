@@ -22,7 +22,7 @@ flowchart LR
 
 1. **Run the script** from this skill's folder: `node <this skill's folder>/scripts/doctor.mjs`. Add `--json` for every name and count. If it says no platform checkout was found, add `--platform <path to a GemsForge/platform checkout>`.
 2. **Rate the `judge` slots** (1, 4, 7, 8, 9, 10) with each slot's check, from what you can see in this session: the owner's rules files, your own tools and connectors, scheduled tasks, and where decisions are recorded. When you can't tell, rate it **weak** and say what you couldn't see.
-3. **Check plugin duplicates:** compare the user skills in the report with the skills your session lists from plugins. A name in both is a duplicate: say which copy wins and suggest removing the other.
+3. **Check plugin duplicates:** the script counts plugins from every place each tool loads them (the Claude desktop app, Claude Code settings and installed plugins, Codex config) and flags skills both loose and in a plugin. If its plugin count differs from what your session lists, say so. For each duplicate, say which copy wins.
 4. **Report** the script's table with your ratings filled in, then at most 3 next steps, most useful first. Each next step names the tool type that fills the slot (decision path in `standards/ai-workspace.md`).
 
 ## Rules
