@@ -543,3 +543,11 @@ test("slot 3 (#222): on the work profile the plugin skills are information, not 
   assert.doesNotMatch(three.found, /no Codex form/);
   assert.match(three.found, /the work profile keeps dashboard out of Codex/);
 });
+
+test("slot 3 (review 2): a skill the checkout lacks says to pull it, not to sync again", async () => {
+  const home = gemsforgeOnlyHome(["dashboard", "studio"]);
+  sync({ home, profileName: "personal", root, dryRun: false, pluginRoot: pluginRepo(["dashboard"]) });
+  const three = rate(await gather({ home })).find((r) => r.n === 3);
+  assert.match(three.next, /Pull GemsForge\/gemsforge-plugin at .*: it lacks studio/);
+  assert.doesNotMatch(three.next, /install [^;]*studio in Codex/);
+});

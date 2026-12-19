@@ -130,7 +130,7 @@ const samePlace = (a, b) => {
 };
 const skillDirs = (dir) => (isDir(dir) ? readdirSync(dir).filter((n) => existsSync(join(dir, n, "SKILL.md"))).sort() : []);
 
-/** Where this computer's gemsforge-plugin checkout is: the saved `pluginRoot`, or `gemsforge-plugin` beside platform. */
+/** Where this computer's gemsforge-plugin checkout is: the saved absolute `pluginRoot`, or ~/.gemsforge/gemsforge-plugin. */
 export function pluginRootOf(home) {
   let saved;
   try {
@@ -162,12 +162,18 @@ export function pluginSource(pluginRoot) {
     manifest = null;
   }
   const found = isDir(join(pluginRoot, "skills")) && manifest?.name === PLUGIN_SKILLS.plugin;
+  // A linked skills/ folder could point anywhere: every skill in it is refused.
+  const linkedRoot = found && lstatSync(join(pluginRoot, "skills")).isSymbolicLink();
   const skills = [];
   const missing = [];
   const refused = [];
   for (const [name, layer] of Object.entries(PLUGIN_SKILLS.skills)) {
     const dir = join(pluginRoot, "skills", name);
     if (!found) continue;
+    if (linkedRoot) {
+      refused.push(name);
+      continue;
+    }
     if (!existsSync(join(dir, "SKILL.md"))) {
       missing.push(name);
       continue;
@@ -292,7 +298,11 @@ export function planSync({ home = homedir(), profile, root = platformRoot, prune
     for (const dir of USER_SKILL_DIRS) {
       const target = join(home, dir, name);
       if (!isDir(target) || !isManaged(target)) continue;
-      if (profile.layers.includes(layer)) copies[dir] = "no source";
+      if (pluginProvides(plugins[TOOL_OF[dir]] ?? [], { plugin: PLUGIN_SKILLS.plugin, skill: name })) {
+        // This tool loads the plugin's own copy, so the managed one is a second copy, with or without a source.
+        copies[dir] = "duplicate of plugin";
+        if (prune) removals.push(target);
+      } else if (profile.layers.includes(layer)) copies[dir] = "no source";
       else {
         copies[dir] = "not in profile";
         if (prune) removals.push(target);
@@ -616,7 +626,7 @@ export function report({ profile, rows, skipped = [], settings = [], writes, rem
     lines.push(`**gemsforge-plugin:** no checkout at ${pluginCheckout.root}, so ${pluginCheckout.wanted.length} plugin skill(s) for Codex were skipped. Clone ${PLUGIN_SKILLS.repo} there, or pass --plugin-root.`);
   }
   if (pluginCheckout?.missing?.length) lines.push(`**gemsforge-plugin:** the checkout has no ${pluginCheckout.missing.join(", ")}; pull it, or remove the name from PLUGIN_SKILLS.`);
-  if (pluginCheckout?.refused?.length) lines.push(`**gemsforge-plugin:** skipped ${pluginCheckout.refused.join(", ")}: a skill folder holds a link.`);
+  if (pluginCheckout?.refused?.length) lines.push(`**gemsforge-plugin:** skipped ${pluginCheckout.refused.join(", ")}: a skill folder, or skills/ itself, is or holds a link.`);
   if (settings.length) {
     lines.push("", "| Setting | File | Status |", "|---|---|---|");
     for (const r of settings) lines.push(`| ${r.item}${r.count ? ` (${r.count})` : ""} | ${r.file} | ${r.status}${r.note ? `: ${r.note}` : ""} |`);

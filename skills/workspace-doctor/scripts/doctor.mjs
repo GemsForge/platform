@@ -331,7 +331,9 @@ export function rate(f) {
   const installable = codexGaps.filter((n) => src[n]);
   const noSource = codexGaps.filter((n) => !src[n]);
   const toClone = checkout && !checkout.found ? installable.filter((n) => src[n].from === "gemsforge-plugin") : [];
-  const toSync = installable.filter((n) => !toClone.includes(n));
+  // In a checkout that is there but lacks a skill, or refuses it for a link, sync can't install it: say why instead.
+  const unusable = checkout?.found ? installable.filter((n) => src[n].from === "gemsforge-plugin" && [...(checkout.missing ?? []), ...(checkout.refused ?? [])].includes(n)) : [];
+  const toSync = installable.filter((n) => !toClone.includes(n) && !unusable.includes(n));
   // Only GemsForge skills count toward parity (#218). Third-party plugin skills, and loose skills with no GemsForge
   // source, are information, never a gap.
   const other = new Set(skills.otherOneTool);
@@ -364,6 +366,7 @@ export function rate(f) {
     (onlyClaude.length || onlyCodex.length) && (f.platform ? `Run workspace-sync --write to install ${list([...onlyClaude, ...onlyCodex])} in the other tool` : "Move each loose skill into platform or local-skills and run workspace-sync"),
     (skills.drift.length || skills.noDescription.length || skills.legacy.length) && "Fix the different, undescribed or older-folder copies at their source and run workspace-sync",
     toSync.length && (layers ? `Run workspace-sync --write to install ${list(toSync)} in Codex` : `Run workspace-sync --profile personal or --profile work, with --write, to give Codex ${list(toSync)}`),
+    unusable.length && `Pull GemsForge/gemsforge-plugin at ${checkout.root}: it lacks ${list(unusable)} or holds a link there; then run workspace-sync --write`,
     toClone.length && `Clone GemsForge/gemsforge-plugin to ${checkout.root} (or pass --plugin-root), then run workspace-sync --write to give Codex ${list(toClone)}`,
     noSource.length && (f.platform
       ? `No repository source for ${list(noSource)}: move each into platform or gemsforge-plugin, or remove the upload (owner's choice)`

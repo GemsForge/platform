@@ -574,7 +574,7 @@ test("plugin skills: a skill folder holding a link is refused, and a missing ski
   assert.ok(existsSync(join(home, ".agents/skills/dashboard/SKILL.md")));
   assert.ok(result.pluginCheckout.missing.includes("project-notebook"));
   const text = report(result);
-  assert.match(text, /skipped studio: a skill folder holds a link/);
+  assert.match(text, /skipped studio: a skill folder, or skills\/ itself, is or holds a link/);
   assert.match(text, /the checkout has no .*project-notebook/);
 });
 
@@ -589,4 +589,27 @@ test("plugin skills: with no source, copies are kept on personal and pruned on w
   const work = sync({ home, profileName: "work", root, dryRun: false, prune: true, plugins: GEMSFORGE_LOADED });
   assert.deepEqual(work.rows.find((r) => r.name === "studio").copies, { ".agents/skills": "not in profile" });
   assert.ok(!existsSync(join(home, ".agents/skills/studio")), "brand copies leave a work computer");
+});
+
+test("plugin skills (review 2): a linked skills/ folder is refused whole, and nothing is copied from it", () => {
+  const home = mkdtempSync(join(tmpdir(), "gf-sync-plugin-linked-root-"));
+  const outside = pluginCheckout(["studio"]);
+  const checkout = pluginCheckout([]);
+  rmSync(join(checkout, "skills"), { recursive: true, force: true });
+  symlinkSync(join(outside, "skills"), join(checkout, "skills"));
+  const result = sync({ home, profileName: "personal", root, dryRun: false, plugins: GEMSFORGE_LOADED, pluginRoot: checkout });
+  assert.ok(result.pluginCheckout.refused.includes("studio"));
+  assert.ok(!existsSync(join(home, ".agents/skills/studio")));
+});
+
+test("plugin skills (review 2): with no source, a managed copy beside the loaded plugin is a duplicate", () => {
+  const home = mkdtempSync(join(tmpdir(), "gf-sync-plugin-nosource-dup-"));
+  const checkout = pluginCheckout();
+  sync({ home, profileName: "personal", root, dryRun: false, plugins: {}, pluginRoot: checkout });
+  assert.ok(existsSync(join(home, ".claude/skills/studio/SKILL.md")), "both tools got a copy without the plugin");
+  rmSync(checkout, { recursive: true });
+  const plan = sync({ home, root, dryRun: false, prune: true, plugins: GEMSFORGE_LOADED });
+  assert.deepEqual(plan.rows.find((r) => r.name === "studio").copies, { ".claude/skills": "duplicate of plugin", ".agents/skills": "no source" });
+  assert.ok(!existsSync(join(home, ".claude/skills/studio")));
+  assert.ok(existsSync(join(home, ".agents/skills/studio/SKILL.md")));
 });
