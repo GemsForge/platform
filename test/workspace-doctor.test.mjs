@@ -530,10 +530,10 @@ test("slot 3 (#222): sync installs the plugin skills Codex lacks, and Procedures
 });
 
 test("slot 3 (#222): a GemsForge plugin skill with no repository source says so", async () => {
-  const home = gemsforgeOnlyHome(["gemsforge-promo"]);
+  const home = gemsforgeOnlyHome(["gemsforge-made-up"]);
   sync({ home, profileName: "personal", root, dryRun: false, pluginRoot: pluginRepo([]) });
   const three = rate(await gather({ home })).find((r) => r.n === 3);
-  assert.match(three.next, /No repository source for gemsforge-promo: move each into platform or gemsforge-plugin, or remove the upload \(owner's choice\)/);
+  assert.match(three.next, /No repository source for gemsforge-made-up: move each into platform or gemsforge-plugin, or remove the upload \(owner's choice\)/);
 });
 
 test("slot 3 (#222): on the work profile the plugin skills are information, not a gap", async () => {
