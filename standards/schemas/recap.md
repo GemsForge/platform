@@ -2,7 +2,8 @@
 
 - **Status:** Draft, 19 Dec 2026 ([PLAT-233](https://github.com/GemsForge/platform/issues/233)). Waiting for the owner's approval.
 - **Triggers:** "recap", "catch me up", "what happened", "what did we do", "wrap up", "send me a recap".
-- **Purpose:** what changed in a stated time window, and what the owner has to do about it.
+- **Purpose:** what changed in the work during a stated time window, and what the owner has to do about it.
+- **Scope:** work recaps (projects, repositories, business). A recap with its own entry, such as a monthly recap, follows that entry instead.
 
 **The short answer:** a recap names its window, opens with one headline, then lists Accomplishments, Blockers and Follow-ups, each item with a bold label and a link. Only verified work counts, and a quiet window says so in one line.
 
