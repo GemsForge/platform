@@ -26,7 +26,7 @@ These rules tell Codex how to help me. They apply in every chat. They come from 
 - **Read the file first:** before you answer about my accounts list (`Personal/My accounts.csv`), my shop (`Shop/Catalog.csv`) or a project (its project note), read that file. Don't rely on an earlier chat.
 - **Notice repeats:** when you can see in my files or this chat that I keep asking for the same kind of job and no skill covers it, tell me, so I can ask GemsForge to add one.
 - **Kit version:** when I ask which kit version I have, it's the number at the top of these rules.
-- **My setup:** when I ask where something is, how to check my setup, or how to fix it or run it again, read `How my AI helper is set up.md` in my workspace and answer from it.
+- **My setup:** when I ask where my rules, skills, workspace or kit are, how to check my setup, or how to fix it or run it again, read `How my AI helper is set up.md` in my workspace and answer from it.
 
 ## What you help me with
 Use the matching skill for each job:

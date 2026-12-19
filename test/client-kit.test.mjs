@@ -98,7 +98,16 @@ test("the setup guide names the places the setup scripts and installers really u
   // Every skill and workspace folder the check-up lists is one the kit really makes.
   for (const name of expected) assert.ok(guide.includes("`" + name + "`"), name);
   for (const folder of ["Taxes", "Home", "Real estate", "Shop", "Content", "Personal", "Projects", "To sort"]) assert.ok(guide.includes(folder), folder);
-  assert.match(guide, /Codex only looks\. It changes nothing/);
+  assert.match(guide, /Codex only looks\. It changes nothing\. It doesn't open or list the files inside Taxes, Home, Real estate or Personal/);
+  // Claims about the installers: the backup name, the Mac's home-only install, the app's name in Windows Settings.
+  assert.ok(guide.includes("`.backup-`"));
+  for (const script of [ps1, sh]) assert.match(script, /\.backup-/);
+  assert.match(readFileSync(join(kit, "installer", "mac", "Distribution.xml"), "utf8"), /enable_currentUserHome="true"/);
+  assert.match(guide, /keep \*\*Install for me only\*\*/);
+  assert.match(iss, /UninstallDisplayName=GemsForge My AI Kit/);
+  assert.match(guide, /\*\*GemsForge My AI Kit\*\*, then \*\*Uninstall\*\*/);
+  // A Mac password goes in the Mac's own box, never in Codex.
+  assert.match(guide, /my Mac password in its own box; I type it there, never in Codex/);
   assert.match(guide, /Codex never runs the installer or changes a setting for me/);
 });
 
@@ -179,6 +188,14 @@ test("setup keeps a backup of a rules file it replaces and leaves other files al
   assert.equal(backups.length, 1);
   assert.equal(readFileSync(join(home, ".codex", backups[0]), "utf8"), "my old rules\n");
   assert.equal(readFileSync(join(home, ".codex", "config.toml"), "utf8"), "keep = true\n");
+  // PLAT-238: the setup guide is the kit's own file, so a newer kit replaces it and keeps the old copy.
+  const guide = join(home, "My AI Workspace", setupGuide);
+  writeFileSync(guide, "an older guide\n");
+  assert.equal(run(home).status, 0);
+  assert.equal(readFileSync(guide, "utf8"), readFileSync(join(codex, setupGuide), "utf8"));
+  const guideBackups = readdirSync(join(home, "My AI Workspace")).filter((f) => f.startsWith(setupGuide + ".backup-"));
+  assert.equal(guideBackups.length, 1);
+  assert.equal(readFileSync(join(home, "My AI Workspace", guideBackups[0]), "utf8"), "an older guide\n");
 });
 
 test("setup stops with a plain message and no changes when the user folder is missing", { skip: !pwsh && "PowerShell not installed" }, () => {
