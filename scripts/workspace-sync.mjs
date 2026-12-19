@@ -173,10 +173,10 @@ export function planSync({ home = homedir(), profile, root = platformRoot, prune
         copies[dir] = "linked";
         continue;
       }
-      // A folder the other tool also reads (both skill folders, or both copies, are one place on disk) serves that tool
-      // too: it is only left out when the other tool also gets the skill from a plugin.
+      // When both skill folders are one place on disk, a copy here serves the other tool too: it is only left out when
+      // the other tool also gets the skill from a plugin. (A link to one skill is just a second copy, safe to prune.)
       const others = USER_SKILL_DIRS.filter((d) => d !== dir);
-      const shared = others.some((d) => samePlace(target, join(home, d, skill.name)) && !pluginProvides(plugins[TOOL_OF[d]] ?? [], skill.plugin));
+      const shared = others.some((d) => samePlace(join(home, dir), join(home, d)) && !pluginProvides(plugins[TOOL_OF[d]] ?? [], skill.plugin));
       if (!shared && pluginProvides(plugins[TOOL_OF[dir]] ?? [], skill.plugin)) {
         // This tool already loads the skill from a plugin: a copy here would be a second one.
         const managed = isDir(target) && isManaged(target);
@@ -248,7 +248,7 @@ export function report({ profile, rows, skipped = [], writes, removals, dryRun, 
     lines.push(`| ${name} | ${r.layer} | ${USER_SKILL_DIRS.map((d) => r.copies[d] ?? "-").join(" | ")} |`);
   }
   const count = (s) => rows.reduce((n, r) => n + Object.values(r.copies).filter((v) => v === s).length, 0);
-  lines.push("", `**Summary:** ${count("missing")} missing, ${count("outdated")} outdated, ${count("yours")} yours, ${count("via plugin")} via plugin, ${count("duplicate of plugin")} duplicate of plugin, ${count("not in profile")} not in profile, ${count("retired")} retired.`);
+  lines.push("", `**Summary:** ${count("missing")} missing, ${count("outdated")} outdated, ${count("yours")} yours, ${count("yours, also in plugin")} yours and also in a plugin (remove by hand), ${count("via plugin")} via plugin, ${count("duplicate of plugin")} duplicate of plugin, ${count("not in profile")} not in profile, ${count("retired")} retired.`);
   if (skipped.length) lines.push(`**Left out by this profile:** ${skipped.length} skill(s).`);
   if (dryRun && (writes.length || removals.length)) lines.push("**Next:** run again with `--write` to apply.");
   if (count("not in profile") + count("retired") + count("duplicate of plugin") && !prune) lines.push("**Remove:** add `--prune` to remove copies outside the profile, retired, or duplicating a plugin.");

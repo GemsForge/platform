@@ -281,4 +281,5 @@ test("a hand-made copy beside a plugin is a gap that says to remove it by hand, 
   assert.equal(slot11.rating, "weak");
   assert.match(slot11.found, /1 hand-made beside a plugin \(remove by hand\)/);
   assert.ok(!/hand-made copies: [^)]*refine-story/.test(slot11.found), "not listed among copies --force would replace");
+  assert.doesNotMatch(slot11.next ?? "", /^Delete/, "other gaps remain here, so the usual next step stands");
 });

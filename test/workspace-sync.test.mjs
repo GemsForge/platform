@@ -267,3 +267,17 @@ test("when both skill folders are one place on disk, a Claude-only plugin match 
   const both = sync({ home, profileName: "personal", root, plugins: { claude: [gemsforgePlugin], codex: [gemsforgePlugin] } });
   assert.deepEqual(statuses(both, "refine-story"), { ".claude/skills": "duplicate of plugin", ".agents/skills": "duplicate of plugin" });
 });
+
+test("a link to one skill is a second copy: with the plugin in Claude Code, --prune removes the link and Codex keeps its copy", () => {
+  const home = freshHome();
+  sync({ home, profileName: "personal", root, dryRun: false, plugins: { claude: [], codex: [] } });
+  rmSync(join(home, ".claude/skills/refine-story"), { recursive: true });
+  symlinkSync(join(home, ".agents/skills/refine-story"), join(home, ".claude/skills/refine-story"), "junction");
+  const plugins = { claude: [gemsforgePlugin], codex: [] };
+  const dry = sync({ home, profileName: "personal", root, plugins });
+  assert.equal(statuses(dry, "refine-story")[".claude/skills"], "duplicate of plugin");
+  assert.match(report(dry), /0 yours and also in a plugin/);
+  sync({ home, profileName: "personal", root, dryRun: false, prune: true, plugins });
+  assert.ok(!existsSync(join(home, ".claude/skills/refine-story")));
+  assert.ok(existsSync(join(home, ".agents/skills/refine-story/SKILL.md")));
+});

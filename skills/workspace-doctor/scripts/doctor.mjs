@@ -278,7 +278,7 @@ export function rate(f) {
     const via = sync.viaPlugin ? `; ${sync.viaPlugin} via plugin` : "";
     const yours = sync.yoursNames.length ? ` (hand-made copies: ${list(sync.yoursNames)})` : "";
     ratings[11] = gaps
-      ? r("weak", `Profile ${f.profile}: ${sync.missing} missing, ${sync.outdated} outdated, ${sync.yours} hand-made${yours}, ${sync.duplicate} duplicate of plugin${handDup}, ${sync.notInProfile} not in profile, ${sync.retired} retired, ${skills.drift.length} drifted${via}`, "Run workspace-sync --write (--force replaces hand-made copies, --prune removes copies outside the profile or duplicating a plugin)")
+      ? r("weak", `Profile ${f.profile}: ${sync.missing} missing, ${sync.outdated} outdated, ${sync.yours} hand-made${yours}, ${sync.duplicate} duplicate of plugin${handDup}, ${sync.notInProfile} not in profile, ${sync.retired} retired, ${skills.drift.length} drifted${via}`, gaps === sync.handDuplicate ? "Delete each hand-made copy beside a plugin by hand; the plugin's copy stays" : "Run workspace-sync --write (--force replaces hand-made copies, --prune removes copies outside the profile or duplicating a plugin)")
       : r("good", `Profile ${f.profile}: every skill current, no drift${via}`);
   }
 
