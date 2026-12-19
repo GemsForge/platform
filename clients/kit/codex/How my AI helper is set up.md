@@ -2,7 +2,7 @@
 
 **What this is:** the facts about my setup. When I ask where my rules, skills, workspace or kit are, how to check my setup or how to run it again, Codex reads this file and answers from it. It comes from my GemsForge kit; a newer kit replaces it and keeps the old copy as a backup.
 
-**Leave it here:** this file and my rules (`AGENTS.md`) stay in the top of my workspace. Don't move or rename them when organizing.
+**Leave it here:** this file, my rules (`AGENTS.md`), my filing map (`My filing system.md`) and `My workspace type.txt` stay in the top of my workspace. Don't move or rename them when organizing.
 
 ## What the kit set up
 
@@ -14,18 +14,46 @@
 | **The kit's own copy**, with the picture guide `Start-Here.html` (installer only) | `%LOCALAPPDATA%\GemsForge\My AI Kit` | `~/Library/Application Support/GemsForge/My AI Kit` |
 | **The setup log** (installer only) | `setup-log.txt` in the kit's own copy | `~/Library/Logs/GemsForge-My-AI-Kit.log` |
 
-- **Inside my workspace:** the folders Taxes, Home, Real estate, Shop, Content, Personal, Projects and To sort; a copy of my rules (`AGENTS.md`); this file; my accounts list (`Personal/My accounts.csv`); and my shop catalog (`Shop/Catalog.csv`).
+- **Inside my workspace:** the folders for my workspace type (next section); a copy of my rules (`AGENTS.md`); this file; my filing map (`My filing system.md`); and `My workspace type.txt`.
 - **My kit version:** the number in the first lines of my rules.
 - **`%USERPROFILE%` and `~`:** both mean my own user folder, the one with my name on it. `%LOCALAPPDATA%` is a hidden folder inside it that Windows keeps for apps.
 - **Getting to a hidden folder:** on Windows I paste the place into the address bar at the top of File Explorer and press Enter. On a Mac, in Finder, I choose **Go**, then **Go to Folder**, and paste it.
 - **Start menu (Windows installer):** the GemsForge group has "My AI helper guide" and "My AI Workspace".
 - **Zip, not the installer:** if I used the zip, the kit is wherever I unzipped it, and there is no kit copy or log in the places above.
 
+## My workspace type
+
+**One choice, three answers:** the setup asks what my workspace is for and makes only those folders. It keeps my answer as one word in `My workspace type.txt` in the top of my workspace.
+
+| Type | Folders the setup makes | Lists and notes it adds |
+|---|---|---|
+| **personal** | Taxes, Home, Real estate, Shop, Content, Personal | My accounts list (`Personal/My accounts.csv`) and my shop catalog (`Shop/Catalog.csv`) |
+| **business** | Ownership and compliance, Brand kit, Templates, Business knowledge, Clients, Products and services, Marketing, Tools | `Clients/Read me first.md` |
+| **both** | All of the folders above | All of the above |
+
+- **Every type:** also gets Projects, with my first project, and To sort, with To delete inside.
+- **No answer:** a setup that can't ask keeps the type it remembered. On a new computer that is personal.
+- **What goes where:** `My filing system.md` says what belongs in each folder. Codex reads it before it files anything.
+- **Changing it:** I run the setup again and pick another type. It only adds the folders I'm missing. It never removes, moves or renames a folder, so folders from my old type stay until I remove them myself.
+
+**Example:** my file says personal. I run the setup again and pick both. The setup adds the eight business folders and the Clients note, changes the word to both, and leaves everything else as it was.
+
+## Before a client's file goes in
+
+- **Turn off one ChatGPT setting:** I turn off **Improve the model for everyone**, so my chats and Codex work aren't used to train the model. In ChatGPT on the web: my profile menu, then **Settings**, then **Data controls**.
+- **I do it myself:** Codex can't see or change this setting. It reminds me, and the note `Clients/Read me first.md` has the steps.
+- **What opening means:** when I ask Codex to open a client's file, its contents go to ChatGPT (OpenAI) so it can read them. The setting above stops them being used for training; it doesn't keep them on my computer.
+- **Clients only:** my clients' files go in Clients and nowhere else.
+- **Ask before opening:** Codex opens a file in `Clients` only when I name that client or that file in my request.
+- **It stays in the folder:** nothing from a client's file goes into another folder, a summary, a note or a project unless I ask.
+- **Never sent, never deleted:** Codex never emails, uploads, shares or deletes a client's file. I do that myself.
+- **Rules, not a lock:** these are written rules that Codex follows. Nothing locks the folder.
+
 ## What the setup never touches
 
 - **My sign-in, chats and connected apps:** these live in my ChatGPT account, not in the kit. The setup itself never asks for a password.
-- **My own files:** the starter project, accounts list and shop catalog are added only when missing, so my notes and lists are never replaced.
-- **Old copies:** when a newer kit replaces my rules, a skill or this file, the old one stays next to it with `.backup-` and the date in its name. The setup never deletes anything.
+- **My own files:** the starter project, accounts list and shop catalog are added only when missing, so my notes and lists are never replaced. The setup never opens, moves or removes anything in my folders, client folders included.
+- **Old copies:** when a newer kit replaces my rules, a skill, this file, my filing map or the Clients note (kept current whenever I have a Clients folder), the old one stays next to it with `.backup-` and the date in its name. The setup never deletes anything.
 
 ## Each time I open Codex
 
@@ -35,17 +63,20 @@
 
 ## Check my setup
 
-**When I ask "Check my setup":** Codex only looks. It changes nothing. It doesn't open or list the files inside Taxes, Home, Real estate or Personal; it only checks that the folders and the two lists exist.
+**When I ask "Check my setup":** Codex only looks. It changes nothing. It doesn't open or list the files inside Taxes, Home, Real estate, Personal or Clients; it only checks that the folders, the lists and the notes exist.
 
 - **Report:** Codex tells me what it found for each line below.
 - **Rules:** my rules file is in my workspace (`AGENTS.md`) and in the rules place in the table above, and both show the same kit version.
 - **Skills:** the skills folder holds these folders, each with a `SKILL.md`: `connect-accounts`, `facebook-merchant`, `home-owner`, `organize-workspace`, `real-estate`, `secure-digital-life`, `tax-paperwork`, `tiktok-content`.
-- **Workspace:** the folders and the two lists named above are there.
+- **Workspace type:** `My workspace type.txt` is in the top of my workspace and says personal, business or both.
+- **Folders:** Codex compares the top of my workspace with the table for my type, plus Projects and To sort, and names each folder that is missing. Extra folders are fine.
+- **Lists and notes:** the ones in the table for my type are there, and so is `My filing system.md`.
+- **Client setting:** when my workspace has a Clients folder, Codex reminds me to check that **Improve the model for everyone** is off. It can't check that for me.
 - **Asking first:** Codex reminds me to look under the message box for **Ask for approval**. It can't check that for me.
 - **Permission to look:** the rules and skills folders are outside my workspace, so Codex may ask my permission to look in them. Saying yes to looking is safe; it still changes nothing.
 - **Can't look:** if Codex can't open one of those folders, it says so and tells me how to get there myself.
 
-**Example:** "Rules: found in both places, kit version matches. Skills: all there. Workspace: Shop/Catalog.csv is missing. Run the setup again to add it."
+**Example:** "Rules: found in both places, kit version matches; skills: all there; workspace type: both; folders: Brand kit is missing; lists and notes: all there. Run the setup again to add the folder."
 
 ## Run the setup again
 
@@ -53,6 +84,8 @@
 - **On Windows:** I double-click the installer GemsForge sent me, `GemsForge-My-AI-Kit-Setup.exe`, and click through.
 - **On a Mac:** I double-click `GemsForge-My-AI-Kit.pkg` and keep **Install for me only**.
 - **From the zip:** I double-click `Start Setup (Windows)` or `Start Setup (Mac)` in the kit folder again.
+- **Picking my workspace type:** the Windows installer, the Windows setup window and `Start Setup (Mac)` each ask. I pick one and carry on.
+- **The Mac installer doesn't ask:** it keeps my remembered type. To change it, I open the kit's own copy (the table at the top says where), double-click `Start Setup (Mac)` and pick a type.
 - **I do it myself:** Codex never runs the installer or changes a setting for me. It tells me the steps and waits.
 
 ## If something goes wrong

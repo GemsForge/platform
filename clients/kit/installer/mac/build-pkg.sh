@@ -21,9 +21,12 @@ trap 'rm -rf "$WORK"' EXIT
 # Payload: what lands in ~/Library/Application Support/GemsForge/My AI Kit.
 PAYLOAD="$WORK/payload"
 mkdir -p "$PAYLOAD"
-cp "$KIT/Setup-MyAI.sh" "$KIT/Start-Here.html" "$KIT/README.md" "$PAYLOAD/"
+# "Start Setup (Mac).command" is in the payload so the setup can be run again
+# from the kit's own copy, with its dialogs (for example to pick another
+# workspace type; the installer itself can't ask).
+cp "$KIT/Setup-MyAI.sh" "$KIT/Start Setup (Mac).command" "$KIT/Start-Here.html" "$KIT/README.md" "$PAYLOAD/"
 cp -R "$KIT/codex" "$KIT/setup" "$PAYLOAD/"
-chmod +x "$PAYLOAD/Setup-MyAI.sh"
+chmod +x "$PAYLOAD/Setup-MyAI.sh" "$PAYLOAD/Start Setup (Mac).command"
 
 mkdir -p "$WORK/build" "$OUT"
 pkgbuild --root "$PAYLOAD" \

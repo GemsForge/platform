@@ -11,8 +11,15 @@
 
   What it sets up:
     - Your workspace folder (default: "My AI Workspace" in your user folder)
-      with folders for Taxes, Home, Real estate, Shop, Content, Personal and
-      To sort.
+      with the folders for your workspace type:
+        personal  Taxes, Home, Real estate, Shop, Content, Personal
+        business  Ownership and compliance, Brand kit, Templates, Business
+                  knowledge, Clients, Products and services, Marketing, Tools
+        both      all of them
+      Every type also gets Projects and To sort. The type is remembered in
+      "My workspace type.txt" in the workspace; a later run without a choice
+      keeps it. A new computer without a choice gets "personal".
+    - "My filing system" in the workspace: what goes in which folder.
     - Your rules (AGENTS.md) in the workspace and in Codex's home folder
       (%USERPROFILE%\.codex), so Codex follows them in every chat.
     - "How my AI helper is set up" in the workspace: where everything lives
@@ -28,6 +35,11 @@
 .PARAMETER WorkspaceName
   The name of your workspace folder.
 
+.PARAMETER WorkspaceType
+  Which folders to make: personal, business or both. Leave it out to keep the
+  type an earlier run remembered (personal on a new computer). Folders are only
+  ever added, never removed.
+
 .PARAMETER NoPause
   Don't stop between steps and don't offer to open the download page. For tests.
 
@@ -38,6 +50,7 @@
 param(
   [string]$HomeDir = $env:USERPROFILE,
   [string]$WorkspaceName = 'My AI Workspace',
+  [string]$WorkspaceType = '',
   [switch]$NoPause
 )
 
@@ -54,7 +67,14 @@ trap {
 }
 $KitDir = Join-Path $PSScriptRoot 'codex'
 $Stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-$Folders = @('Taxes', 'Home', 'Real estate', 'Shop', 'Content', 'Personal', 'To sort', (Join-Path 'To sort' 'To delete'))
+# The top-level folders of each workspace type. Every type also gets the shared
+# ones. "My filing system.md" describes each folder; a test keeps that file,
+# this list and Setup-MyAI.sh the same.
+$PersonalFolders = @('Taxes', 'Home', 'Real estate', 'Shop', 'Content', 'Personal')
+$BusinessFolders = @('Ownership and compliance', 'Brand kit', 'Templates', 'Business knowledge', 'Clients', 'Products and services', 'Marketing', 'Tools')
+$SharedFolders = @('Projects', 'To sort', 'To sort/To delete')
+$TypeFile = 'My workspace type.txt'
+$Types = @('personal', 'business', 'both')
 $StoreUrl = 'https://get.microsoft.com/installer/download/9PLM9XGG6VKS?cid=website_cta_psi'
 $Summary = New-Object System.Collections.Generic.List[string]
 
@@ -108,6 +128,10 @@ if (-not (Test-Path -LiteralPath (Join-Path $KitDir 'AGENTS.md'))) {
 if (-not $HomeDir -or -not (Test-Path -LiteralPath $HomeDir)) {
   throw "Couldn't find your user folder ($HomeDir)."
 }
+$WorkspaceType = "$WorkspaceType".Trim().ToLower()
+if ($WorkspaceType -and ($Types -notcontains $WorkspaceType)) {
+  throw "I don't know the workspace type '$WorkspaceType'. Use personal, business or both."
+}
 
 Write-Host ''
 Write-Host '  ==========================================================' -ForegroundColor DarkGreen
@@ -151,14 +175,54 @@ Wait-Next
 # Step 2: workspace folders.
 Show-Step 2 "Make your workspace folder, '$WorkspaceName'"
 $Workspace = Join-Path $HomeDir $WorkspaceName
-foreach ($name in $Folders) {
-  $path = Join-Path $Workspace $name
+# The workspace type: what was asked for now, else what an earlier run
+# remembered, else personal. Only one of the three words counts as remembered.
+$TypePath = Join-Path $Workspace $TypeFile
+# Only the letters of the first line count, so a file saved by a text editor
+# with extra marks or spaces is still understood. A file that can't be read or
+# understood is said in one plain line; the setup carries on.
+$Remembered = ''
+$TypeNote = ''
+if (Test-Path -LiteralPath $TypePath) {
+  try { $Remembered = ("$(Get-Content -LiteralPath $TypePath -TotalCount 1 -ErrorAction Stop)" -replace '[^A-Za-z]', '').ToLower() } catch { $Remembered = '' }
+  if ($Types -notcontains $Remembered) { $Remembered = ''; $TypeNote = "I couldn't understand '$TypeFile'" }
+}
+$Asked = $WorkspaceType
+if (-not $WorkspaceType) { $WorkspaceType = $Remembered }
+if (-not $WorkspaceType) { $WorkspaceType = 'personal' }
+if ($TypeNote) { Write-Host "  $TypeNote, so I used: $WorkspaceType." }
+if (-not $Asked -and -not $NoPause) {
+  Write-Host '  What is this workspace for?'
+  Write-Host '    1  Personal: my own taxes, home, real estate, shop, content and personal files.'
+  Write-Host "    2  Business: my business files and my clients' files."
+  Write-Host '    3  Both: all of them.'
+  Write-Host '  You can change this later by running the setup again. Folders are only ever added, never removed.'
+  $answer = Read-Host "Type 1, 2 or 3, then press Enter (Enter alone keeps '$WorkspaceType')"
+  switch ("$answer".Trim()) { '1' { $WorkspaceType = 'personal' } '2' { $WorkspaceType = 'business' } '3' { $WorkspaceType = 'both' } }
+}
+$TopFolders = @()
+if ($WorkspaceType -ne 'business') { $TopFolders += $PersonalFolders }
+if ($WorkspaceType -ne 'personal') { $TopFolders += $BusinessFolders }
+$TopFolders += $SharedFolders
+foreach ($name in $TopFolders) {
+  $path = Join-Path $Workspace ($name -replace '/', [IO.Path]::DirectorySeparatorChar)
   if (-not (Test-Path -LiteralPath $path)) {
     New-Item -ItemType Directory -Path $path -Force | Out-Null
     $Summary.Add("Made folder: $path")
   }
 }
+# Remember the type for the next run and for "Check my setup". One word, so
+# anyone can read it. Written only when it changed.
+if ($Remembered -ne $WorkspaceType) {
+  try {
+    [IO.File]::WriteAllText($TypePath, "$WorkspaceType`n", (New-Object Text.ASCIIEncoding))
+    $Summary.Add("Remembered your workspace type ($WorkspaceType): $TypePath")
+  } catch {
+    Write-Host "  I couldn't save your workspace type in '$TypeFile'. Your folders are fine; the next setup will ask again or use personal."
+  }
+}
 Show-Done "Your workspace is at: $Workspace"
+Write-Host "  Workspace type: $WorkspaceType. I only add folders; I never remove one."
 Write-Host '  This is the one folder Codex works in. Find it in File Explorer under your name.'
 Wait-Next
 
@@ -171,6 +235,9 @@ Copy-KitFile $rules (Join-Path $CodexHome 'AGENTS.md')
 # replaces it and keeps the old copy as a backup.
 $SetupGuide = 'How my AI helper is set up.md'
 Copy-KitFile (Join-Path $KitDir $SetupGuide) (Join-Path $Workspace $SetupGuide)
+# The filing map Codex reads before it files anything. Kit-owned too.
+$FilingMap = 'My filing system.md'
+Copy-KitFile (Join-Path $KitDir $FilingMap) (Join-Path $Workspace $FilingMap)
 Show-Done 'Codex has your rules.'
 Write-Host '  In every chat it will use plain words, ask before it changes or sends anything,'
 Write-Host '  and keep your private things private.'
@@ -193,17 +260,32 @@ Show-Done 'Codex has your 8 job skills.'
 Wait-Next
 
 # Step 5: a starter project (added only when missing; never replaces the owner's notes).
+# A starter file is added only when its top folder belongs to the workspace
+# type. The note in Clients is the kit's own (it holds the rules for client
+# files), so a newer kit replaces it and keeps the old copy as a backup. It is
+# kept current whenever a Clients folder exists, whatever the type is now.
 Show-Step 5 'Set up your first project'
 $StarterFrom = Join-Path $KitDir 'workspace'
 if (Test-Path -LiteralPath $StarterFrom) {
   Get-ChildItem -LiteralPath $StarterFrom -File -Recurse | ForEach-Object {
     $relative = $_.FullName.Substring($StarterFrom.Length).TrimStart('\', '/')
+    $parts = @($relative -split '[\\/]')
+    if (($parts -join '/') -eq 'Clients/Read me first.md') {
+      if (Test-Path -LiteralPath (Join-Path $Workspace 'Clients') -PathType Container) { Copy-KitFile $_.FullName (Join-Path $Workspace $relative) }
+      return
+    }
+    if ($TopFolders -notcontains $parts[0]) { return }
     Add-KitFile $_.FullName (Join-Path $Workspace $relative)
   }
 }
 Show-Done "Your first project is ready in: $(Join-Path $Workspace 'Projects')"
 Write-Host "  It has a project note for Codex to read, and a short guide called 'How projects work'."
-Write-Host "  You also get an empty accounts list in Personal and a shop catalog in Shop. Codex keeps them up to date."
+if ($WorkspaceType -ne 'business') {
+  Write-Host "  You also get an empty accounts list in Personal and a shop catalog in Shop. Codex keeps them up to date."
+}
+if (Test-Path -LiteralPath (Join-Path $Workspace 'Clients') -PathType Container) {
+  Write-Host "  Your Clients folder has a note called 'Read me first'. Read it before you put a client's file there."
+}
 Wait-Next
 
 # Step 6: first steps.

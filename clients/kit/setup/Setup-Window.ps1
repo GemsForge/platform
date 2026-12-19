@@ -109,13 +109,28 @@ try {
           <Border Style="{StaticResource Card}">
             <StackPanel>
               <TextBlock Text="What it adds" FontWeight="Bold" Margin="0,0,0,6"/>
-              <TextBlock TextWrapping="Wrap">A folder called <Bold>My AI Workspace</Bold>, your rules file and 8 job skills, all in your own user folder. It takes about a minute.</TextBlock>
+              <TextBlock TextWrapping="Wrap">A folder called <Bold>My AI Workspace</Bold> with the folders you pick below, your rules file and 8 job skills, all in your own user folder. It takes about a minute.</TextBlock>
             </StackPanel>
           </Border>
           <Border Style="{StaticResource Card}">
             <StackPanel>
               <TextBlock Text="My promises" FontWeight="Bold" Margin="0,0,0,6"/>
               <TextBlock TextWrapping="Wrap" LineHeight="24">✓  I only add folders and files in your own user folder.<LineBreak/>✓  I never delete anything.<LineBreak/>✓  I never ask for a password.<LineBreak/>✓  I never send anything over the internet.</TextBlock>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Card}">
+            <StackPanel>
+              <TextBlock Text="What is this workspace for?" FontWeight="Bold" Margin="0,0,0,6"/>
+              <RadioButton x:Name="TypePersonal" GroupName="WorkspaceType" IsChecked="True" Margin="0,4,0,4" VerticalContentAlignment="Center">
+                <TextBlock TextWrapping="Wrap"><Bold>Personal:</Bold> my own taxes, home, real estate, shop, content and personal files.</TextBlock>
+              </RadioButton>
+              <RadioButton x:Name="TypeBusiness" GroupName="WorkspaceType" Margin="0,4,0,4" VerticalContentAlignment="Center">
+                <TextBlock TextWrapping="Wrap"><Bold>Business:</Bold> my business files and my clients' files.</TextBlock>
+              </RadioButton>
+              <RadioButton x:Name="TypeBoth" GroupName="WorkspaceType" Margin="0,4,0,4" VerticalContentAlignment="Center">
+                <TextBlock TextWrapping="Wrap"><Bold>Both:</Bold> all of them.</TextBlock>
+              </RadioButton>
+              <TextBlock TextWrapping="Wrap" Foreground="#5F6B66" Margin="0,6,0,0">You can change this later by running the setup again. Folders are only ever added, never removed.</TextBlock>
             </StackPanel>
           </Border>
           <TextBlock TextWrapping="Wrap" Foreground="#5F6B66" Margin="0,0,0,14">Safe to run again: it only updates what changed, and keeps a backup of anything it replaces.</TextBlock>
@@ -192,6 +207,24 @@ if (Test-Path -LiteralPath $Logo) {
   $Window.Icon = $bitmap
 }
 
+# Start on the workspace type an earlier run remembered (Setup-MyAI.ps1 keeps
+# it as one word in "My workspace type.txt"); personal when there is none.
+try {
+  $typeFile = Join-Path (Join-Path $env:USERPROFILE 'My AI Workspace') 'My workspace type.txt'
+  if (Test-Path -LiteralPath $typeFile) {
+    $remembered = "$(Get-Content -LiteralPath $typeFile -TotalCount 1)".Trim().ToLower()
+    if ($remembered -eq 'business') { $ui.TypeBusiness.IsChecked = $true }
+    elseif ($remembered -eq 'both') { $ui.TypeBoth.IsChecked = $true }
+  }
+} catch { }
+
+# The workspace type chosen in the window: personal, business or both.
+function Get-ChosenType {
+  if ($ui.TypeBusiness.IsChecked) { return 'business' }
+  if ($ui.TypeBoth.IsChecked) { return 'both' }
+  return 'personal'
+}
+
 $state = @{ Workspace = $null; Process = $null; Out = $null; Err = $null; Result = $null; Shown = 0 }
 
 # Opens a file, folder or web page with Windows, without stopping the window on failure.
@@ -264,7 +297,7 @@ function Start-Setup {
   $ui.AppPanel.Visibility = [Windows.Visibility]::Collapsed; $ui.ErrorPanel.Visibility = [Windows.Visibility]::Collapsed; $ui.DonePanel.Visibility = [Windows.Visibility]::Collapsed
   $ui.StepList.Children.Clear(); $state.Shown = 0
   $ui.RunHeading.Text = 'Setting things up...'
-  $command = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; & '{0}' -NoPause" -f $SetupScript.Replace("'", "''")
+  $command = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; & '{0}' -NoPause -WorkspaceType {1}" -f $SetupScript.Replace("'", "''"), (Get-ChosenType)
   $info = New-Object Diagnostics.ProcessStartInfo
   $info.FileName = (Get-Process -Id $PID).Path
   $info.Arguments = '-NoProfile -ExecutionPolicy Bypass -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))

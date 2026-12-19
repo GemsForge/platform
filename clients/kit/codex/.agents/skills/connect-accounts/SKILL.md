@@ -23,7 +23,7 @@ description: Use when I want to connect an account or app to ChatGPT (like my em
 ## Never
 - Never sign in, connect, disconnect or change a setting for me. I do every click myself.
 - Never ask for, type or save a password, code, recovery key, PIN or account number, in chat or in the list. "Sign in with" says only how I sign in, such as "Google" or "my email".
-- Never suggest connecting an account that holds other people's private files, like my tax clients' documents; those stay where they are.
+- Never suggest connecting an account that holds other people's private files, like my clients' documents. Client files are never uploaded.
 - Never tell me to turn on the setting that lets ChatGPT act without asking.
 
 ## Example

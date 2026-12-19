@@ -1,12 +1,12 @@
 What this setup does
 
-1. Makes your workspace folder, "My AI Workspace", in your user folder, with folders for Taxes, Home, Real estate, Shop, Content, Personal and To sort.
+1. Makes your workspace folder, "My AI Workspace", in your user folder. On the next page you choose what it is for: personal, business or both. Personal makes folders for Taxes, Home, Real estate, Shop, Content and Personal. Business makes folders for Ownership and compliance, Brand kit, Templates, Business knowledge, Clients, Products and services, Marketing and Tools. Every workspace also gets Projects and To sort.
 
 2. Gives Codex your rules (a file called AGENTS.md), so in every chat it uses plain words, asks before it changes or sends anything, and keeps your private things private.
 
 3. Gives Codex your 8 job skills: taxes, home, real estate, your Facebook shop, TikTok, organizing your files, staying safe online, and connecting your accounts.
 
-4. Adds a first project with a short guide called "How projects work".
+4. Adds a first project with a short guide called "How projects work", and a file called "My filing system" that says what goes in which folder.
 
 My promises
 - I only add folders and files in your own user folder.

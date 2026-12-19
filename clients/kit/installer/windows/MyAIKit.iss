@@ -5,6 +5,11 @@
 ; Setup-MyAI.ps1 -NoPause, which makes "My AI Workspace", adds the rules
 ; (AGENTS.md) and the 8 skills, and never deletes anything.
 ;
+; Workspace type: a wizard page asks personal, business or both and passes the
+; answer to the script as -WorkspaceType. A silent install passes nothing, so
+; the script keeps the remembered type (personal on a new computer), unless
+; the install is started with /WORKSPACETYPE=personal|business|both.
+;
 ; Per-user install: no admin prompt. Uninstalling removes only the kit copy
 ; above, never the workspace, the rules or the skills (those are the client's).
 ;
@@ -88,10 +93,75 @@ begin
   Result := FileExists(Rules) and LoadStringFromFile(LogFile, Output) and (Pos('All done!', String(Output)) > 0);
 end;
 
+var
+  TypePage: TInputOptionWizardPage;
+
+// True for the three workspace types Setup-MyAI.ps1 knows.
+function IsWorkspaceType(Value: String): Boolean;
+begin
+  Result := (Value = 'personal') or (Value = 'business') or (Value = 'both');
+end;
+
+// The type an earlier run remembered: the first line of "My workspace type.txt"
+// in the workspace. Empty when there is none or it isn't one of the three words.
+function RememberedType(): String;
+var
+  Lines: TArrayOfString;
+begin
+  Result := '';
+  if LoadStringsFromFile(ExpandConstant('{%USERPROFILE}\My AI Workspace\My workspace type.txt'), Lines) then
+    if GetArrayLength(Lines) > 0 then
+      Result := Lowercase(Trim(Lines[0]));
+  if not IsWorkspaceType(Result) then Result := '';
+end;
+
+// Adds the "What is this workspace for?" page after "What this setup does".
+// It starts on the remembered type, or on personal.
+procedure InitializeWizard();
+var
+  Remembered: String;
+begin
+  TypePage := CreateInputOptionPage(wpInfoBefore, 'What is this workspace for?',
+    'Pick one. You can change it later by running this setup again.',
+    'Folders are only ever added, never removed.', True, False);
+  TypePage.Add('Personal: my own taxes, home, real estate, shop, content and personal files');
+  TypePage.Add('Business: my business files and my clients'' files');
+  TypePage.Add('Both: all of them');
+  Remembered := RememberedType();
+  if Remembered = 'business' then
+    TypePage.SelectedValueIndex := 1
+  else if Remembered = 'both' then
+    TypePage.SelectedValueIndex := 2
+  else
+    TypePage.SelectedValueIndex := 0;
+end;
+
+// The type to pass to the setup script: /WORKSPACETYPE= when given and valid,
+// nothing in a silent install (the script keeps the remembered type), else the
+// wizard page's answer.
+function ChosenType(): String;
+begin
+  Result := Lowercase(ExpandConstant('{param:WORKSPACETYPE|}'));
+  if Result <> '' then begin
+    if not IsWorkspaceType(Result) then begin
+      Log('Unknown /WORKSPACETYPE ignored: ' + Result);
+      Result := '';
+    end;
+    Exit;
+  end;
+  if WizardSilent then Exit;
+  case TypePage.SelectedValueIndex of
+    1: Result := 'business';
+    2: Result := 'both';
+  else
+    Result := 'personal';
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   ResultCode: Integer;
-  PowerShell, Script, LogFile, Rules, Params: String;
+  PowerShell, Script, LogFile, Rules, Params, WorkspaceType: String;
 begin
   if CurStep <> ssPostInstall then Exit;
   // {sysnative}: the 64-bit Windows PowerShell on 64-bit Windows (Setup itself is 32-bit).
@@ -106,7 +176,9 @@ begin
   // Clearing PSModulePath first lets Windows PowerShell use its own modules even
   // when Setup was started from PowerShell 7, whose module paths break
   // built-in commands such as Get-FileHash in Windows PowerShell 5.1.
-  Params := '/c "set "PSModulePath=" & "' + PowerShell + '" -NoProfile -ExecutionPolicy Bypass -File "' + Script + '" -NoPause > "' + LogFile + '" 2>&1"';
+  WorkspaceType := ChosenType();
+  if WorkspaceType <> '' then WorkspaceType := ' -WorkspaceType ' + WorkspaceType;
+  Params := '/c "set "PSModulePath=" & "' + PowerShell + '" -NoProfile -ExecutionPolicy Bypass -File "' + Script + '" -NoPause' + WorkspaceType + ' > "' + LogFile + '" 2>&1"';
   Log('Running: cmd.exe ' + Params);
   if not Exec(ExpandConstant('{cmd}'), Params, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode) then
     ResultCode := -1;

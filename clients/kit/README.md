@@ -35,18 +35,18 @@ flowchart LR
 
 1. **Install the app:** get the ChatGPT app from the [Microsoft Store page for ChatGPT](https://get.microsoft.com/installer/download/9PLM9XGG6VKS?cid=website_cta_psi), sign in, and open Codex once.
 2. **Unzip the kit:** keep `Setup-MyAI.ps1` next to the `codex` and `setup` folders.
-3. **Run the setup:** double-click `Start Setup (Windows)` in the kit folder. A GemsForge window with the logo opens; press **Start setup**. It runs the 6 steps, makes a starter project in `My AI Workspace\Projects`, and ends with buttons to open your workspace, ChatGPT and the walkthrough page (`Start-Here.html`). If Windows says scripts are blocked, see "If something goes wrong" below.
+3. **Run the setup:** double-click `Start Setup (Windows)` in the kit folder. A GemsForge window with the logo opens; pick personal, business or both and press **Start setup**. It runs the 6 steps, makes a starter project in `My AI Workspace\Projects`, and ends with buttons to open your workspace, ChatGPT and the walkthrough page (`Start-Here.html`). If Windows says scripts are blocked, see "If something goes wrong" below.
    - **Classic setup:** if the window can't open, the same setup opens in a PowerShell window instead; press Enter after each step. You can also start it yourself: right-click `Setup-MyAI.ps1` and choose **Run with PowerShell**.
 4. **Open your workspace:** in Codex, open the folder **My AI Workspace** in your user folder.
 5. **Turn on asking first:** under the message box, choose **Ask for approval**, so Codex checks with you before it changes anything.
 
 ## On a Mac
 
-**Same setup, Mac steps:** the Mac setup makes the same folders, rules, skills and starter project. `Start-Here.html` shows the Mac version of every step when you choose **Mac** at the top.
+**Same setup, Mac steps:** the Mac setup makes the same folders for each workspace type, and the same rules, skills and starter project. `Start-Here.html` shows the Mac version of every step when you choose **Mac** at the top.
 
 1. **Install the app:** on the [official ChatGPT app page](https://learn.chatgpt.com/docs/app), choose **Download for macOS** (Apple silicon, M1 or newer). Drag the app into Applications, sign in, and open Codex once.
 2. **Unzip the kit:** double-click the zip in Finder; keep `Setup-MyAI.sh` next to the `codex` and `setup` folders.
-3. **Run the setup:** double-click `Start Setup (Mac)`. A GemsForge dialog asks to begin; click **Start setup**. A Terminal window shows the 6 steps, and a last dialog offers to open your workspace or ChatGPT.
+3. **Run the setup:** double-click `Start Setup (Mac)`. A GemsForge dialog asks to begin; click **Start setup**, then pick **Personal**, **Business** or **Both**. A Terminal window shows the 6 steps, and a last dialog offers to open your workspace or ChatGPT.
 4. **If the Mac blocks it:** click **Done**, open **System Settings › Privacy & Security**, scroll down, click **Open Anyway** and confirm with your Mac password. Then double-click `Start Setup (Mac)` again.
 5. **Open your workspace and turn on asking first:** the same as steps 4 and 5 above.
 
@@ -56,15 +56,49 @@ flowchart LR
 
 | Where | What |
 |---|---|
-| `My AI Workspace` | **Your folders:** Taxes, Home, Real estate, Shop, Content, Personal, To sort (with a To delete folder inside, which only you empty), plus a copy of your rules, an empty accounts list (`Personal\My accounts.csv`) and shop catalog (`Shop\Catalog.csv`) that Codex keeps up to date |
+| `My AI Workspace` | **Your folders:** the ones for your workspace type (see "Workspace type" below), plus Projects and To sort (with a To delete folder inside, which only you empty) and a copy of your rules |
+| `My AI Workspace\My filing system.md` | **Your filing map:** what belongs in each folder, how to name files and when to add a subfolder. Codex reads it before it files anything. Ask "Where does this file go?" |
+| `My AI Workspace\My workspace type.txt` | **Your workspace type:** one word (personal, business or both), so the next setup run and "Check my setup" know it |
 | `My AI Workspace\How my AI helper is set up.md` | **Your setup facts:** where everything lives, how to check your setup and how to run it again. Ask Codex "Check my setup" or "Where are my rules?" |
 | `.codex\AGENTS.md` | **Your rules:** Codex follows them in every chat |
 | `.agents\skills` | **Your 8 job skills:** Codex picks the right one for each request |
 
 - **Which kit version do I have?** Ask Codex "Which kit version do I have?" The number is in the first lines of your rules (`AGENTS.md`). Tell GemsForge that number when you ask for help.
-- **Example:** Codex answers "Your kit is version 1.2.0", the number in `.codex\AGENTS.md`.
+- **Example:** Codex answers "Your kit is version 1.3.0", the number in `.codex\AGENTS.md`.
 
 **Already had rules?** If you had your own Codex rules file, the setup keeps it as `AGENTS.md.backup-<date>` next to the new one.
+
+## Workspace type
+
+**One choice:** the setup asks what the workspace is for and makes only those folders. Running it again with a wider type only adds folders; it never removes, moves or renames one.
+
+| Type | Folders | Also added |
+|---|---|---|
+| **personal** (the default) | Taxes, Home, Real estate, Shop, Content, Personal | An empty accounts list (`Personal\My accounts.csv`) and shop catalog (`Shop\Catalog.csv`) that Codex keeps up to date |
+| **business** | Ownership and compliance, Brand kit, Templates, Business knowledge, Clients, Products and services, Marketing, Tools | `Clients\Read me first.md` |
+| **both** | All of the above | All of the above |
+
+- **Where you choose:** the Windows installer has a page for it; the Windows setup window and `Start Setup (Mac)` ask; the classic PowerShell setup asks for 1, 2 or 3.
+- **The Mac installer can't ask:** it keeps the remembered type, or personal on a new Mac. To change it, open the kit's own copy, double-click `Start Setup (Mac)` and pick a type.
+- **No answer keeps the old one:** a run without a choice uses the word in `My workspace type.txt`.
+- **By hand:** `Setup-MyAI.ps1 -WorkspaceType business`, `Setup-MyAI.sh --type business`, or the Windows installer with `/WORKSPACETYPE=business`.
+
+**Example:** a workspace set up as personal is run again as both. The setup adds the eight business folders and `Clients\Read me first.md`, changes the word in `My workspace type.txt` to both, and reports nothing else as changed.
+
+## Clients' files
+
+**Business workspaces only:** `Clients` is the one place for your clients' files until your business has its own company drive or cloud. Other people's private files don't belong anywhere else in the workspace.
+
+- **Your step first:** before the first client file goes in, turn off **Improve the model for everyone** in ChatGPT on the web (profile menu, **Settings**, **Data controls**). `Clients\Read me first.md` walks you through it.
+- **What opening means:** when you ask Codex to open a client's file, its contents go to ChatGPT (OpenAI) so it can read them. The setting stops them being used for training; it doesn't keep them on your computer.
+- **Three rules:** your rules file, your filing map and the note in `Clients` carry the same three, in your words. They are below.
+
+- **Ask before opening:** Codex opens a file in `Clients` only when I name that client or that file in my request.
+- **It stays in the folder:** nothing from a client's file goes into another folder, a summary, a note or a project unless I ask.
+- **Never sent, never deleted:** Codex never emails, uploads, shares or deletes a client's file. I do that myself.
+- **Rules, not a lock:** these are written rules that Codex follows. Nothing locks the folder.
+
+**Example:** you ask "Open Sample Client's W-2 and list what's missing." Codex opens that one file in `Clients\Sample Client` and answers in the chat, without saving a summary anywhere.
 
 ## Try these first
 
