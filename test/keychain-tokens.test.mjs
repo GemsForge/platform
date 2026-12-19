@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { checkValue, day, parseName, parseTarget, redact, run, TokenError, writeEnvLine } from "../skills/keychain-tokens/scripts/token.mjs";
@@ -55,7 +55,8 @@ test("names follow <service>/<purpose> and map to Keychain service gemsforge-<se
 
 test("values: one line, no quotes or backslashes, and error messages never include them", () => {
   assert.equal(checkValue(VALUE), VALUE);
-  for (const bad of ["", "a\nb", 'a"b', "a\\b", "x".repeat(8193)]) {
+  assert.equal(checkValue("x".repeat(3000)), "x".repeat(3000));
+  for (const bad of ["", "a\nb", "a b", 'a"b', "a\\b", "tök", "x".repeat(3001), `${"x".repeat(2990)} error -25300`]) {
     assert.throws(() => checkValue(bad), (e) => e instanceof TokenError && !e.message.includes(bad || "\u0000"));
   }
   assert.equal(redact(`gh: bad ${VALUE} here ${VALUE}`, VALUE), "gh: bad [redacted] here [redacted]");
@@ -191,18 +192,72 @@ test("apply to a .env writes one owner-only line, only in a git-ignored file or 
   s.cli(["apply", "resend/api", "--to", `env:${local}:RESEND_API_KEY`]);
   assert.equal(readFileSync(local, "utf8").match(/RESEND_API_KEY=/g).length, 1);
   // Outside a repository: allowed.
-  const loose = join(s.dir, "loose.env");
+  mkdirSync(join(s.dir, "loose"));
+  const loose = join(s.dir, "loose", ".env");
   assert.equal(s.cli(["apply", "resend/api", "--to", `env:${loose}:K`]).code, 0);
   assert.match(readFileSync(loose, "utf8"), /^K=/);
+  // Only env files by name.
+  assert.match(s.cli(["apply", "resend/api", "--to", `env:${join(s.dir, "loose", "config.txt")}:K`]).err, /isn't an env file/);
   neverShown(s, r.out, r.err, refused.err);
+});
+
+test("env: links are refused, so the token can't land in a tracked file the link points to", () => {
+  const s = setup();
+  s.cli(["save", "resend/api", "--from-clipboard"]);
+  const repo = join(s.dir, "repo");
+  mkdirSync(repo);
+  execFileSync("git", ["init", "-q", repo]);
+  writeFileSync(join(repo, "config.txt"), "tracked\n");
+  writeFileSync(join(repo, ".gitignore"), ".env\n");
+  execFileSync("git", ["-C", repo, "add", "config.txt", ".gitignore"]);
+  symlinkSync(join(repo, "config.txt"), join(repo, ".env"));
+  mkdirSync(join(s.dir, "out"));
+  symlinkSync(join(repo, "config.txt"), join(s.dir, "out", ".env"));
+  for (const link of [join(repo, ".env"), join(s.dir, "out", ".env")]) {
+    const r = s.cli(["apply", "resend/api", "--to", `env:${link}:K`]);
+    assert.equal(r.code, 1, link);
+    assert.match(r.err, /is a link; give the file itself/);
+  }
+  assert.equal(readFileSync(join(repo, "config.txt"), "utf8"), "tracked\n");
+  // A token file that's a link is kept, even on a yes: deleting the link would leave the token behind.
+  const real = join(s.dir, "real.txt");
+  writeFileSync(real, VALUE);
+  symlinkSync(real, join(s.dir, "link.txt"));
+  const r = s.cli(["save", "github/linked", "--from-file", join(s.dir, "link.txt")]);
+  assert.match(r.out, /it's a link, and the token is in the file it points to/);
+  assert.ok(existsSync(real));
+  neverShown(s, r.out);
+});
+
+test("without git, env: refuses rather than guessing the file is safe", () => {
+  const s = setup();
+  s.cli(["save", "resend/api", "--from-clipboard"]);
+  mkdirSync(join(s.dir, "p"));
+  const r = s.cli(["apply", "resend/api", "--to", `env:${join(s.dir, "p", ".env")}:K`], { extra: { PATH: `${fakes}:${dirname(process.execPath)}` } });
+  assert.equal(r.code, 1);
+  assert.match(r.err, /git isn't available/);
+  assert.ok(!existsSync(join(s.dir, "p", ".env")));
+});
+
+test("a corrupt index, --to on save, and a failed clipboard clear are each reported", () => {
+  const s = setup();
+  assert.match(s.cli(["save", "github/x", "--from-clipboard", "--to", "lookup"]).err, /--to goes with apply/);
+  const cleared = s.cli(["save", "github/x", "--from-clipboard"], { extra: { FAKE_FAIL: "pbcopy" } });
+  assert.match(cleared.out, /Couldn't clear the clipboard/);
+  mkdirSync(join(s.home, ".gemsforge"), { recursive: true });
+  writeFileSync(join(s.home, ".gemsforge/tokens.json"), "{ broken");
+  const list = s.cli(["list"]);
+  assert.equal(list.code, 1);
+  assert.match(list.err, /isn't valid JSON/);
 });
 
 test("writeEnvLine quotes values a shell would change, and drops duplicate lines", () => {
   const dir = mkdtempSync(join(tmpdir(), "gf-tokens-env-"));
   const f = join(dir, ".env");
   writeFileSync(f, "K=1\nexport K=2\nZ=3");
-  assert.equal(writeEnvLine(f, "K", "a b$c"), "replaced");
-  assert.equal(readFileSync(f, "utf8"), 'K="a b\\$c"\nZ=3\n');
+  assert.equal(writeEnvLine(f, "K", "ab$c`d#e"), "replaced");
+  assert.equal(readFileSync(f, "utf8"), "K='ab$c`d#e'\nZ=3\n");
+  assert.throws(() => writeEnvLine(f, "K", "it's"), /single quote/);
 });
 
 test("lookup prints the command a tool runs at run time, never the value, and needs no Keychain read", () => {
@@ -241,6 +296,13 @@ test("rotate replaces the value, dates it, and re-applies where it went only wit
   assert.match(again.out, /Set GitHub secret TOKEN in o\/r/);
   assert.equal(s.calls().filter((c) => c.tool === "gh").at(-1).stdin, NEW);
   assert.match(s.cli(["list"]).out, new RegExp(`\\| ${day()} \\| ${day()} \\| yes \\|`));
+  // One target failing doesn't stop the others, and the failures are named.
+  s.cli(["apply", "github/actions", "--to", `wrangler:TOKEN:${s.dir}`]);
+  const partial = s.cli(["rotate", "github/actions", "--from-clipboard", "--reapply"], { extra: { FAKE_FAIL: "gh" } });
+  assert.equal(partial.code, 1);
+  assert.match(partial.out, /Couldn't update gh:o\/r:TOKEN/);
+  assert.match(partial.out, /Set Worker secret TOKEN/);
+  assert.match(partial.err, /these still have the old value: gh:o\/r:TOKEN/);
   assert.ok(!again.out.includes(NEW) && !r.out.includes(NEW));
   neverShown(s, r.out, again.out);
 });

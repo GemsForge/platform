@@ -14,8 +14,9 @@ const opt = (list, flag) => list[list.indexOf(flag) + 1];
 
 if (tool === "security") {
   if (args[0] === "-i") {
-    // Split like security -i: words, with double-quoted strings.
-    const words = [...stdin.trim().matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
+    // Like security -i: one line of at most 4095 bytes, split into words with double- or single-quoted strings.
+    const line = Buffer.from(stdin).subarray(0, 4095).toString().split("\n")[0];
+    const words = [...line.trim().matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]);
     if (words[0] !== "add-generic-password") process.exit(1);
     items[`${opt(words, "-s")}|${opt(words, "-a")}`] = opt(words, "-w");
     writeFileSync(store, JSON.stringify(items));
@@ -32,7 +33,10 @@ if (tool === "security") {
   process.exit(1);
 }
 if (tool === "pbpaste") process.stdout.write(process.env.FAKE_CLIPBOARD ?? "");
-if (tool === "pbcopy") writeFileSync(`${store}.clipboard`, stdin);
+if (tool === "pbcopy") {
+  if (process.env.FAKE_FAIL === "pbcopy") process.exit(1);
+  writeFileSync(`${store}.clipboard`, stdin);
+}
 if (tool === "gh" || tool === "wrangler") {
   if (process.env.FAKE_FAIL === tool) {
     process.stderr.write(`${tool}: rejected value ${stdin}\n`);

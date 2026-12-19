@@ -21,7 +21,7 @@
  *   token.mjs list
  */
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -48,11 +48,14 @@ export function parseName(name) {
 }
 
 /** Checks a value can be stored and applied safely. Messages never include it. */
+export const MAX_VALUE = 3000;
 export function checkValue(value) {
   if (!value) throw new TokenError("The token is empty.");
-  if (value.length > 8192) throw new TokenError("The token is longer than 8192 characters.");
-  if (/[\u0000-\u001f\u007f]/.test(value)) throw new TokenError("The token has a line break or control character; copy just the token.");
-  if (/["\\]/.test(value)) throw new TokenError("The token has a quote or backslash, which `security -i` can't take. Store it with Keychain Access, then run `track`.");
+  if (value.length > MAX_VALUE) throw new TokenError(`The token is longer than ${MAX_VALUE} characters.`);
+  // security -i splits its line on spaces and quotes, and reads at most 4095 bytes: printable ASCII only, no space,
+  // double quote or backslash, so a value can never end the command early or start a second one.
+  if (!/^[\x21-\x7e]+$/.test(value)) throw new TokenError("The token has a space, line break or non-ASCII character; copy just the token, or store it with Keychain Access and run `track`.");
+  if (/["\\]/.test(value)) throw new TokenError("The token has a double quote or backslash, which `security -i` can't take. Store it with Keychain Access, then run `track`.");
   return value;
 }
 
@@ -98,10 +101,11 @@ export function hasItem(t, env = process.env) {
 export function storeItem(t, value, env = process.env) {
   checkValue(value);
   const line = `add-generic-password -U -s "${t.service}" -a "${t.account}" -l "${t.service} (${t.account})" -w "${value}"\n`;
+  if (Buffer.byteLength(line) >= 4000) throw new TokenError(`The token and its name are too long for \`security -i\`; use a shorter purpose.`);
   const r = spawnSync(sysBin(env, "security"), ["-i"], { input: line, stdio: ["pipe", "ignore", "pipe"], env, encoding: "utf8" });
   if (r.error) throw new TokenError(`Couldn't run security: ${r.error.message}`);
   const err = redact(r.stderr, value).trim();
-  if (r.status !== 0 || /error|fail/i.test(err)) throw new TokenError(`Keychain didn't store ${t.name}${err ? `: ${err}` : ""}.`);
+  if (r.status !== 0 || err) throw new TokenError(`Keychain didn't store ${t.name}${err ? `: ${err}` : ""}.`);
   if (!hasItem(t, env)) throw new TokenError(`Keychain didn't store ${t.name}.`);
 }
 
@@ -210,20 +214,43 @@ const targetText = (t) =>
 /** The command a tool runs to read the token at run time. It prints the value to that tool, never to us. */
 export const lookupCommand = (t) => `security find-generic-password -s ${shellQuote(t.service)} -a ${shellQuote(t.account)} -w`;
 
-/** Refuses a .env file git would commit: it must be ignored, or outside any repository. */
+/** Local secret files a token may go into: `.env`, `.env.<anything>` and Wrangler's `.dev.vars`. */
+export const ENV_FILE = /^(\.env(\..+)?|\.dev\.vars(\..+)?)$/;
+
+/**
+ * Refuses a file git would commit: it must be ignored, or outside any repository. It must be an env file by name and
+ * not a link, and its folder is checked where it really is. Returns the real path and why it's allowed.
+ */
 export function checkEnvFile(path) {
-  const dir = dirname(path);
-  if (!existsSync(dir)) throw new TokenError(`No folder ${dir}.`);
-  const git = (...args) => spawnSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-  if (git("rev-parse", "--is-inside-work-tree").stdout?.trim() !== "true") return "outside a repository";
-  if (git("ls-files", "--error-unmatch", "--", path).status === 0) throw new TokenError(`${path} is tracked by git; put the token in a git-ignored file.`);
-  if (git("check-ignore", "-q", "--", path).status !== 0) throw new TokenError(`${path} isn't git-ignored; add it to .gitignore first.`);
-  return "git-ignored";
+  if (!ENV_FILE.test(basename(path))) throw new TokenError(`${basename(path)} isn't an env file; use .env, .env.<name> or .dev.vars.`);
+  if (!existsSync(dirname(path))) throw new TokenError(`No folder ${dirname(path)}.`);
+  const dir = realpathSync(dirname(path));
+  const real = join(dir, basename(path));
+  if (isLink(real)) throw new TokenError(`${path} is a link; give the file itself.`);
+  const git = (...args) => {
+    const r = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    if (r.error) throw new TokenError("git isn't available, so whether the file is ignored can't be checked.");
+    return r;
+  };
+  if (git("rev-parse", "--is-inside-work-tree").stdout?.trim() !== "true") return { path: real, why: "outside a repository" };
+  if (git("ls-files", "--error-unmatch", "--", real).status === 0) throw new TokenError(`${path} is tracked by git; put the token in a git-ignored file.`);
+  if (git("check-ignore", "-q", "--", real).status !== 0) throw new TokenError(`${path} isn't git-ignored; add it to .gitignore first.`);
+  return { path: real, why: "git-ignored" };
+}
+
+function isLink(path) {
+  try {
+    return lstatSync(path).isSymbolicLink();
+  } catch {
+    return false;
+  }
 }
 
 /** Writes or replaces VAR= in the file, keeps the other lines, and leaves it readable by the owner only. */
 export function writeEnvLine(path, variable, value) {
-  const quoted = /^[A-Za-z0-9_\-.:/+=@~]+$/.test(value) ? value : `"${value.replace(/[\\"$`]/g, "\\$&")}"`;
+  // Single quotes are literal for dotenv, Wrangler and shells alike; checkValue rules out spaces and backslashes.
+  if (value.includes("'")) throw new TokenError("The token has a single quote, which a .env line can't hold safely; use lookup instead.");
+  const quoted = /^[A-Za-z0-9_\-.:/+=@~]+$/.test(value) ? value : `'${value}'`;
   const line = `${variable}=${quoted}`;
   const lines = existsSync(path) ? readFileSync(path, "utf8").split("\n") : [];
   if (lines.at(-1) === "") lines.pop();
@@ -231,8 +258,11 @@ export function writeEnvLine(path, variable, value) {
   if (at === -1) lines.push(line);
   else lines.splice(at, 1, line);
   for (let i = lines.length - 1; i > at && at !== -1; i--) if (new RegExp(`^\\s*(export\\s+)?${variable}\\s*=`).test(lines[i])) lines.splice(i, 1);
-  writeFileSync(path, `${lines.join("\n")}\n`, { mode: 0o600 });
-  chmodSync(path, 0o600);
+  // Through a new file renamed into place, so a link put there meanwhile is replaced, not followed.
+  const tmp = join(dirname(path), `.${basename(path)}.tmp-${process.pid}`);
+  writeFileSync(tmp, `${lines.join("\n")}\n`, { mode: 0o600, flag: "wx" });
+  chmodSync(tmp, 0o600);
+  renameSync(tmp, path);
   return at === -1 ? "added" : "replaced";
 }
 
@@ -256,9 +286,9 @@ function applyTo(t, target, env) {
     pipeTo("wrangler", ["secret", "put", target.secret, ...(target.env ? ["--env", target.env] : [])], value, { env, cwd });
     return { said: `Set Worker secret ${target.secret}${target.env ? ` (env ${target.env})` : ""} from ${cwd}.` };
   }
-  const where = checkEnvFile(target.path);
-  const how = writeEnvLine(target.path, target.variable, value);
-  return { said: `${how === "added" ? "Added" : "Replaced"} ${target.variable} in ${target.path} (${where}, owner-only).` };
+  const { path, why } = checkEnvFile(target.path);
+  const how = writeEnvLine(path, target.variable, value);
+  return { said: `${how === "added" ? "Added" : "Replaced"} ${target.variable} in ${path} (${why}, owner-only).` };
 }
 
 // ---- commands ----------------------------------------------------------------------------------------------------
@@ -295,6 +325,7 @@ export async function run(argv, { env = process.env, home = env.HOME || homedir(
       else opts[a === "--key" ? "key" : "fromFile"] = rest[++i];
     } else throw new TokenError(`Unknown option ${a}.`);
   }
+  if (opts.to.length && command !== "apply") throw new TokenError("--to goes with apply; after save or rotate, run apply.");
 
   if (command === "list") {
     out(table(readIndex(home), env));
@@ -349,11 +380,12 @@ export async function run(argv, { env = process.env, home = env.HOME || homedir(
   out(`${command === "rotate" ? "Rotated" : "Saved"} ${t.name} in the Keychain (service ${t.service}, account ${t.account}). The value wasn't shown.`);
 
   if (source.from === "clipboard" && !opts.keepClipboard) {
-    spawnSync(sysBin(env, "pbcopy"), [], { input: "", stdio: ["pipe", "ignore", "ignore"], env });
-    out("Cleared the clipboard.");
+    const cleared = spawnSync(sysBin(env, "pbcopy"), [], { input: "", stdio: ["pipe", "ignore", "ignore"], env });
+    out(cleared.status === 0 ? "Cleared the clipboard." : "Couldn't clear the clipboard; copy something else over the token.");
   }
   if (source.from === "file") {
-    if (io.tty && (await io.yes(`Delete ${source.path} now that it's in the Keychain? [y/N] `))) {
+    if (isLink(source.path)) out(`Kept ${source.path}: it's a link, and the token is in the file it points to. Delete that file yourself if you no longer need it.`);
+    else if (io.tty && (await io.yes(`Delete ${source.path} now that it's in the Keychain? [y/N] `))) {
       unlinkSync(source.path);
       out(`Deleted ${source.path}.`);
     } else out(`Kept ${source.path}. Delete it once you've checked \`list\`, if you no longer need it.`);
@@ -362,7 +394,16 @@ export async function run(argv, { env = process.env, home = env.HOME || homedir(
   const applied = index.tokens[t.name].applied;
   if (command === "rotate" && applied.length) {
     if (opts.reapply) {
-      for (const text of applied) out(applyTo(t, parseTarget(text), env).said);
+      const failed = [];
+      for (const text of applied) {
+        try {
+          out(applyTo(t, parseTarget(text), env).said);
+        } catch (error) {
+          failed.push(text);
+          out(`Couldn't update ${text}: ${error.message}`);
+        }
+      }
+      if (failed.length) throw new TokenError(`Rotated, but these still have the old value: ${failed.join(", ")}. Fix them and apply again.`);
     } else out(`Applied before to: ${applied.join(", ")}. Run again with --reapply, or apply each, to update them.`);
   }
   return 0;
