@@ -85,7 +85,7 @@ flowchart LR
 | **8. Multi-stage work** | Workflows | Used only where the structure matters, with the cost known first | Could one subagent do this instead? |
 | **9. Unattended work** | Automations | The saved prompt is one line pointing to a file; where it runs is known | Can you name what starts it, what it reads and writes, and where it runs? |
 | **10. Records and memory** | Files | Decisions are logged with what, why and date | Can a new session find last week's decisions without you? |
-| **11. Sync and live copy** | Plugins and settings scopes | One source for every rule, skill and setting; a change is done when every live copy has it | Does a doctor run show no drift from the source? |
+| **11. Sync and live copy** | Plugins and settings scopes | One source for every rule, skill and setting; a change is done when every live copy has it. On a computer, `scripts/workspace-sync.mjs` installs the skills by machine profile | Does a doctor run show no drift from the source? |
 
 **Example:** a repository with an `AGENTS.md`, three skills and no hooks rates slot 6 **empty**. Its next story adds a hook that blocks pushes to `master`, and slot 6 becomes **good**.
 
@@ -189,7 +189,7 @@ flowchart TD
 |---|---|---|
 | **Notion** | Add `[mcp_servers.notion]` with `url = "https://mcp.notion.com/mcp"` to `~/.codex/config.toml`, then run `codex mcp login notion` | Reading and updating Notion pages, the Doc Catalog and the page criteria |
 | **Google Drive, Docs, Sheets** | Create an OAuth client for an AI agent in a Google Cloud project, enable the Drive, Docs and Sheets MCP services, then add `drivemcp`, `docsmcp` and `sheetsmcp` (`https://<name>.googleapis.com/mcp/v1`) to `~/.codex/config.toml` with that client ID and run `codex mcp login` for each | Copying the Notes template and editing Docs and Sheets, as the `gemsforge-docs` skill expects |
-| **Skills outside a repository** | Copy `skills/*` from this repository into `~/.agents/skills/` | The same skills when Codex runs in a folder that isn't a GemsForge repository |
+| **Skills outside a repository** | Run `node scripts/workspace-sync.mjs --profile <personal or work> --write` from a platform checkout; it fills `~/.agents/skills/` and `~/.claude/skills/` (#200) | The same skills when Codex runs in a folder that isn't a GemsForge repository |
 | **Without connectors** | Nothing to set up | The `gemsforge-docs` skill falls back to a styled `.docx` the owner uploads; Codex says it couldn't update the live document |
 
 **Never in these files:** client secrets or tokens. OAuth sign-in stores them in Codex, not in `config.toml`, and none of it goes into a repository.
