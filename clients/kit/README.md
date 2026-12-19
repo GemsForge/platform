@@ -1,6 +1,6 @@
 # Your AI helper: setup guide (Windows and Mac)
 
-**What this is:** a kit that sets up Codex, the AI helper in the ChatGPT app, to work the way you want. It holds your own rules and 8 job skills: taxes, home, real estate, your Facebook shop, TikTok, organizing your files, staying safe online, and connecting your accounts.
+**What this is:** a kit that sets up Codex, the AI helper in the ChatGPT app, to work the way you want. It holds your own rules and 9 job skills: taxes, home, real estate, your Facebook shop, TikTok, organizing your files, staying safe online, connecting your accounts, and making a skill of your own.
 
 **What it never does:** it doesn't delete anything, ask for passwords or send anything over the internet. It only adds folders and files in your own user folder.
 
@@ -61,12 +61,25 @@ flowchart LR
 | `My AI Workspace\My workspace type.txt` | **Your workspace type:** one word (personal, business or both), so the next setup run and "Check my setup" know it |
 | `My AI Workspace\How my AI helper is set up.md` | **Your setup facts:** where everything lives, how to check your setup and how to run it again. Ask Codex "Check my setup" or "Where are my rules?" |
 | `.codex\AGENTS.md` | **Your rules:** Codex follows them in every chat |
-| `.agents\skills` | **Your 8 job skills:** Codex picks the right one for each request |
+| `.agents\skills` | **Your 9 job skills:** Codex picks the right one for each request. Skills you make yourself live here too, in folders that start with `my-` |
 
 - **Which kit version do I have?** Ask Codex "Which kit version do I have?" The number is in the first lines of your rules (`AGENTS.md`). Tell GemsForge that number when you ask for help.
-- **Example:** Codex answers "Your kit is version 1.3.0", the number in `.codex\AGENTS.md`.
+- **Example:** Codex answers "Your kit is version 1.4.0", the number in `.codex\AGENTS.md`.
 
 **Already had rules?** If you had your own Codex rules file, the setup keeps it as `AGENTS.md.backup-<date>` next to the new one.
+
+## Skills of your own
+
+**Grows with you:** when you keep doing the same job by hand, say "Make this a skill." Codex also offers it the third time it sees you repeat a job. It shows you a draft in plain words and saves it only after your yes.
+
+- **Where they live:** in `.agents\skills`, each in a folder whose name starts with `my-`. No kit skill uses that start, so the setup, a second run and a newer kit never replace or remove yours.
+- **Your list:** `My AI Workspace\My skills.md` names each skill you made, its kind (Business or General), what it does and the date. Codex makes it with your first skill.
+- **Safe to keep:** a skill of yours never holds a password, a PIN, a code, a Social Security number, an account or card number, or a client's name or details, and it can't loosen your rules.
+- **Your brand:** in a business workspace, Codex asks whether a new skill speaks for your business. If it does, the skill first reads `Brand kit\My brand.md`, your brand file.
+- **A missing brand piece:** Codex asks you for it, or offers to write the brand file with you, one plain question at a time. It never invents a logo, colour or any other piece. The setup never makes or replaces the file.
+- **Changing or retiring:** ask Codex. It shows the change first, and a retired skill goes to `To sort\To delete`, which only you empty.
+
+**Example:** after three Fridays of asking for the same shop report, you say "Make it a skill." Codex drafts `my-weekly-shop-report`, you say yes, and next Friday "weekly shop report" is enough.
 
 ## Workspace type
 
@@ -108,6 +121,7 @@ flowchart LR
 - **TikTok:** "Give me 3 TikTok video ideas for this week."
 - **Safety:** "Help me set up two-step login on my email, one step at a time."
 - **Accounts:** "Help me connect my Google Calendar to ChatGPT and add it to my accounts list."
+- **Your own skill:** "I keep doing this by hand. Make it a skill."
 
 ## Your safety rules, in short
 

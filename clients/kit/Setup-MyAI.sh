@@ -22,7 +22,8 @@
 #     (~/.codex), so Codex follows them in every chat.
 #   - "How my AI helper is set up" in the workspace: where everything lives
 #     and how to check or re-run the setup. Codex answers from it.
-#   - Your 8 job skills in ~/.agents/skills, where Codex finds them.
+#   - Your 9 job skills in ~/.agents/skills, where Codex finds them. Skills
+#     you made yourself (folders that start with "my-") are left alone.
 #   - A starter project in My AI Workspace/Projects (added only when missing).
 #
 # Double-click "Start Setup (Mac).command" in the kit folder to run it.
@@ -258,8 +259,10 @@ show_done "Codex has your rules."
 echo "  In every chat it will use plain words, ask before it changes or sends anything,"
 echo "  and keep your private things private."
 
-# Step 4: skills.
-show_step 4 "Give Codex your 8 job skills"
+# Step 4: skills. Only the kit's own skill folders are copied, file by file.
+# A skill you made yourself lives in the same place in a folder that starts with
+# "my-"; no kit skill uses that start, so yours is never replaced or removed.
+show_step 4 "Give Codex your 9 job skills"
 for skill in "$KIT_DIR/.agents/skills/"*/; do
   skill="${skill%/}"
   name="$(basename "$skill")"
@@ -270,7 +273,7 @@ $(find "$skill" -type f)
 EOF
   echo "  - $name"
 done
-show_done "Codex has your 8 job skills."
+show_done "Codex has your 9 job skills."
 
 # Step 5: a starter project (added only when missing; never replaces your notes).
 # A starter file is added only when its top folder belongs to your workspace

@@ -2,7 +2,7 @@
 
 **What this is:** the facts about my setup. When I ask where my rules, skills, workspace or kit are, how to check my setup or how to run it again, Codex reads this file and answers from it. It comes from my GemsForge kit; a newer kit replaces it and keeps the old copy as a backup.
 
-**Leave it here:** this file, my rules (`AGENTS.md`), my filing map (`My filing system.md`) and `My workspace type.txt` stay in the top of my workspace. Don't move or rename them when organizing.
+**Leave it here:** this file, my rules (`AGENTS.md`), my filing map (`My filing system.md`), `My workspace type.txt` and my skills list (`My skills.md`, once I have one) stay in the top of my workspace. Don't move or rename them when organizing.
 
 ## What the kit set up
 
@@ -10,7 +10,7 @@
 |---|---|---|
 | **My workspace** (the one folder Codex works in) | `%USERPROFILE%\My AI Workspace` | `~/My AI Workspace` |
 | **My rules** | `%USERPROFILE%\.codex\AGENTS.md` | `~/.codex/AGENTS.md` |
-| **My 8 job skills** | `%USERPROFILE%\.agents\skills` | `~/.agents/skills` |
+| **My 9 job skills**, and any skills I made myself | `%USERPROFILE%\.agents\skills` | `~/.agents/skills` |
 | **The kit's own copy**, with the picture guide `Start-Here.html` (installer only) | `%LOCALAPPDATA%\GemsForge\My AI Kit` | `~/Library/Application Support/GemsForge/My AI Kit` |
 | **The setup log** (installer only) | `setup-log.txt` in the kit's own copy | `~/Library/Logs/GemsForge-My-AI-Kit.log` |
 
@@ -20,6 +20,19 @@
 - **Getting to a hidden folder:** on Windows I paste the place into the address bar at the top of File Explorer and press Enter. On a Mac, in Finder, I choose **Go**, then **Go to Folder**, and paste it.
 - **Start menu (Windows installer):** the GemsForge group has "My AI helper guide" and "My AI Workspace".
 - **Zip, not the installer:** if I used the zip, the kit is wherever I unzipped it, and there is no kit copy or log in the places above.
+
+## Skills I made myself
+
+**Mine, not the kit's:** with the `make-a-skill` skill, Codex can turn a job I keep repeating into a skill of my own. It shows me the draft and saves it only after my yes.
+
+- **Where they live:** in the same skills folder as the kit's skills, each in a folder whose name starts with `my-`.
+- **Safe from the setup:** no kit skill has a name that starts with `my-`, so the setup, a second run and a newer kit never replace, move or remove a skill I made.
+- **My list:** `My skills.md` in the top of my workspace names each skill I made, its kind (Business or General), what it does and the date. Codex makes the file with my first skill; the setup never touches it.
+- **Changing or retiring one:** I ask Codex. It shows me the change first. A retired skill's folder goes to `To sort/To delete`, which only I empty.
+- **Never in a skill:** a password, a PIN, a code, a Social Security number, an account or card number, or a client's name or details. A skill of mine can't loosen my rules.
+- **My brand file:** `Brand kit/My brand.md` says how my business looks and sounds. Codex reads it before it writes anything a client or the public will read, and a skill that speaks for my business reads it first. If a piece is missing, Codex asks me and never invents one; `My filing system.md` lists the fields.
+
+**Example:** I ask "Show me the skills I have made." Codex reads `My skills.md` and answers: "One: `my-weekly-shop-report`, made 2026-12-18. It lists what sold in my shop this week."
 
 ## My workspace type
 
@@ -52,6 +65,8 @@
 ## What the setup never touches
 
 - **My sign-in, chats and connected apps:** these live in my ChatGPT account, not in the kit. The setup itself never asks for a password.
+- **My own skills:** the setup copies only the kit's own skill folders. A skill I made (its folder name starts with `my-`) and my list `My skills.md` are never replaced, moved or removed.
+- **My brand file:** `Brand kit/My brand.md` is mine. The kit ships none, and the setup never makes, replaces or removes it.
 - **My own files:** the starter project, accounts list and shop catalog are added only when missing, so my notes and lists are never replaced. The setup never opens, moves or removes anything in my folders, client folders included.
 - **Old copies:** when a newer kit replaces my rules, a skill, this file, my filing map or the Clients note (kept current whenever I have a Clients folder), the old one stays next to it with `.backup-` and the date in its name. The setup never deletes anything.
 
@@ -67,7 +82,9 @@
 
 - **Report:** Codex tells me what it found for each line below.
 - **Rules:** my rules file is in my workspace (`AGENTS.md`) and in the rules place in the table above, and both show the same kit version.
-- **Skills:** the skills folder holds these folders, each with a `SKILL.md`: `connect-accounts`, `facebook-merchant`, `home-owner`, `organize-workspace`, `real-estate`, `secure-digital-life`, `tax-paperwork`, `tiktok-content`.
+- **Skills:** the skills folder holds these folders, each with a `SKILL.md`: `connect-accounts`, `facebook-merchant`, `home-owner`, `make-a-skill`, `organize-workspace`, `real-estate`, `secure-digital-life`, `tax-paperwork`, `tiktok-content`.
+- **My own skills:** Codex lists, apart from the kit's, each folder in the skills folder whose name starts with `my-`, and says whether each has a `SKILL.md` and a row in `My skills.md`. Having none is fine.
+- **Brand file:** when my workspace has a Brand kit folder, Codex says whether `Brand kit/My brand.md` is there. Using the field list in `My filing system.md`, it names the fields the file has and the ones that are missing. It reports field names only, never what is inside.
 - **Workspace type:** `My workspace type.txt` is in the top of my workspace and says personal, business or both.
 - **Folders:** Codex compares the top of my workspace with the table for my type, plus Projects and To sort, and names each folder that is missing. Extra folders are fine.
 - **Lists and notes:** the ones in the table for my type are there, and so is `My filing system.md`.
@@ -76,7 +93,7 @@
 - **Permission to look:** the rules and skills folders are outside my workspace, so Codex may ask my permission to look in them. Saying yes to looking is safe; it still changes nothing.
 - **Can't look:** if Codex can't open one of those folders, it says so and tells me how to get there myself.
 
-**Example:** "Rules: found in both places, kit version matches; skills: all there; workspace type: both; folders: Brand kit is missing; lists and notes: all there. Run the setup again to add the folder."
+**Example:** "Rules: found in both places, kit version matches; skills: all nine there; my own skills: one, `my-weekly-shop-report`, and it is on my list; brand file: there, Logo and Fonts missing; workspace type: both; folders: Brand kit is missing; lists and notes: all there. Run the setup again to add the folder."
 
 ## Run the setup again
 
@@ -91,7 +108,7 @@
 ## If something goes wrong
 
 - **Codex ignores my rules:** I ask "What are my rules?" If it can't say, I check that my workspace is the open project, then run the setup again.
-- **A skill is missing:** I ask "What skills do you have?" If one from the list above is missing, I run the setup again.
+- **A skill is missing:** I ask "What skills do you have?" If one from the list above is missing, I run the setup again. The setup doesn't bring back a skill I made myself; a retired one is in `To sort/To delete` until I empty it.
 - **"Windows protected your PC":** I click **More info**, then **Run anyway**. The installer isn't signed yet.
 - **The Mac can't check it:** I click **Done**, open **System Settings**, then **Privacy & Security**, scroll down and click **Open Anyway**. The Mac asks for my Mac password in its own box; I type it there, never in Codex. Then I double-click the installer again.
 - **No Codex in the app:** I install the ChatGPT app, sign in, open Codex once, then run the setup again.
