@@ -387,7 +387,19 @@ test("slot 3: a loose skill from local-skills counts toward parity", async () =>
   put(home, ".gemsforge/local-skills/only-claude/SKILL.md", "---\nname: only-claude\ndescription: x\n---\n");
   const three = rate(await gather({ home, platform: root })).find((r) => r.n === 3);
   assert.match(three.found, /only in Claude Code: only-claude/);
+  assert.match(three.next, /Run workspace-sync --write to install only-claude in the other tool/);
+});
+
+test("slot 3 fallbacks: no platform checkout counts every loose skill; no sync plan keeps the plugin's copy", async () => {
+  const home = fixtureHome();
+  const three = rate(await gather({ home })).find((r) => r.n === 3);
+  assert.match(three.found, /only in Claude Code: only-claude/, "no checkout: the source can't be told");
   assert.match(three.next, /Move each loose skill into platform or local-skills/);
+  const dup = pluginHome();
+  put(dup, ".gemsforge/machine.json", JSON.stringify({ profile: "bogus", platform: root }));
+  const f = await gather({ home: dup });
+  assert.ok(f.sync?.error, "an unknown profile fails the sync check");
+  assert.match(rate(f).find((r) => r.n === 3).next, /Keep only the plugin's copy of devwiki-authoring/);
 });
 
 test("slot 3: prune is offered for the copies sync's own plan removes, beside other gaps", async () => {
@@ -418,6 +430,20 @@ test("slot 3: a hand-made or name-only duplicate is never sent to prune", async 
   assert.match(three.next, /Delete the loose copy of [^;]*devwiki-authoring/);
 });
 
+test("slot 3: a skill with one synced and one hand-made copy beside a plugin gets both steps", async () => {
+  const home = pluginHome();
+  put(home, `${PLUGIN_A}/skills/refine-story/SKILL.md`, "---\nname: refine-story\ndescription: x\n---\n");
+  sync({ home, profileName: "personal", root, dryRun: false, plugins: { claude: [], codex: [] } });
+  // refine-story's Claude Code copy is hand-made (no managed note); design-brief's stays sync's own.
+  put(home, ".claude/skills/refine-story/SKILL.md", readFileSync(join(root, "skills/refine-story/SKILL.md"), "utf8"));
+  put(home, `${PLUGIN_A}/skills/design-brief/SKILL.md`, "---\nname: design-brief\ndescription: x\n---\n");
+  const f = await gather({ home });
+  assert.ok(f.sync.duplicateNames.includes("design-brief") && f.sync.handDuplicateNames.includes("refine-story"));
+  const next = rate(f).find((r) => r.n === 3).next;
+  assert.match(next, /--prune to remove the loose copies of [^;]*design-brief/);
+  assert.match(next, /Delete the loose copy of [^;]*refine-story/);
+});
+
 test("slot 3: local-skills' record wins over the platform's, as in workspace-sync", async () => {
   const home = pluginHome();
   put(home, `${PLUGIN_A}/skills/posts/SKILL.md`, "---\nname: posts\ndescription: x\n---\n");
@@ -434,11 +460,13 @@ test("GemsForge plugins are found by upload, marketplace, author and Codex manif
   const home = mkdtempSync(join(tmpdir(), "gf-doctor-owner-"));
   const rpm = "Library/Application Support/Claude/local-agent-mode-sessions/acct/org/rpm";
   put(home, `${rpm}/manifest.json`, JSON.stringify({ plugins: [
-    { id: "plugin_u", displayName: "rename-chat", isOwnUpload: true, marketplaceKind: "account_uploads" },
+    { id: "plugin_u", displayName: "rename-chat", isOwnUpload: true },
+    { id: "plugin_k", displayName: "resolve-chat", marketplaceKind: "account_uploads" },
     { id: "plugin_d", displayName: "design", marketplaceName: "anthropic-plugin-directory", upstreamRepoUrl: "https://github.com/anthropics/knowledge-work-plugins" },
   ] }));
   put(home, `${rpm}/plugin_u/.claude-plugin/plugin.json`, JSON.stringify({ name: "rename-chat" }));
   put(home, `${rpm}/plugin_u/skills/rename-chat/SKILL.md`, "---\nname: rename-chat\ndescription: x\n---\n");
+  put(home, `${rpm}/plugin_k/.claude-plugin/plugin.json`, JSON.stringify({ name: "resolve-chat" }));
   put(home, `${rpm}/plugin_d/.claude-plugin/plugin.json`, JSON.stringify({ name: "design", author: { name: "Anthropic" } }));
   put(home, `${rpm}/plugin_d/skills/ux-copy/SKILL.md`, "---\nname: ux-copy\ndescription: x\n---\n");
   const installPath = join(home, ".claude/plugins/cache/tools-market/helpers/1.0.0");
@@ -446,7 +474,7 @@ test("GemsForge plugins are found by upload, marketplace, author and Codex manif
   put(home, ".claude/plugins/cache/tools-market/helpers/1.0.0/.claude-plugin/plugin.json", JSON.stringify({ name: "helpers", author: { name: "GemsForge LLC" } }));
   put(home, ".claude/plugins/cache/tools-market/helpers/1.0.0/skills/help/SKILL.md", "---\nname: help\ndescription: x\n---\n");
   const by = Object.fromEntries(claudePlugins(home, {}).plugins.map((p) => [p.name, p.gemsforge]));
-  assert.deepEqual(by, { design: false, helpers: true, notes: true, "rename-chat": true });
+  assert.deepEqual(by, { design: false, helpers: true, notes: true, "rename-chat": true, "resolve-chat": true });
   put(home, ".codex/plugins/cache/market/tools/2.0.0/.codex-plugin/plugin.json", JSON.stringify({ name: "tools", repository: "https://github.com/GemsForge/tools" }));
   put(home, ".codex/plugins/cache/market/other/1.0.0/.codex-plugin/plugin.json", JSON.stringify({ name: "other", author: "gemsforge-community" }));
   const codex = codexPlugins(home, '[plugins."tools@market"]\nenabled = true\n[plugins."other@market"]\nenabled = true\n');

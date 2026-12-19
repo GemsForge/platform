@@ -324,11 +324,14 @@ export function rate(f) {
   // The next step, built from the gaps found. Prune is offered only for copies workspace-sync's own plan would remove.
   const syncOk = f.sync && !f.sync.error;
   const prune = syncOk ? skills.duplicates.filter((n) => f.sync.duplicateNames.includes(n)) : [];
-  const byHand = skills.duplicates.filter((n) => !prune.includes(n));
+  // A hand-made copy beside a plugin stays after a prune, even when the skill's other copy goes.
+  const byHand = skills.duplicates.filter((n) => !prune.includes(n) || f.sync.handDuplicateNames.includes(n));
   const steps = [
     prune.length && `Run workspace-sync --write --prune to remove the loose copies of ${list(prune)}; the plugin's copy stays`,
     byHand.length && (syncOk ? `Delete the loose copy of ${list(byHand)} by hand; the plugin's copy stays` : `Keep only the plugin's copy of ${list(byHand)}`),
-    (onlyClaude.length || onlyCodex.length || skills.drift.length || skills.noDescription.length || skills.legacy.length) && "Move each loose skill into platform or local-skills and run workspace-sync",
+    // With a platform checkout these are platform or local-skills skills: sync installs the missing copy.
+    (onlyClaude.length || onlyCodex.length) && (f.platform ? `Run workspace-sync --write to install ${list([...onlyClaude, ...onlyCodex])} in the other tool` : "Move each loose skill into platform or local-skills and run workspace-sync"),
+    (skills.drift.length || skills.noDescription.length || skills.legacy.length) && "Fix the different, undescribed or older-folder copies at their source and run workspace-sync",
     skills.gemsforgeOnlyClaude.length && `Decide whether Codex needs ${list(skills.gemsforgeOnlyClaude)} (owner's choice)`,
   ].filter(Boolean);
   const anySkills = skills.claude.length + skills.codex.length + skills.plugin.claude + skills.plugin.codex;
