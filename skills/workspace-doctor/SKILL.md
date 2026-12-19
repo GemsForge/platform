@@ -28,7 +28,17 @@ flowchart LR
 ## Rules
 - **Names only:** report connector, hook and plugin names, never their settings, tokens or file contents.
 - **Work computer:** the same audit applies. Don't suggest GemsForge brand, email or Notion skills there; the `work` profile leaves them out on purpose.
+- **Parity (slot 3):** only GemsForge skills count toward Claude Code and Codex parity (#218).
+  - **GemsForge skills:** loose skills from the platform or `~/.gemsforge/local-skills`, and skills in GemsForge's own plugins. A plugin is GemsForge's when its name or marketplace is `gemsforge` or `gemsforge-*`, its author is GemsForge, its repository is on github.com/GemsForge, or the desktop app lists it as the owner's own upload.
+  - **Information only:** third-party plugin skills in Claude Code only, and loose skills with no GemsForge source in one tool only. Neither makes the slot weak.
+  - **Duplicates:** a loose copy that a plugin also carries, matched by name or by its `metadata.plugin` record. The record is read from the installed copies and from the source; local-skills wins over the platform, as in workspace-sync.
+  - **Next step:** `workspace-sync --write --prune` only for the copies sync's own plan would remove; other duplicates are removed by hand.
+  - **GemsForge plugin skills Codex lacks (#222):** those in workspace-sync's `PLUGIN_SKILLS` say `workspace-sync --write`, or to clone gemsforge-plugin when its checkout is missing. Ones the profile leaves out are information. Any other has no repository source: moving it into platform or gemsforge-plugin, or removing the upload, is the owner's choice.
+  - **Quality gaps:** different copies, a missing description or the older `~/.codex/skills` folder stay gaps for every loose skill, GemsForge's or not, since a broken copy loads in the tool either way.
+  - **Fallbacks:** with no platform checkout, the doctor can't tell a skill's source, so every loose skill counts toward parity. With no sync plan (no machine profile, or the check failed), it can't tell which copies prune would remove, so it says to keep only the plugin's copy.
+  - **In `--json`:** `skills.gemsforgeOnlyClaude`, `thirdPartyOnlyClaude`, `otherOneTool` and `duplicates`. `pluginOnlyClaude` still lists every Claude Code plugin skill with no Codex form; each plugin has a `gemsforge` flag.
 - **Machine profile:** the script reads `~/.gemsforge/machine.json`, written by `workspace-sync --write`. No profile rates slot 11 **empty**.
+- **Boundary (slot 5):** good when both tools match `standards/security.md`: Claude Code's secret-file ask rules and email guard, and Codex's `gemsforge` profile and publishing rules. The found text names what Codex can't do. A missing piece rates **weak** and is named.
 
 ## Example
 
@@ -39,7 +49,8 @@ flowchart LR
 | Slot | Rating | What was found | Next step |
 |---|---|---|---|
 | 3. Procedures | weak | 8 in both tools; only in Claude Code: notes-helper | Move notes-helper into local-skills and run workspace-sync |
-| 6. Guardrails | empty | No user-level hooks | Add a hook that blocks pushes to `master` |
+| 5. Boundary | weak | Boundary set in part; missing: the Codex secret-files profile | Run workspace-sync --write |
+| 6. Guardrails | empty | No user-level hooks | Run workspace-sync --write to install the guard hook in both tools |
 | 11. Sync and live copy | good | Profile personal: every skill current, no drift | - |
 
-**Next steps:** add the push hook (Hooks, slot 6), then move notes-helper (Skills, slot 3).
+**Next steps:** run workspace-sync --write for the guard hook and the boundary (Hooks, slots 5 and 6), then move notes-helper (Skills, slot 3).

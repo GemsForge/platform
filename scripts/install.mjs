@@ -130,7 +130,14 @@ const withoutOurHook = (entries = []) =>
  * A changed or missing script prints a notice and exits 0, because a hook must never break the agent's tool call.
  * The JavaScript contains no single quotes, since the shell command wraps it in them.
  */
-export const codexHookCommand = (scriptPath, sha256) => {
+export const codexHookCommand = (scriptPath, sha256) =>
+  `${codexHookCheck(sha256)} "$(git rev-parse --show-toplevel 2>/dev/null || pwd)/${scriptPath}" record --agent Codex`;
+
+/**
+ * The `node -e '…'` part of a Codex hook command: it runs the script named by its first argument only when the script's
+ * SHA-256 is `sha256`. Shared by repository hooks (above) and user-level hooks (workspace-sync, #212).
+ */
+export const codexHookCheck = (sha256) => {
   if (!/^[0-9a-f]{64}$/.test(sha256 ?? "")) throw new Error("codexHookCommand needs the hook script's SHA-256.");
   const check = [
     "const p=process.argv[1]",
@@ -140,7 +147,7 @@ export const codexHookCommand = (scriptPath, sha256) => {
     // Reading stdin to the end keeps a large hook event from breaking Codex's pipe.
     'else{console.error("GemsForge hook not run: its script is missing or changed since this hook was installed.");process.stdin.resume()}',
   ].join(";");
-  return `node -e '${check}' "$(git rev-parse --show-toplevel 2>/dev/null || pwd)/${scriptPath}" record --agent Codex`;
+  return `node -e '${check}'`;
 };
 
 /**

@@ -22,7 +22,7 @@ flowchart LR
 
 1. **Check it has earned a skill:** the task has been done by hand at least twice, and it needs judgment. Ask the decision path in `standards/ai-workspace.md`: if it is a rule, a setting, a hook or a one-off, say so and stop. Search the existing skills first; extending one beats adding one.
 2. **Draft it with `skill-creator`:** when Anthropic's `skill-creator` skill is available, follow its interview and drafting steps. Otherwise copy `template/SKILL.template.md` from this folder and delete its "Managed by GemsForge/platform" line, which belongs to the template, not the new skill. Either way the front matter has `name` (lowercase, hyphens), a `description` that says when to trigger it, and `metadata: layer:`.
-3. **Pick the layer, then the home:** every skill names a layer, wherever it lives.
+3. **Pick the layer, then the home:** every skill names a layer, wherever it lives. If a plugin also ships it, add `plugin: <plugin>/<skill>` under `metadata` so workspace-sync doesn't install a second copy.
 
 | Layer | Use for |
 |---|---|
