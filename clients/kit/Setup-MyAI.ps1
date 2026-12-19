@@ -294,9 +294,10 @@ Wait-Next
 # Step 6: first steps.
 Show-Step 6 'Try it'
 Write-Host '1. Open the ChatGPT app and choose Codex.'
-Write-Host "2. Open your workspace folder as the project: $Workspace"
+Write-Host "2. Open your workspace folder itself as the project, not the folder above it: $Workspace"
 Write-Host "3. Under the message box, choose 'Ask for approval' so Codex checks with you before it changes anything."
-Write-Host '4. Try one of these:'
+Write-Host '4. Send your first message: "Check my setup". Codex only looks and tells you what it found.'
+Write-Host '5. Then try one of these:'
 Write-Host '   - "Help me make a checklist of my tax documents for this year."'
 Write-Host '   - "Look at my Downloads folder and suggest a folder plan. Do not move anything yet."'
 Write-Host '   - "Write a Facebook Marketplace listing for a wooden side table."'

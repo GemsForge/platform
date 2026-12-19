@@ -308,9 +308,10 @@ fi
 # Step 6: first steps.
 show_step 6 "Try it"
 echo "1. Open the ChatGPT app and choose Codex."
-echo "2. Open your workspace folder as the project: $WORKSPACE"
+echo "2. Open your workspace folder itself as the project, not the folder above it: $WORKSPACE"
 echo "3. Under the message box, choose 'Ask for approval' so Codex checks with you before it changes anything."
-echo "4. Try one of these:"
+echo "4. Send your first message: \"Check my setup\". Codex only looks and tells you what it found."
+echo "5. Then try one of these:"
 echo '   - "Help me make a checklist of my tax documents for this year."'
 echo '   - "Look at my Downloads folder and suggest a folder plan. Do not move anything yet."'
 echo '   - "Write a Facebook Marketplace listing for a wooden side table."'
@@ -328,7 +329,7 @@ echo "  All done! You can run this setup again any time; it only updates what ch
 if [ "$NO_PAUSE" -eq 0 ]; then
   choice="$(dialog "All done! Your AI helper is set up.
 
-Next: open the ChatGPT app, choose Codex, and open your workspace folder as the project. Under the message box, choose 'Ask for approval'." "Close
+Next: open the ChatGPT app, choose Codex, and open your workspace folder itself as the project. Under the message box, choose 'Ask for approval'. Then send your first message: 'Check my setup'." "Close
 Open ChatGPT
 Open my workspace" "Open my workspace")"
   case "$choice" in
