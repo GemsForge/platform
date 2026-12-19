@@ -32,22 +32,38 @@ function pluginSkills(dir) {
   return newest ? pluginSkills(join(dir, newest)) : [];
 }
 
+const GEMSFORGE_NAME = /^gemsforge(-|$)/i;
+
 /**
- * True for GemsForge's own plugins: named `gemsforge` or `gemsforge-*`, or with GemsForge as the manifest's author or
- * repository. Only their skills count toward parity between the tools (#218).
+ * True for GemsForge's own plugins. Only their skills count toward parity between the tools (#218). A plugin is
+ * GemsForge's when any of these holds:
+ * - its name or marketplace is `gemsforge` or `gemsforge-*`;
+ * - its manifest's author is GemsForge (or GemsForge LLC), or its repository or homepage is on github.com/GemsForge;
+ * - the desktop app lists it as the owner's own upload (`isOwnUpload`, or marketplace kind `account_uploads`).
+ * `listing` is the desktop app's manifest entry, or { marketplaceName } for a `name@market` key.
  */
-export function isGemsForgePlugin(name, manifest) {
-  if (/^gemsforge(-|$)/i.test(String(name ?? ""))) return true;
+export function isGemsForgePlugin(name, manifest, listing) {
+  if (GEMSFORGE_NAME.test(String(name ?? "")) || GEMSFORGE_NAME.test(String(listing?.marketplaceName ?? ""))) return true;
+  if (listing?.isOwnUpload === true || listing?.marketplaceKind === "account_uploads") return true;
   const author = typeof manifest?.author === "string" ? manifest.author : manifest?.author?.name;
   const repo = typeof manifest?.repository === "string" ? manifest.repository : manifest?.repository?.url;
-  return /\bgemsforge\b/i.test(String(author ?? "")) || /github\.com[/:]gemsforge\//i.test(`${repo ?? ""} ${manifest?.homepage ?? ""}`);
+  const urls = [repo, manifest?.homepage, listing?.upstreamRepoUrl].filter((u) => typeof u === "string");
+  return /^\s*gemsforge(\s+llc)?\s*$/i.test(String(author ?? "")) || urls.some((u) => /github\.com[/:]gemsforge\//i.test(u));
+}
+
+/** A plugin's manifest from its folder, or from the newest version folder below it. Codex and Claude Code layouts. */
+function pluginManifest(dir) {
+  const here = ["plugin.json", ".codex-plugin/plugin.json", ".claude-plugin/plugin.json"].map((f) => json(join(dir, f))).find((m) => m && typeof m === "object");
+  if (here || !isDir(dir)) return here ?? null;
+  const newest = subdirs(dir).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).at(-1);
+  return newest ? pluginManifest(join(dir, newest)) : null;
 }
 
 /** Adds one plugin to a name → { sources, skills, gemsforge } map. */
-function addPlugin(map, name, source, skills, manifest) {
+function addPlugin(map, name, source, skills, manifest, listing) {
   if (!name) return;
   const entry = map.get(name) ?? { name, sources: new Set(), skills: new Set(), gemsforge: false };
-  entry.gemsforge ||= isGemsForgePlugin(name, manifest);
+  entry.gemsforge ||= isGemsForgePlugin(name, manifest, listing);
   entry.sources.add(source);
   for (const s of skills) entry.skills.add(s);
   map.set(name, entry);
@@ -92,12 +108,12 @@ export function claudePlugins(home, settings = {}) {
       // The app loads one account: take the most recently updated manifest.
       const current = accounts.sort((a, b) => b.updated - a.updated)[0];
       if (!current) return;
-      const listed = current.entries ? new Map(current.entries.map((p) => [p.id, p.displayName])) : null;
+      const listed = current.entries ? new Map(current.entries.map((p) => [p.id, p])) : null;
       for (const id of subdirs(current.rpm).filter((n) => n.startsWith("plugin_"))) {
         if (listed && !listed.has(id)) continue; // a leftover folder the app no longer lists
         const manifest = json(join(current.rpm, id, ".claude-plugin/plugin.json"));
-        const name = manifest?.name || listed?.get(id);
-        addPlugin(map, typeof name === "string" ? name : null, "desktop app", pluginSkills(join(current.rpm, id)), manifest);
+        const name = manifest?.name || listed?.get(id)?.displayName;
+        addPlugin(map, typeof name === "string" ? name : null, "desktop app", pluginSkills(join(current.rpm, id)), manifest, listed?.get(id));
       }
       // Built-in skills sit under skills-plugin/<org>/<account>.
       const builtIn = join(sessions, "skills-plugin", current.org, current.account);
@@ -114,8 +130,9 @@ export function claudePlugins(home, settings = {}) {
     for (const [key, source] of keys) {
       const [name, market] = key.split("@");
       const paths = [].concat(installed[key] ?? []).map((i) => i?.installPath).filter((p) => typeof p === "string");
-      const skills = paths.length ? paths.flatMap(pluginSkills) : pluginSkills(join(plugins, "cache", market ?? "", name));
-      addPlugin(map, name, source, skills, paths.length ? json(join(paths[0], ".claude-plugin/plugin.json")) : null);
+      const cache = join(plugins, "cache", market ?? "", name);
+      const skills = paths.length ? paths.flatMap(pluginSkills) : pluginSkills(cache);
+      addPlugin(map, name, source, skills, pluginManifest(paths[0] ?? cache), { marketplaceName: market });
     }
   });
   return { plugins: pluginList(map), unread };
@@ -131,14 +148,16 @@ export function codexPlugins(home, toml) {
     const body = text.slice(m.index + m[0].length, heads[i + 1]?.index ?? text.length).split(/^\s*\[/m)[0];
     if (/^\s*enabled\s*=\s*false/m.test(body)) return;
     const [name, market] = m[1].replaceAll('"', "").split("@");
-    addPlugin(map, name, "config", pluginSkills(join(home, ".codex/plugins/cache", market ?? "", name)));
+    const cache = join(home, ".codex/plugins/cache", market ?? "", name);
+    addPlugin(map, name, "config", pluginSkills(cache), pluginManifest(cache), { marketplaceName: market });
   });
   // Inline form: [plugins] then "name@market" = { enabled = true }
   const table = /^\s*\[\s*plugins\s*\][^\n]*\n((?:(?!\s*\[).*\n?)*)/m.exec(text)?.[1] ?? "";
   for (const m of table.matchAll(/^\s*("[^"]+"|[A-Za-z0-9_@.-]+)\s*=\s*\{([^}]*)\}/gm)) {
     if (/enabled\s*=\s*false/.test(m[2])) continue;
     const [name, market] = m[1].replaceAll('"', "").split("@");
-    addPlugin(map, name, "config", pluginSkills(join(home, ".codex/plugins/cache", market ?? "", name)));
+    const cache = join(home, ".codex/plugins/cache", market ?? "", name);
+    addPlugin(map, name, "config", pluginSkills(cache), pluginManifest(cache), { marketplaceName: market });
   }
   return pluginList(map);
 }
