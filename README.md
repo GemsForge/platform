@@ -17,7 +17,7 @@ The playbook for every GemsForge repository: how work is done, by people and by 
 | `scripts/hooks/guard.mjs` | The guard hook: stops a commit or push to `staging`, `master` or `main`, AI attribution in commits and PRs, committing secrets files, and deleting the home folder, Drive, tool folders or a repository as a whole, in Claude Code and Codex. workspace-sync installs it on every computer |
 | `scripts/hooks/rules-used.mjs` | The Claude Code hook that logs the role files, skills and standards an agent loads, and prints the `Rules used:` line (`decisions/0010`) |
 | `scripts/check-scannability.mjs` | Checks Markdown against `standards/scannability.md` (`node scripts/check-scannability.mjs <file.md>`) |
-| `standards/` | Definition of done, testing, accessibility, security, Git and release, Cloudflare site lifecycle, tech stack profile, AI workspace, scannability, project notebook |
+| `standards/` | Definition of done, testing, accessibility, security, Git and release, Cloudflare site lifecycle, tech stack profile, AI workspace, scannability, project notebook, and the [schema dictionary](standards/schemas/README.md) for named outputs such as a recap |
 | `decisions/` | Cross-project decision records |
 
 ## How a repository uses it
