@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { gather, rate, readSlots } from "../skills/workspace-doctor/scripts/doctor.mjs";
+import { claudePlugins, codexPlugins, gather, rate, readSlots } from "../skills/workspace-doctor/scripts/doctor.mjs";
 import { sync } from "../scripts/workspace-sync.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -128,8 +128,8 @@ function pluginHome() {
   put(home, `${rpm}/plugin_b/.claude-plugin/plugin.json`, JSON.stringify({ name: "rename-chat" }));
   put(home, `${rpm}/plugin_b/skills/rename-chat/SKILL.md`, "---\nname: rename-chat\ndescription: x\n---\n");
   put(home, `${rpm}/plugin_old/.claude-plugin/plugin.json`, JSON.stringify({ name: "left-over" }));
-  put(home, "Library/Application Support/Claude/local-agent-mode-sessions/skills-plugin/x/y/.claude-plugin/plugin.json", JSON.stringify({ name: "anthropic-skills" }));
-  put(home, "Library/Application Support/Claude/local-agent-mode-sessions/skills-plugin/x/y/skills/pdf/SKILL.md", "---\nname: pdf\ndescription: x\n---\n");
+  put(home, "Library/Application Support/Claude/local-agent-mode-sessions/skills-plugin/org/acct/.claude-plugin/plugin.json", JSON.stringify({ name: "anthropic-skills" }));
+  put(home, "Library/Application Support/Claude/local-agent-mode-sessions/skills-plugin/org/acct/skills/pdf/SKILL.md", "---\nname: pdf\ndescription: x\n---\n");
   put(home, ".claude/settings.json", JSON.stringify({ enabledPlugins: { "cloudflare@cloudflare": true, "off@market": false } }));
   put(home, ".claude/plugins/cache/cloudflare/cloudflare/1.2.0/skills/wrangler/SKILL.md", "---\nname: wrangler\ndescription: x\n---\n");
   put(home, ".codex/config.toml", '[plugins."notion@openai-curated"]\nenabled = true\n[plugins."slack@openai-curated"]\nenabled = false\n');
@@ -193,4 +193,41 @@ test("a description line below the front matter doesn't count", async () => {
   put(home, ".claude/skills/bare/SKILL.md", "---\nname: bare\n---\ndescription: not front matter\n");
   const f = await gather({ home });
   assert.ok(f.skills.noDescription.includes("bare"));
+});
+
+test("odd plugin data is skipped, not a crash", () => {
+  const home = mkdtempSync(join(tmpdir(), "gf-doctor-odd-"));
+  const rpm = "Library/Application Support/Claude/local-agent-mode-sessions/acct/org/rpm";
+  put(home, `${rpm}/manifest.json`, JSON.stringify({ plugins: [null, { id: 5 }, { id: "plugin_a" }] }));
+  put(home, `${rpm}/plugin_a/.claude-plugin/plugin.json`, JSON.stringify({ name: "ok" }));
+  put(home, ".claude/plugins/installed_plugins.json", JSON.stringify({ plugins: { "x@m": [{ installPath: 42 }] } }));
+  const { plugins, unread } = claudePlugins(home, { enabledPlugins: "yes" });
+  assert.deepEqual(plugins.map((p) => p.name), ["ok", "x"]);
+  assert.deepEqual(unread, []);
+});
+
+test("only the account the app loads counts, and plugins turned off in settings don't", () => {
+  const home = pluginHome();
+  const old = "Library/Application Support/Claude/local-agent-mode-sessions/old/org/rpm";
+  put(home, `${old}/manifest.json`, JSON.stringify({ lastUpdated: 1, plugins: [{ id: "plugin_z" }] }));
+  put(home, `${old}/plugin_z/.claude-plugin/plugin.json`, JSON.stringify({ name: "stale-account" }));
+  const cur = "Library/Application Support/Claude/local-agent-mode-sessions/acct/org/rpm/manifest.json";
+  put(home, cur, JSON.stringify({ lastUpdated: 2, plugins: [{ id: "plugin_a" }, { id: "plugin_b" }] }));
+  put(home, ".claude/plugins/installed_plugins.json", JSON.stringify({ plugins: { "off@market": [{}] } }));
+  const names = claudePlugins(home, { enabledPlugins: { "off@market": false } }).plugins.map((p) => p.name);
+  assert.ok(!names.includes("stale-account"));
+  assert.ok(!names.includes("off"));
+});
+
+test("Codex plugin headers with comments, spaces or an inline table are found", () => {
+  const toml = '[plugins."a@m"] # note\n[ plugins.b ]\nenabled = true\n[plugins]\n"c@m" = { enabled = true }\n"d@m" = { enabled = false }\n';
+  assert.deepEqual(codexPlugins(mkdtempSync(join(tmpdir(), "gf-doctor-toml-")), toml).map((p) => p.name), ["a", "b", "c"]);
+});
+
+test("the owner's own folder for a skill the profile leaves out is not a hand-made copy", async () => {
+  const home = mkdtempSync(join(tmpdir(), "gf-doctor-work-own-"));
+  sync({ home, profileName: "work", root, dryRun: false });
+  put(home, ".claude/skills/refine-story/SKILL.md", "---\nname: refine-story\ndescription: mine\n---\n");
+  const f = await gather({ home });
+  assert.equal(f.sync.yours, 0);
 });

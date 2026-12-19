@@ -107,50 +107,84 @@ const pluginList = (map) =>
     .map((p) => ({ name: p.name, sources: [...p.sources].sort(), skills: [...p.skills].sort() }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
+/** Runs one plugin source; a source that can't be read is noted by name instead of stopping the report. */
+function tryRead(unread, label, fn) {
+  try {
+    fn();
+  } catch {
+    unread.push(label);
+  }
+}
+
 /**
- * Claude Code plugins, from every place they load: the desktop app's installed plugins (one folder per account, listed in
- * its manifest), its built-in Anthropic skills, plugins enabled in ~/.claude/settings.json, and ~/.claude/plugins.
+ * Claude Code plugins, from every place they load: the desktop app's installed plugins and built-in Anthropic skills for
+ * the account it loads (the one whose manifest changed last; other account folders are stale), plugins enabled in
+ * ~/.claude/settings.json, and installed plugins in ~/.claude/plugins that settings don't turn off.
+ * Returns { plugins, unread }: `unread` names sources that couldn't be read.
  */
 export function claudePlugins(home, settings = {}) {
   const map = new Map();
+  const unread = [];
   for (const app of CLAUDE_APP_DIRS) {
     const sessions = join(home, app, "local-agent-mode-sessions");
-    for (const account of subdirs(sessions).filter((n) => n !== "skills-plugin")) {
-      for (const org of subdirs(join(sessions, account))) {
-        const rpm = join(sessions, account, org, "rpm");
-        const manifest = json(join(rpm, "manifest.json"));
-        const listed = manifest?.plugins ? new Map(manifest.plugins.map((p) => [p.id, p.displayName])) : null;
-        for (const id of subdirs(rpm).filter((n) => n.startsWith("plugin_"))) {
-          if (listed && !listed.has(id)) continue; // a leftover folder the app no longer lists
-          const name = json(join(rpm, id, ".claude-plugin/plugin.json"))?.name || listed?.get(id);
-          addPlugin(map, name, "desktop app", pluginSkills(join(rpm, id)));
+    tryRead(unread, "Claude desktop app plugins", () => {
+      const accounts = [];
+      for (const account of subdirs(sessions).filter((n) => n !== "skills-plugin")) {
+        for (const org of subdirs(join(sessions, account))) {
+          const rpm = join(sessions, account, org, "rpm");
+          if (!isDir(rpm)) continue;
+          const manifest = json(join(rpm, "manifest.json"));
+          const entries = Array.isArray(manifest?.plugins) ? manifest.plugins.filter((p) => typeof p?.id === "string") : null;
+          accounts.push({ account, org, rpm, entries, updated: Number(manifest?.lastUpdated) || 0 });
         }
       }
-    }
-    for (const a of subdirs(join(sessions, "skills-plugin"))) {
-      for (const b of subdirs(join(sessions, "skills-plugin", a))) {
-        const dir = join(sessions, "skills-plugin", a, b);
-        addPlugin(map, json(join(dir, ".claude-plugin/plugin.json"))?.name, "desktop app", pluginSkills(dir));
+      // The app loads one account: take the most recently updated manifest.
+      const current = accounts.sort((a, b) => b.updated - a.updated)[0];
+      if (!current) return;
+      const listed = current.entries ? new Map(current.entries.map((p) => [p.id, p.displayName])) : null;
+      for (const id of subdirs(current.rpm).filter((n) => n.startsWith("plugin_"))) {
+        if (listed && !listed.has(id)) continue; // a leftover folder the app no longer lists
+        const name = json(join(current.rpm, id, ".claude-plugin/plugin.json"))?.name || listed?.get(id);
+        addPlugin(map, typeof name === "string" ? name : null, "desktop app", pluginSkills(join(current.rpm, id)));
       }
+      // Built-in skills sit under skills-plugin/<org>/<account>.
+      const builtIn = join(sessions, "skills-plugin", current.org, current.account);
+      if (isDir(builtIn)) addPlugin(map, json(join(builtIn, ".claude-plugin/plugin.json"))?.name, "desktop app", pluginSkills(builtIn));
+    });
+  }
+  tryRead(unread, "~/.claude/plugins", () => {
+    const plugins = join(home, ".claude/plugins");
+    const installedRaw = json(join(plugins, "installed_plugins.json"))?.plugins;
+    const installed = installedRaw && typeof installedRaw === "object" ? installedRaw : {};
+    const flags = settings.enabledPlugins && typeof settings.enabledPlugins === "object" ? settings.enabledPlugins : {};
+    const enabled = Object.keys(flags).filter((k) => flags[k] === true);
+    const keys = [...enabled.map((k) => [k, "settings"]), ...Object.keys(installed).filter((k) => flags[k] !== false).map((k) => [k, "installed"])];
+    for (const [key, source] of keys) {
+      const [name, market] = key.split("@");
+      const paths = [].concat(installed[key] ?? []).map((i) => i?.installPath).filter((p) => typeof p === "string");
+      const skills = paths.length ? paths.flatMap(pluginSkills) : pluginSkills(join(plugins, "cache", market ?? "", name));
+      addPlugin(map, name, source, skills);
     }
-  }
-  const plugins = join(home, ".claude/plugins");
-  const installed = json(join(plugins, "installed_plugins.json"))?.plugins ?? {};
-  const enabled = Object.keys(settings.enabledPlugins ?? {}).filter((k) => settings.enabledPlugins[k]);
-  for (const [key, source] of [...enabled.map((k) => [k, "settings"]), ...Object.keys(installed).map((k) => [k, "installed"])]) {
-    const [name, market] = key.split("@");
-    const paths = [].concat(installed[key] ?? []).map((i) => i?.installPath).filter(Boolean);
-    const skills = paths.length ? paths.flatMap(pluginSkills) : pluginSkills(join(plugins, "cache", market ?? "", name));
-    addPlugin(map, name, source, skills);
-  }
-  return pluginList(map);
+  });
+  return { plugins: pluginList(map), unread };
 }
 
 /** Codex plugins turned on in ~/.codex/config.toml (`[plugins."name@market"]`, not `enabled = false`), with their skills. */
 export function codexPlugins(home, toml) {
   const map = new Map();
-  for (const m of (toml ?? "").matchAll(/^\[plugins\.("[^"]+"|[^.\]]+)\]\s*\n((?:(?!\[).*\n?)*)/gm)) {
-    if (/^enabled\s*=\s*false/m.test(m[2])) continue;
+  const text = toml ?? "";
+  const header = /^\s*\[\s*plugins\s*\.\s*("[^"]+"|[A-Za-z0-9_@.-]+?)\s*\][^\n]*\n?/gm;
+  const heads = [...text.matchAll(header)];
+  heads.forEach((m, i) => {
+    const body = text.slice(m.index + m[0].length, heads[i + 1]?.index ?? text.length).split(/^\s*\[/m)[0];
+    if (/^\s*enabled\s*=\s*false/m.test(body)) return;
+    const [name, market] = m[1].replaceAll('"', "").split("@");
+    addPlugin(map, name, "config", pluginSkills(join(home, ".codex/plugins/cache", market ?? "", name)));
+  });
+  // Inline form: [plugins] then "name@market" = { enabled = true }
+  const table = /^\s*\[\s*plugins\s*\][^\n]*\n((?:(?!\s*\[).*\n?)*)/m.exec(text)?.[1] ?? "";
+  for (const m of table.matchAll(/^\s*("[^"]+"|[A-Za-z0-9_@.-]+)\s*=\s*\{([^}]*)\}/gm)) {
+    if (/enabled\s*=\s*false/.test(m[2])) continue;
     const [name, market] = m[1].replaceAll('"', "").split("@");
     addPlugin(map, name, "config", pluginSkills(join(home, ".codex/plugins/cache", market ?? "", name)));
   }
@@ -165,7 +199,8 @@ export async function gather({ home = homedir(), platform } = {}) {
 
   const claudeSettings = json(join(home, ".claude/settings.json")) ?? {};
   const codexToml = read(join(home, ".codex/config.toml"));
-  const plugins = { claude: claudePlugins(home, claudeSettings), codex: codexPlugins(home, codexToml) };
+  const claudeFound = claudePlugins(home, claudeSettings);
+  const plugins = { claude: claudeFound.plugins, codex: codexPlugins(home, codexToml) };
   /** Skill name → the plugins that carry it, for one tool. */
   const fromPlugins = (list) => {
     const m = new Map();
@@ -209,7 +244,9 @@ export async function gather({ home = homedir(), platform } = {}) {
       const mod = await import(pathToFileURL(join(root, "scripts/workspace-sync.mjs")).href);
       const plan = mod.planSync({ home, profile: mod.readProfile(machine.profile, root), root });
       const count = (s) => plan.rows.reduce((n, r) => n + Object.values(r.copies).filter((v) => v === s).length, 0);
-      sync = { missing: count("missing"), outdated: count("outdated"), yours: count("yours"), notInProfile: count("not in profile"), retired: count("retired"), linked: count("linked"),
+      // Count hand-made copies only for skills this profile wants; a folder for a left-out skill is just the owner's own.
+      const wantedCount = (s) => plan.rows.filter((r) => r.wanted).reduce((n, r) => n + Object.values(r.copies).filter((v) => v === s).length, 0);
+      sync = { missing: count("missing"), outdated: count("outdated"), yours: wantedCount("yours"), notInProfile: count("not in profile"), retired: count("retired"), linked: count("linked"),
         // Hand-made copies of a platform skill: workspace-sync leaves them alone, so they can drift from the source.
         yoursNames: plan.rows.filter((r) => r.wanted && Object.values(r.copies).includes("yours")).map((r) => r.name) };
     } catch (error) {
@@ -259,6 +296,7 @@ export async function gather({ home = homedir(), platform } = {}) {
       codex: tomlTables(codexToml, "mcp_servers").sort(),
     },
     plugins,
+    unread: claudeFound.unread,
   };
 }
 
@@ -305,7 +343,7 @@ export function rate(f) {
 
   ratings[4] = r(
     "judge",
-    `Connectors: Claude Code ${list(f.connectors.claude)}; Codex ${list(f.connectors.codex)}. Plugins: Claude Code ${f.plugins.claude.length} (${pluginSources(f.plugins.claude)}), Codex ${f.plugins.codex.length} (names in --json)`,
+    `Connectors: Claude Code ${list(f.connectors.claude)}; Codex ${list(f.connectors.codex)}. Plugins: Claude Code ${f.plugins.claude.length} (${pluginSources(f.plugins.claude)}), Codex ${f.plugins.codex.length} (names in --json)${f.unread?.length ? `. Couldn't read: ${list(f.unread)}` : ""}`,
     "Remove any connector no skill or task uses",
   );
 
