@@ -17,8 +17,9 @@
  *   folder, a folder holding repositories, or a folder above any of these. Repositories inside temporary folders, linked
  *   worktrees (`git worktree remove` too) and anything inside a repository are the agent's call.
  * - **Keychain secrets:** `security find-generic-password` or `find-internet-password` with `-w` or `-g` (they print the
- *   value), `security dump-keychain`, and interactive `security` given either, also inside `$( )` or backticks (#220). The keychain-tokens helper runs
- *   `security` itself and pipes values inside its own process, so its commands still work.
+ *   value), `security dump-keychain`, and interactive `security` given either, also inside `$( )`, `<( )`, backticks
+ *   or `eval` (#220). The keychain-tokens helper runs `security` itself and pipes values inside its own process, so its
+ *   commands still work.
  *
  * It asks first (Claude Code only; Codex hooks can only deny, so in Codex these print nothing):
  * - **Publishing:** `gh repo create --public`, `gh repo edit --visibility public`, `gh gist create --public`, and a Drive
@@ -67,12 +68,16 @@ export function isSecretFile(path) {
 /**
  * Splits a shell command into simple commands at `;`, `&&`, `||`, `|`, `&` and newlines outside quotes, `$( )` and
  * heredocs. Each part keeps its raw text (heredoc bodies included) and its top-level words with quotes removed.
+ * The returned list also has `substitutions`: the text of each `$( )`, `<( )`, `>( )` and backtick substitution the
+ * shell would run, nested ones included (#220). Single quotes and quoted heredocs (`<<'EOF'`) hold none.
  */
 export function splitCommands(command) {
   const s = String(command);
   const parts = [];
   const stack = []; // open contexts: "'" single quote, '"' double quote, "(" command substitution
   const heredocs = [];
+  const substitutions = [];
+  const starts = []; // where each open "(" substitution or "`" began
   let raw = "";
   let words = [];
   let word = null;
@@ -95,14 +100,18 @@ export function splitCommands(command) {
       let j = i + 1;
       let body = "";
       while (heredocs.length) {
-        const { tag, strip } = heredocs.shift();
+        const { tag, strip, quoted } = heredocs.shift();
+        let text = "";
         while (j < s.length) {
           const end = s.indexOf("\n", j);
           const line = s.slice(j, end === -1 ? s.length : end);
           body += line + "\n";
           j = end === -1 ? s.length : end + 1;
           if ((strip ? line.replace(/^\t+/, "") : line) === tag) break;
+          text += line + "\n";
         }
+        // An unquoted heredoc expands $( ) and backticks, as double quotes do.
+        if (!quoted) substitutions.push(...splitCommands(`"${text.replaceAll('"', '\\"')}"`).substitutions);
       }
       raw += c + body;
       if (stack.length) add(c + body);
@@ -122,10 +131,25 @@ export function splitCommands(command) {
       i++;
       continue;
     }
+    if (top === "`") {
+      if (c === "`") {
+        stack.pop();
+        substitutions.push(s.slice(starts.pop(), i));
+      }
+      add(c);
+      continue;
+    }
+    if (c === "`") {
+      stack.push("`");
+      starts.push(i + 1);
+      add(c);
+      continue;
+    }
     if (top === '"') {
       if (c === '"') stack.pop();
       else if (c === "$" && s[i + 1] === "(") {
         stack.push("(");
+        starts.push(i + 2);
         raw += "(";
         add("$(");
         i++;
@@ -138,7 +162,7 @@ export function splitCommands(command) {
     if (c === "<" && s[i + 1] === "<" && s[i + 2] !== "<") {
       const m = /^<<(-?)[ \t]*(['"]?)([A-Za-z_][\w-]*)\2/.exec(s.slice(i));
       if (m) {
-        heredocs.push({ tag: m[3], strip: m[1] === "-" });
+        heredocs.push({ tag: m[3], strip: m[1] === "-", quoted: Boolean(m[2]) });
         raw += m[0].slice(1);
         if (stack.length) add(m[0]);
         else endWord();
@@ -152,15 +176,19 @@ export function splitCommands(command) {
       stack.push(c);
       continue;
     }
-    if (c === "$" && s[i + 1] === "(") {
+    // $( ), and process substitution <( ) and >( ): the shell runs what's inside.
+    if ((c === "$" || c === "<" || c === ">") && s[i + 1] === "(") {
       stack.push("(");
+      starts.push(i + 2);
       raw += "(";
-      add("$(");
+      add(`${c}(`);
       i++;
       continue;
     }
-    if (top === "(") {
-      if (c === ")") stack.pop();
+    if (top === "(" || top === "p") {
+      // A bare "(" inside a substitution (a subshell) nests: "p" closes without ending the substitution.
+      if (c === "(") stack.push("p");
+      else if (c === ")" && stack.pop() === "(") substitutions.push(s.slice(starts.pop(), i));
       add(c);
       continue;
     }
@@ -176,6 +204,7 @@ export function splitCommands(command) {
     add(c);
   }
   endPart();
+  parts.substitutions = substitutions;
   return parts;
 }
 
@@ -321,6 +350,7 @@ function messageText(args, dir, { values, files }, raw) {
 }
 
 const deny = (reason) => ({ decision: "deny", reason });
+const keychainDeny = (what) => deny(`Blocked: ${what} prints a Keychain secret. Use the keychain-tokens helper (apply, or lookup for a tool's config), which never shows the value.`);
 
 // ---- Wiping ----
 const isDir = (p) => {
@@ -465,8 +495,15 @@ function unwrap(words) {
     else if (["sudo", "doas"].includes(basename(w[0]))) {
       w = w.slice(1);
       while (w[0]?.startsWith("-")) w = w.slice(["-u", "-g", "-C", "-h", "-p", "-U", "-r", "-t"].includes(w[0]) ? 2 : 1);
-    } else if (["command", "builtin", "exec", "nohup", "time", "noglob", "stdbuf"].includes(w[0])) w = w.slice(1).filter((x, i) => i > 0 || !x.startsWith("-"));
-    else if (w[0] === "env") w = w.slice(1).filter((x, i, a) => !(a.slice(0, i + 1).every((y) => y.startsWith("-") || y.includes("="))));
+    } else if (w[0] === "command" && /^-[pvV]*[vV]/.test(w[1] ?? "")) break; // `command -v x` looks x up, never runs it
+    else if (["command", "builtin", "exec", "nohup", "time", "noglob", "stdbuf"].includes(w[0])) w = w.slice(1).filter((x, i) => i > 0 || !x.startsWith("-"));
+    else if (basename(w[0]) === "env") {
+      w = w.slice(1);
+      while (w.length && (w[0].startsWith("-") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0]))) w = w.slice(["-u", "--unset", "-C", "--chdir"].includes(w[0]) ? 2 : 1);
+    } else if (basename(w[0]) === "xargs") {
+      w = w.slice(1);
+      while (w[0]?.startsWith("-")) w = w.slice(["-I", "-L", "-n", "-P", "-s", "-E", "-d", "-a"].includes(w[0]) ? 2 : 1);
+    }
     else if (w[0] === "nice" || w[0] === "timeout") w = w.slice(1).filter((x, i, a) => !(a.slice(0, i + 1).every((y) => y.startsWith("-") || /^\d/.test(y))));
     else break;
   }
@@ -550,14 +587,15 @@ export function check(command, cwd = process.cwd(), options = {}) {
   // Folder the next command runs in; null after a `cd` that can't be followed (relative paths are then unknown).
   let known = true;
   const vars = new Map();
-  // A Keychain read inside a command substitution (`T=$(security … -w)`) hands the value to the agent too.
-  for (const m of String(command).matchAll(/\$\(([^()]*)\)|`([^`]*)`/g)) {
-    for (const inner of splitCommands(m[1] ?? m[2])) {
-      const keychain = keychainRead(unwrap(inner.words), m[1] ?? m[2]);
-      if (keychain) return deny(`Blocked: ${keychain} prints a Keychain secret. Use the keychain-tokens helper (apply, or lookup for a tool's config), which never shows the value.`);
-    }
+  const split = splitCommands(command);
+  if (options.nested) split.substitutions = [];
+  // What a substitution runs is checked like any command: `T=$(security … -w)` hands the value to the agent too.
+  // Nested substitutions are in the list too, so the recursion is one level deep at most per entry.
+  for (const inner of split.substitutions) {
+    const result = check(inner, cwd, { ...options, nested: true });
+    if (result?.decision === "deny") return result;
   }
-  for (const part of splitCommands(command)) {
+  for (const part of split) {
     const { raw } = part;
     let first = part.words;
     // A subshell or group: `(rm -rf .)`, `{ rm -rf .; }`.
@@ -584,7 +622,12 @@ export function check(command, cwd = process.cwd(), options = {}) {
       continue;
     }
     const keychain = keychainRead(words, command);
-    if (keychain) return deny(`Blocked: ${keychain} prints a Keychain secret. Use the keychain-tokens helper (apply, or lookup for a tool's config), which never shows the value.`);
+    if (keychain) return keychainDeny(keychain);
+    // `eval` runs its words as a command.
+    if (words[0] === "eval" && words.length > 1) {
+      const inner = check(words.slice(1).join(" "), known ? dir : cwd, options);
+      if (inner?.decision === "deny") return inner;
+    }
     const pub = publishes(words);
     if (pub) {
       asked ??= { decision: "ask", reason: `Publishing: ${pub} makes it public. The owner approves it first.` };
@@ -770,12 +813,16 @@ export function keychainRead(words, whole = "") {
   if (basename(words[0] ?? "") !== "security") return null;
   let i = 1;
   let interactive = false;
+  let help = false;
   while (i < words.length && /^-[A-Za-z]/.test(words[i])) {
     const f = words[i];
-    if (/^-[hlqv]*i/.test(f)) interactive = true;
-    i += f === "-p" ? 2 : 1;
+    // -i, or -p (an interactive prompt), reads subcommands from stdin; -h only prints help.
+    if (/^-[hlqv]*[ip]/.test(f)) interactive = true;
+    if (f.includes("h")) help = true;
+    i += /^-[hilqv]*p$/.test(f) ? 2 : 1;
   }
   const sub = words[i];
+  if (help && sub === undefined) return null;
   if (interactive || sub === undefined) {
     return /\b(find-(generic|internet)-password|dump-keychain)\b/.test(whole) ? "interactive security with a Keychain read" : null;
   }

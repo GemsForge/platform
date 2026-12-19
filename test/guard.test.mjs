@@ -3,9 +3,9 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { lookupCommand, parseName } from "../skills/keychain-tokens/scripts/token.mjs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { lookupCommand, parseName } from "../skills/keychain-tokens/scripts/token.mjs";
 import { check, checkTool, keychainRead, commandOf, hasAttribution, isSecretFile, parseAddress, selfEmails, splitCommands, TOOL_MATCHER } from "../scripts/hooks/guard.mjs";
 
 const script = fileURLToPath(new URL("../scripts/hooks/guard.mjs", import.meta.url));
@@ -504,4 +504,40 @@ test("Keychain secrets: blocked through the hook in Claude Code and Codex", () =
 
 test("Keychain secrets: the helper's lookup command is blocked if the agent runs it, so it belongs in a tool's config", () => {
   blocked(lookupCommand(parseName("notebooks/api")), tmpdir(), /security find-generic-password -w/);
+});
+
+test("Keychain secrets: nested and process substitutions, eval, env, xargs and joined -p are caught", () => {
+  const dir = tmpdir();
+  for (const cmd of [
+    'TOKEN=$(security find-generic-password -a "$(whoami)" -s gh -w)',
+    'export TOKEN="$(security find-generic-password -l "API (work)" -w)"',
+    "cat <(security find-generic-password -s x -w)",
+    "gh auth login --with-token < <(security find-generic-password -s gh -w)",
+    "X=$( (security find-generic-password -s x -w) )",
+    'git commit -m "docs: `security dump-keychain`"',
+    "cat <<EOF\n$(security find-generic-password -s x -w)\nEOF",
+    "eval 'security find-generic-password -s x -w'",
+    "/usr/bin/env security find-generic-password -s x -w",
+    "env -u HOME security find-generic-password -s x -w",
+    "echo x | xargs security find-generic-password -w -s",
+    "echo dump-keychain | security -qp x",
+  ]) blocked(cmd, dir, /prints a Keychain secret/);
+});
+
+test("Keychain secrets: quoted mentions in commit messages, PR bodies and config lines are allowed", () => {
+  const dir = tmpdir();
+  for (const cmd of [
+    "git commit -m 'docs: the guard now blocks `security dump-keychain`'",
+    "gh pr comment 1 --body 'Blocks `security find-internet-password -g` now'",
+    "git commit -F - <<'EOF'\nfeat: block `security find-generic-password -w`\nEOF",
+    "git commit -m \"$(cat <<'EOF'\nfeat: block `security dump-keychain` (#220)\nEOF\n)\"",
+    "echo 'export GH_TOKEN=$(security find-generic-password -s gemsforge-github -a cli -w)' >> .envrc",
+    "command -v security && grep -n find-generic-password README.md",
+    "security -h; rg dump-keychain",
+  ]) assert.equal(check(cmd, dir)?.reason ?? null, null, cmd);
+});
+
+test("splitCommands lists what each substitution runs, nested ones included, and nothing in single quotes", () => {
+  assert.deepEqual(splitCommands('a "$(b $(c))" `d` <(e) \'$(f)\'').substitutions, ["c", "b $(c)", "d", "e"]);
+  assert.deepEqual(splitCommands("cat <<'EOF'\n$(x)\nEOF").substitutions, []);
 });
