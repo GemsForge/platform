@@ -13,6 +13,13 @@ metadata:
 
 ## Steps
 
+```mermaid
+flowchart LR
+  A["<step 1>"] --> B["<step 2>"] --> C["Report"]
+```
+
+**Caption:** <one line on what the owner approves, and when>.
+
 1. **<Verb first>:** <what to do, and which script or file to use>.
 2. **<Verb first>:** <what to do>.
 3. **Report:** <what the owner sees at the end, such as a short table>.

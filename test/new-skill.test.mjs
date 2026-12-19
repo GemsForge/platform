@@ -40,3 +40,17 @@ test("the work-computer path keeps skills out of repositories and skips Notion",
   assert.match(text, /~\/\.gemsforge\/local-skills\/<name>\//);
   assert.match(text, /Skip this step on a `work` profile/);
 });
+
+test("every home still names a layer: the machine-only home is not a layer", () => {
+  const text = readFileSync(join(skill, "SKILL.md"), "utf8");
+  assert.ok(!/^\| none \|/m.test(text), "no 'none' layer row");
+  assert.match(text, /every skill names a layer, wherever it lives/);
+  assert.match(text, /Work profile always \(usually layer `general`\)/);
+});
+
+test("the template passes the scannability check, and step 2 drops its managed note", async () => {
+  const { check } = await import("../scripts/check-scannability.mjs");
+  const text = readFileSync(join(skill, "template/SKILL.template.md"), "utf8");
+  assert.deepEqual(check(text), []);
+  assert.match(readFileSync(join(skill, "SKILL.md"), "utf8"), /delete its "Managed by GemsForge\/platform" line/);
+});

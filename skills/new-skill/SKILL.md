@@ -21,16 +21,20 @@ flowchart LR
 **Caption:** the owner approves the draft and the test prompts before anything is saved.
 
 1. **Check it has earned a skill:** the task has been done by hand at least twice, and it needs judgment. Ask the decision path in `standards/ai-workspace.md`: if it is a rule, a setting, a hook or a one-off, say so and stop. Search the existing skills first; extending one beats adding one.
-2. **Draft it with `skill-creator`:** when Anthropic's `skill-creator` skill is available, follow its interview and drafting steps. Otherwise start from `template/SKILL.template.md` in this folder. Either way the front matter has `name` (lowercase, hyphens), a `description` that says when to trigger it, and `metadata: layer:`.
-3. **Pick the layer and the home:**
+2. **Draft it with `skill-creator`:** when Anthropic's `skill-creator` skill is available, follow its interview and drafting steps. Otherwise copy `template/SKILL.template.md` from this folder and delete its "Managed by GemsForge/platform" line, which belongs to the template, not the new skill. Either way the front matter has `name` (lowercase, hyphens), a `description` that says when to trigger it, and `metadata: layer:`.
+3. **Pick the layer, then the home:** every skill names a layer, wherever it lives.
 
-| Layer | Use for | Home |
-|---|---|---|
-| `core` | A workspace tool every computer needs | `skills/<name>/` in GemsForge/platform |
-| `general` | Brand-free help, safe on any computer | `skills/<name>/` in GemsForge/platform |
-| `engine` | GemsForge repository workflow | `skills/<name>/` in GemsForge/platform |
-| `brand` | GemsForge brand, email, Notion or anything personal | `skills/<name>/` in GemsForge/platform |
-| none | Work for one computer only | `~/.gemsforge/local-skills/<name>/` on that computer |
+| Layer | Use for |
+|---|---|
+| `core` | A workspace tool every computer needs |
+| `general` | Brand-free help, safe on any computer |
+| `engine` | GemsForge repository workflow |
+| `brand` | GemsForge brand, email, Notion or anything personal |
+
+| Home | When |
+|---|---|
+| `skills/<name>/` in GemsForge/platform | Personal profile, and the skill is useful on more than one computer |
+| `~/.gemsforge/local-skills/<name>/` | Work profile always (usually layer `general`), or a skill for one computer only |
 
 4. **Write 2–3 test prompts** in `skill-creator`'s case-folder layout: `evals/<case-name>/prompt.md`, `case.yaml` and `graders/01-expected-output.md`. Use prompts the owner would really type, including one where the skill must say no or stop.
 5. **Save it:** for platform, open a story and PR into `staging` (the shared rules apply). For a machine-only skill, write the folder directly. On a `work` profile, always machine-only: no employer details ever reach a repository.
