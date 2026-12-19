@@ -136,11 +136,12 @@ export function codexPlugins(home, toml) {
  */
 export function skillPlugin(text) {
   const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text ?? "")?.[1] ?? "";
-  const meta = (/^metadata:\s*\r?\n((?:[ \t]+.*(?:\r?\n|$))*)/m.exec(fm)?.[1] ?? "").split(/\r?\n/);
+  // The metadata block: indented lines and blank lines, up to the next top-level key.
+  const meta = (/^metadata:\s*\r?\n((?:(?:[ \t]+.*|[ \t]*)(?:\r?\n|$))*)/m.exec(fm)?.[1] ?? "").split(/\r?\n/).filter((l) => l.trim());
   const indent = /^[ \t]+/.exec(meta[0] ?? "")?.[0] ?? "";
   const line = indent && meta.find((l) => l.startsWith(`${indent}plugin:`));
-  const m = line && /^plugin:\s*["']?([A-Za-z0-9][\w.-]*)\/([A-Za-z0-9][\w.-]*)["']?\s*$/.exec(line.slice(indent.length));
-  return m ? { plugin: m[1], skill: m[2] } : null;
+  const m = line && /^plugin:\s*(["']?)([A-Za-z0-9][\w.-]*)\/([A-Za-z0-9][\w.-]*)\1\s*(#.*)?$/.exec(line.slice(indent.length));
+  return m ? { plugin: m[2], skill: m[3] } : null;
 }
 
 /** True when one tool's loaded plugins include plugin `ref.plugin` carrying skill `ref.skill`. */

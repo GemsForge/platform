@@ -103,7 +103,8 @@ export async function gather({ home = homedir(), platform } = {}) {
   const skills = Object.fromEntries(Object.entries(SKILL_HOMES).map(([k, d]) => [k, skillsIn(join(home, d))]));
   const names = [...new Set([...skills.claude.keys(), ...skills.codex.keys()])].sort();
   // The plugin skill each loose skill records as its other form (`metadata.plugin`), such as gemsforge-email → gemsforge/email.
-  const refOf = (n) => skillPlugin(skills.claude.get(n) ?? skills.codex.get(n) ?? skills.legacy.get(n));
+  // Any copy's record counts: a copy written before the record existed must not hide another copy's.
+  const refOf = (n) => [skills.claude, skills.codex, skills.legacy].map((m) => skillPlugin(m.get(n))).find(Boolean) ?? null;
   const viaRef = (tool, n) => pluginProvides(plugins[tool], refOf(n));
   const asRef = (n) => `plugin ${refOf(n).plugin} (as ${refOf(n).skill})`;
   // A loose skill is missing from the other tool only if that tool has it in no form: loose, older folder or plugin.
@@ -147,7 +148,7 @@ export async function gather({ home = homedir(), platform } = {}) {
       // Count hand-made copies only for skills this profile wants; a folder for a left-out skill is just the owner's own.
       const wantedCount = (s) => plan.rows.filter((r) => r.wanted).reduce((n, r) => n + Object.values(r.copies).filter((v) => v === s).length, 0);
       sync = { missing: count("missing"), outdated: count("outdated"), yours: wantedCount("yours"), notInProfile: count("not in profile"), retired: count("retired"), linked: count("linked"),
-        viaPlugin: count("via plugin"), duplicate: count("duplicate of plugin"),
+        viaPlugin: count("via plugin"), duplicate: count("duplicate of plugin"), handDuplicate: count("yours, also in plugin"),
         // Hand-made copies of a platform skill: workspace-sync leaves them alone, so they can drift from the source.
         yoursNames: plan.rows.filter((r) => r.wanted && Object.values(r.copies).includes("yours")).map((r) => r.name) };
     } catch (error) {
@@ -272,11 +273,12 @@ export function rate(f) {
   else if (!f.platform) ratings[11] = r("weak", `Profile ${f.profile}, but no platform checkout found`, "Run workspace-sync --write from a platform checkout");
   else if (sync?.error) ratings[11] = r("weak", `Profile ${f.profile}; sync check failed: ${sync.error}`, "Pull platform and run workspace-sync");
   else {
-    const gaps = sync.missing + sync.outdated + sync.notInProfile + sync.retired + sync.yours + sync.duplicate + skills.drift.length;
+    const gaps = sync.missing + sync.outdated + sync.notInProfile + sync.retired + sync.yours + sync.duplicate + sync.handDuplicate + skills.drift.length;
+    const handDup = sync.handDuplicate ? `, ${sync.handDuplicate} hand-made beside a plugin (remove by hand)` : "";
     const via = sync.viaPlugin ? `; ${sync.viaPlugin} via plugin` : "";
     const yours = sync.yoursNames.length ? ` (hand-made copies: ${list(sync.yoursNames)})` : "";
     ratings[11] = gaps
-      ? r("weak", `Profile ${f.profile}: ${sync.missing} missing, ${sync.outdated} outdated, ${sync.yours} hand-made${yours}, ${sync.duplicate} duplicate of plugin, ${sync.notInProfile} not in profile, ${sync.retired} retired, ${skills.drift.length} drifted${via}`, "Run workspace-sync --write (--force replaces hand-made copies, --prune removes copies outside the profile or duplicating a plugin)")
+      ? r("weak", `Profile ${f.profile}: ${sync.missing} missing, ${sync.outdated} outdated, ${sync.yours} hand-made${yours}, ${sync.duplicate} duplicate of plugin${handDup}, ${sync.notInProfile} not in profile, ${sync.retired} retired, ${skills.drift.length} drifted${via}`, "Run workspace-sync --write (--force replaces hand-made copies, --prune removes copies outside the profile or duplicating a plugin)")
       : r("good", `Profile ${f.profile}: every skill current, no drift${via}`);
   }
 

@@ -191,6 +191,9 @@ test("platform skills that a plugin ships record it in their front matter", asyn
   }
   assert.equal(skillPlugin("---\nname: a\nmetadata:\n  layer: core\n---\n"), null);
   assert.equal(skillPlugin("---\nname: a\nmetadata:\n  other:\n    plugin: x/y\n---\n"), null, "a nested plugin must not count");
+  assert.deepEqual(skillPlugin("---\nname: a\nmetadata:\n  layer: core\n\n  plugin: x/y # note\n---\n"), { plugin: "x", skill: "y" }, "blank line and comment");
+  assert.deepEqual(skillPlugin("---\r\nname: a\r\nmetadata:\r\n  plugin: 'x/y'\r\n---\r\n"), { plugin: "x", skill: "y" });
+  assert.equal(skillPlugin("---\nname: a\nmetadata:\n  plugin: 'x/y\"\n---\n"), null, "mismatched quotes");
 });
 
 test("a skill a Claude Code plugin ships is 'via plugin' there and still written for Codex", () => {
@@ -227,7 +230,7 @@ test("a managed copy beside the plugin is a duplicate; --prune removes it and ke
   const plugins = { claude: [gemsforgePlugin], codex: [] };
   const dry = sync({ home, profileName: "personal", root, plugins });
   assert.equal(statuses(dry, "refine-story")[".claude/skills"], "duplicate of plugin");
-  assert.equal(statuses(dry, "gemsforge-email")[".claude/skills"], "yours");
+  assert.equal(statuses(dry, "gemsforge-email")[".claude/skills"], "yours, also in plugin");
   assert.match(report(dry), /1 duplicate of plugin/);
   assert.match(report(dry), /--prune/);
   const pruned = sync({ home, profileName: "personal", root, dryRun: false, prune: true, plugins });
@@ -247,4 +250,20 @@ test("without a plugins argument, sync finds the plugins in the home folder as w
   writeFileSync(join(rpm, "plugin_a/skills/email/SKILL.md"), "---\nname: email\ndescription: x\n---\n");
   const result = sync({ home, profileName: "personal", root });
   assert.deepEqual(statuses(result, "gemsforge-email"), { ".claude/skills": "via plugin", ".agents/skills": "missing" });
+});
+
+test("when both skill folders are one place on disk, a Claude-only plugin match never removes Codex's copy", () => {
+  const home = freshHome();
+  mkdirSync(join(home, ".agents/skills"), { recursive: true });
+  mkdirSync(join(home, ".claude"), { recursive: true });
+  symlinkSync(join(home, ".agents/skills"), join(home, ".claude/skills"), "junction");
+  sync({ home, profileName: "personal", root, dryRun: false, plugins: { claude: [], codex: [] } });
+  const plugins = { claude: [gemsforgePlugin], codex: [] };
+  const result = sync({ home, profileName: "personal", root, dryRun: false, prune: true, plugins });
+  assert.equal(statuses(result, "refine-story")[".claude/skills"], "current");
+  assert.ok(!result.removals.some((p) => p.endsWith("refine-story")));
+  assert.ok(existsSync(join(home, ".agents/skills/refine-story/SKILL.md")));
+  // When Codex gets it from a plugin too, the shared copy is a duplicate for both.
+  const both = sync({ home, profileName: "personal", root, plugins: { claude: [gemsforgePlugin], codex: [gemsforgePlugin] } });
+  assert.deepEqual(statuses(both, "refine-story"), { ".claude/skills": "duplicate of plugin", ".agents/skills": "duplicate of plugin" });
 });

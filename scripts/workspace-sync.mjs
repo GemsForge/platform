@@ -89,6 +89,14 @@ const insideRoot = (path, root) => {
   const base = realpathSync(root);
   return real === base || real.startsWith(base + sep);
 };
+/** True when two paths are the same folder on disk, such as ~/.claude/skills linked to ~/.agents/skills. */
+const samePlace = (a, b) => {
+  try {
+    return isDir(a) && isDir(b) && realpathSync(a) === realpathSync(b);
+  } catch {
+    return false;
+  }
+};
 const skillDirs = (dir) => (isDir(dir) ? readdirSync(dir).filter((n) => existsSync(join(dir, n, "SKILL.md"))).sort() : []);
 
 /** Every skill this computer could get: platform skills, then machine-only skills (which win on a name clash). */
@@ -138,7 +146,7 @@ function copyStatus(target, files) {
  * Returns { profile, rows: [{ name, layer, source, wanted, copies: { [dir]: status } }], skipped, writes, removals }.
  * Statuses: current, missing, outdated, yours (same name, not installed by this script), linked (a link into the
  * platform's skills/), via plugin (a loaded plugin ships it, so no copy is written), duplicate of plugin (a managed copy
- * beside that plugin), not in profile, retired (a managed copy whose source is gone).
+ * beside that plugin), yours, also in plugin (a hand-made copy beside it: never touched, even with --force), not in profile, retired (a managed copy whose source is gone).
  * `plugins` defaults to the plugins found on this computer ({ claude, codex } lists from workspace-doctor). `skipped` names the skills outside
  * the profile that have no copy here.
  */
@@ -165,10 +173,14 @@ export function planSync({ home = homedir(), profile, root = platformRoot, prune
         copies[dir] = "linked";
         continue;
       }
-      if (pluginProvides(plugins[TOOL_OF[dir]] ?? [], skill.plugin)) {
+      // A folder the other tool also reads (both skill folders, or both copies, are one place on disk) serves that tool
+      // too: it is only left out when the other tool also gets the skill from a plugin.
+      const others = USER_SKILL_DIRS.filter((d) => d !== dir);
+      const shared = others.some((d) => samePlace(target, join(home, d, skill.name)) && !pluginProvides(plugins[TOOL_OF[d]] ?? [], skill.plugin));
+      if (!shared && pluginProvides(plugins[TOOL_OF[dir]] ?? [], skill.plugin)) {
         // This tool already loads the skill from a plugin: a copy here would be a second one.
         const managed = isDir(target) && isManaged(target);
-        copies[dir] = !isDir(target) ? "via plugin" : managed ? "duplicate of plugin" : "yours";
+        copies[dir] = !isDir(target) ? "via plugin" : managed ? "duplicate of plugin" : "yours, also in plugin";
         if (managed && prune) removals.push(target);
         continue;
       }

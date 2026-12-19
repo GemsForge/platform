@@ -261,3 +261,24 @@ test("a loose copy beside the plugin skill it records is a duplicate, and slot 1
   assert.ok(!after.skills.alsoInPlugin.some((d) => /^(refine-story|gemsforge-posts) /.test(d)));
   assert.match(rate(after).find((r) => r.n === 11).found, /2 via plugin/);
 });
+
+test("a Codex copy's plugin record counts even when the Claude copy has none", async () => {
+  const home = pluginHome();
+  put(home, "Library/Application Support/Claude/local-agent-mode-sessions/acct/org/rpm/plugin_a/skills/posts/SKILL.md", "---\nname: posts\ndescription: x\n---\n");
+  put(home, ".claude/skills/gemsforge-posts/SKILL.md", "---\nname: gemsforge-posts\ndescription: x\nmetadata:\n  layer: brand\n---\n");
+  put(home, ".agents/skills/gemsforge-posts/SKILL.md", "---\nname: gemsforge-posts\ndescription: x\nmetadata:\n  layer: brand\n  plugin: gemsforge/posts\n---\n");
+  const f = await gather({ home });
+  assert.ok(f.skills.alsoInPlugin.some((d) => d.startsWith("gemsforge-posts (Claude Code")));
+  assert.ok(!f.skills.pluginOnlyClaude.includes("posts"));
+});
+
+test("a hand-made copy beside a plugin is a gap that says to remove it by hand, not --force", async () => {
+  const home = pluginHome();
+  put(home, "Library/Application Support/Claude/local-agent-mode-sessions/acct/org/rpm/plugin_a/skills/refine-story/SKILL.md", "---\nname: refine-story\ndescription: x\n---\n");
+  sync({ home, profileName: "personal", root, dryRun: false, plugins: { claude: [], codex: [] } });
+  put(home, ".claude/skills/refine-story/SKILL.md", "---\nname: refine-story\ndescription: mine\n---\n");
+  const slot11 = rate(await gather({ home })).find((r) => r.n === 11);
+  assert.equal(slot11.rating, "weak");
+  assert.match(slot11.found, /1 hand-made beside a plugin \(remove by hand\)/);
+  assert.ok(!/hand-made copies: [^)]*refine-story/.test(slot11.found), "not listed among copies --force would replace");
+});
