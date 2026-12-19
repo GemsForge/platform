@@ -28,6 +28,14 @@ flowchart LR
 ## Rules
 - **Names only:** report connector, hook and plugin names, never their settings, tokens or file contents.
 - **Work computer:** the same audit applies. Don't suggest GemsForge brand, email or Notion skills there; the `work` profile leaves them out on purpose.
+- **Parity (slot 3):** only GemsForge skills count toward Claude Code and Codex parity (#218).
+  - **GemsForge skills:** loose skills from the platform or `~/.gemsforge/local-skills`, and skills in GemsForge's own plugins. A plugin is GemsForge's when its name or marketplace is `gemsforge` or `gemsforge-*`, its author is GemsForge, its repository is on github.com/GemsForge, or the desktop app lists it as the owner's own upload.
+  - **Information only:** third-party plugin skills in Claude Code only, and loose skills with no GemsForge source in one tool only. Neither makes the slot weak.
+  - **Duplicates:** a loose copy that a plugin also carries, matched by name or by its `metadata.plugin` record. The record is read from the installed copies and from the source; local-skills wins over the platform, as in workspace-sync.
+  - **Next step:** `workspace-sync --write --prune` only for the copies sync's own plan would remove; other duplicates are removed by hand. Whether Codex needs a GemsForge plugin skill is the owner's choice.
+  - **Quality gaps:** different copies, a missing description or the older `~/.codex/skills` folder stay gaps for every loose skill, GemsForge's or not, since a broken copy loads in the tool either way.
+  - **Fallbacks:** with no platform checkout, the doctor can't tell a skill's source, so every loose skill counts toward parity. With no sync plan (no machine profile, or the check failed), it can't tell which copies prune would remove, so it says to keep only the plugin's copy.
+  - **In `--json`:** `skills.gemsforgeOnlyClaude`, `thirdPartyOnlyClaude`, `otherOneTool` and `duplicates`. `pluginOnlyClaude` still lists every Claude Code plugin skill with no Codex form; each plugin has a `gemsforge` flag.
 - **Machine profile:** the script reads `~/.gemsforge/machine.json`, written by `workspace-sync --write`. No profile rates slot 11 **empty**.
 - **Boundary (slot 5):** good when both tools match `standards/security.md`: Claude Code's secret-file ask rules and email guard, and Codex's `gemsforge` profile and publishing rules. The found text names what Codex can't do. A missing piece rates **weak** and is named.
 
