@@ -168,7 +168,8 @@ test("a user skill folder linked to the platform's own skills is never written t
   const fixture = fixtureRoot();
   const home = freshHome();
   mkdirSync(join(home, ".claude/skills"), { recursive: true });
-  symlinkSync(join(fixture, "skills/skill-core"), join(home, ".claude/skills/skill-core"));
+  // "junction" lets the test run on Windows without admin rights; other systems ignore it.
+  symlinkSync(join(fixture, "skills/skill-core"), join(home, ".claude/skills/skill-core"), "junction");
   const before = readFileSync(join(fixture, "skills/skill-core/SKILL.md"), "utf8");
   const result = sync({ home, profileName: "personal", root: fixture, dryRun: false, force: true, prune: true });
   assert.equal(statuses(result, "skill-core")[".claude/skills"], "linked");

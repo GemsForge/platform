@@ -188,7 +188,7 @@ export function sync({ home = homedir(), profileName, root = platformRoot, dryRu
   if (!name) throw new Error("No machine profile yet. Run again with --profile personal or --profile work.");
   const profile = readProfile(name, root);
   const result = planSync({ home, profile, root, prune, force });
-  if (dryRun) return { ...result, dryRun };
+  if (dryRun) return { ...result, dryRun, prune };
   for (const { path, content } of result.writes) {
     mkdirSync(dirname(path), { recursive: true });
     if (!existsSync(path) || readFileSync(path, "utf8") !== content) writeFileSync(path, content);
@@ -201,11 +201,11 @@ export function sync({ home = homedir(), profileName, root = platformRoot, dryRu
     mkdirSync(join(home, dirname(MACHINE_FILE)), { recursive: true });
     writeFileSync(join(home, MACHINE_FILE), `${JSON.stringify({ ...machine, profile: name, platform: root }, null, 2)}\n`);
   }
-  return { ...result, dryRun };
+  return { ...result, dryRun, prune };
 }
 
 /** A short Markdown report: one row per skill, then a summary line. */
-export function report({ profile, rows, skipped = [], writes, removals, dryRun }) {
+export function report({ profile, rows, skipped = [], writes, removals, dryRun, prune = false }) {
   const lines = [
     `**Profile:** ${profile.name} (${profile.layers.join(", ")}) · ${dryRun ? "dry run, nothing written" : "written"}`,
     "",
@@ -220,7 +220,7 @@ export function report({ profile, rows, skipped = [], writes, removals, dryRun }
   lines.push("", `**Summary:** ${count("missing")} missing, ${count("outdated")} outdated, ${count("yours")} yours, ${count("not in profile")} not in profile, ${count("retired")} retired.`);
   if (skipped.length) lines.push(`**Left out by this profile:** ${skipped.length} skill(s).`);
   if (dryRun && (writes.length || removals.length)) lines.push("**Next:** run again with `--write` to apply.");
-  if (count("not in profile") + count("retired") && !removals.length) lines.push("**Remove:** add `--prune` to remove copies outside the profile or retired.");
+  if (count("not in profile") + count("retired") && !prune) lines.push("**Remove:** add `--prune` to remove copies outside the profile or retired.");
   return lines.join("\n");
 }
 
@@ -240,7 +240,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     });
     if (args.includes("--json")) {
       const { profile, rows, skipped, dryRun, writes, removals } = result;
-      console.log(JSON.stringify({ profile, rows, skipped, dryRun, writes: writes.length, removals: removals.length }, null, 2));
+      console.log(JSON.stringify({ profile, rows, skipped: skipped.length, dryRun, writes: writes.length, removals: removals.length }, null, 2));
     } else console.log(report(result));
   } catch (error) {
     console.error(error.message);
