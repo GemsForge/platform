@@ -6,7 +6,10 @@
 
 ## Easiest: the installer
 
-**One file, one wizard:** instead of the zip, you can get one installer file: `GemsForge-My-AI-Kit-Setup.exe` for Windows or `GemsForge-My-AI-Kit.pkg` for Mac. Double-click it and click through the GemsForge wizard. It runs the same setup as below, needs no admin password, and opens this guide (`Start-Here.html`) at the end.
+**One file, one wizard:** instead of the zip, you can get one installer file: `GemsForge-My-AI-Kit-Setup.exe` for Windows or `GemsForge-My-AI-Kit.pkg` for Mac. Double-click it and click through the GemsForge wizard. It runs the same setup as below, needs no admin password, and opens the walkthrough (`Start-Here.html`) at the end.
+
+- **The walkthrough picks up from there:** it opens on "You're installed" and leads through ten setup steps, one at a time: open Codex, open your workspace folder itself, choose **Ask for approval**, send "Check my setup", then your workspace type, clients' files, brand file, accounts, where things are and a first task. It shows which steps are done.
+- **Not installed yet?** The same page has the install steps; follow "Haven't installed yet?" on its first screen.
 
 - **Windows warning:** the installer isn't signed yet, so Windows may say "Windows protected your PC". Click **More info**, then **Run anyway**.
 - **Mac warning:** the Mac may say it can't check the installer. Click **Done**, open **System Settings › Privacy & Security**, scroll down, click **Open Anyway** and confirm. Then double-click the installer again and keep **Install for me only**.
@@ -37,8 +40,9 @@ flowchart LR
 2. **Unzip the kit:** keep `Setup-MyAI.ps1` next to the `codex` and `setup` folders.
 3. **Run the setup:** double-click `Start Setup (Windows)` in the kit folder. A GemsForge window with the logo opens; pick personal, business or both and press **Start setup**. It runs the 6 steps, makes a starter project in `My AI Workspace\Projects`, and ends with buttons to open your workspace, ChatGPT and the walkthrough page (`Start-Here.html`). If Windows says scripts are blocked, see "If something goes wrong" below.
    - **Classic setup:** if the window can't open, the same setup opens in a PowerShell window instead; press Enter after each step. You can also start it yourself: right-click `Setup-MyAI.ps1` and choose **Run with PowerShell**.
-4. **Open your workspace:** in Codex, open the folder **My AI Workspace** in your user folder.
-5. **Turn on asking first:** under the message box, choose **Ask for approval**, so Codex checks with you before it changes anything.
+4. **Open your workspace:** in Codex, open the folder **My AI Workspace** in your user folder. Open that folder itself, not the folder above it: Codex may work in everything in the folder you open.
+5. **Turn on asking first:** under the message box, choose **Ask for approval**, so Codex checks with you before it changes anything. Look to confirm it; Codex can't check this for you.
+6. **Send your first message:** type "Check my setup". Codex only looks, and tells you what it found. The walkthrough (`Start-Here.html`) shows what a good answer looks like and the rest of the setup steps.
 
 ## On a Mac
 
@@ -48,7 +52,7 @@ flowchart LR
 2. **Unzip the kit:** double-click the zip in Finder; keep `Setup-MyAI.sh` next to the `codex` and `setup` folders.
 3. **Run the setup:** double-click `Start Setup (Mac)`. A GemsForge dialog asks to begin; click **Start setup**, then pick **Personal**, **Business** or **Both**. A Terminal window shows the 6 steps, and a last dialog offers to open your workspace or ChatGPT.
 4. **If the Mac blocks it:** click **Done**, open **System Settings › Privacy & Security**, scroll down, click **Open Anyway** and confirm with your Mac password. Then double-click `Start Setup (Mac)` again.
-5. **Open your workspace and turn on asking first:** the same as steps 4 and 5 above.
+5. **Open your workspace, turn on asking first and send your first message:** the same as steps 4, 5 and 6 above.
 
 **Example:** on a Mac the setup reports `Your workspace is at: /Users/sam/My AI Workspace`, and your rules are in `/Users/sam/.codex/AGENTS.md`.
 
@@ -64,7 +68,7 @@ flowchart LR
 | `.agents\skills` | **Your 9 job skills:** Codex picks the right one for each request. Skills you make yourself live here too, in folders that start with `my-` |
 
 - **Which kit version do I have?** Ask Codex "Which kit version do I have?" The number is in the first lines of your rules (`AGENTS.md`). Tell GemsForge that number when you ask for help.
-- **Example:** Codex answers "Your kit is version 1.4.0", the number in `.codex\AGENTS.md`.
+- **Example:** Codex answers "Your kit is version 1.5.0", the number in `.codex\AGENTS.md`.
 
 **Already had rules?** If you had your own Codex rules file, the setup keeps it as `AGENTS.md.backup-<date>` next to the new one.
 

@@ -786,3 +786,180 @@ for (const [system, setup, skip] of [["Mac", runMacType, false], ["Windows", run
     untouched("newer kit");
   });
 }
+
+// PLAT-243: the walkthrough opens after the install, so it starts at "You're installed" and leads through one
+// ordered setup path. Every name it shows comes from the kit's own files; these tests fail when they drift apart.
+const walkthrough = readFileSync(join(kit, "Start-Here.html"), "utf8");
+const pageSections = [...walkthrough.matchAll(/<section data-k="([^"]+)" data-group="([^"]+)"(?: data-step="(\d+)")? data-title="([^"]+)"[^>]*>(.*?)<\/section>/gs)].map(([, key, group, step, title, html]) => ({ key, group, step, title, html }));
+// What she reads: no pictures or icons, tags gone, typographic quotes made plain so lines compare with the kit's Markdown.
+const visible = (html, gap = "") => html.replace(/<svg.*?<\/svg>/gs, "").replace(/<[^>]+>/g, gap).replace(/’/g, "'").replace(/[“”]/g, '"').replace(/&amp;/g, "&").replace(/&gt;/g, ">");
+const fromMarkdown = (line) => line.replace(/^- /, "").replace(/\*\*|`/g, "");
+const sectionOf = (key) => pageSections.find((s) => s.key === key);
+const setupSteps = pageSections.filter((s) => s.group === "setup");
+const stepTitles = ["Open the ChatGPT app and choose Codex", "Open your workspace folder itself", "Pick Ask for approval, then look", "Send your first message: Check my setup", "Know your workspace type", "Protect your clients’ files", "Start your brand file", "Connect an account", "Know where things are", "Try your first real task"];
+
+test("the walkthrough opens on an installed-first screen that names the next action and says nothing about downloading", () => {
+  const first = pageSections[0];
+  assert.deepEqual([first.key, first.group], ["start", "start"], "the first screen is the installed one");
+  const text = visible(first.html);
+  assert.match(text, /You're installed\. Now set up your workspace\./);
+  assert.match(first.html, /<b>Your next action<\/b><p id="nexttext">Step 1: open the <b>ChatGPT<\/b> app and choose <b>Codex<\/b>\.<\/p><button class="btn" type="button" id="go" data-jump="s1">Start step 1<\/button>/);
+  assert.doesNotMatch(text, /download|double-click|installer|\.exe|\.pkg|Microsoft Store|unzip/i, "nothing about getting or running the installer");
+  // The install steps are one link away, and come after everything else on the page.
+  assert.match(first.html, /<b>Haven’t installed yet\?<\/b> <button type="button" class="steplink" data-jump="before">See the install steps<\/button>/);
+  assert.deepEqual(pageSections.slice(-2).map((s) => [s.key, s.group]), [["before", "install"], ["install", "install"]]);
+  assert.match(sectionOf("install").html, /GemsForge-My-AI-Kit-Setup/);
+  // The page opens on the first section unless the address names another one, and keeps progress only in its own storage.
+  assert.match(walkthrough, /\nshow\(byKey\[location\.hash\.slice\(1\)\]!==undefined\?byKey\[location\.hash\.slice\(1\)\]:0,false\);\n/);
+  assert.doesNotMatch(walkthrough.slice(walkthrough.lastIndexOf("<script>")).replace(/var CLIPS=.*?\n/s, ""), /fetch\(|XMLHttpRequest|sendBeacon|WebSocket/, "nothing is sent anywhere");
+});
+
+test("the walkthrough's setup path has ten steps in order, each with its number and a done box", () => {
+  assert.deepEqual(setupSteps.map((s) => s.title), stepTitles);
+  assert.deepEqual(pageSections.slice(1, 11).map((s) => s.key), stepTitles.map((_, n) => "s" + (n + 1)), "the steps follow the first screen directly");
+  setupSteps.forEach((s, n) => {
+    assert.equal(s.step, String(n + 1));
+    assert.ok(s.html.includes(`<span class="eyebrow">Setup step ${n + 1} of ${stepTitles.length}</span><h2>${s.title}</h2>`), `${s.key}: shows which step it is`);
+    // A native checkbox carries the done state for the keyboard and for screen readers.
+    assert.equal([...s.html.matchAll(/<label><input type="checkbox" data-done="(s\d+)">/g)].map((m) => m[1]).join(), s.key, `${s.key}: one done box`);
+  });
+  // The first screen lists the same ten, each a button that opens its step, with a written state beside it.
+  const list = [...pageSections[0].html.matchAll(/<li><span class="num">(\d+)<\/span><div><button type="button" class="steplink" data-jump="(s\d+)">([^<]+)<\/button> <span class="lp sn" data-state="(s\d+)">To do<\/span><\/div><\/li>/g)];
+  assert.deepEqual(list.map((m) => [m[1], m[2], m[3], m[4]]), stepTitles.map((title, n) => [String(n + 1), "s" + (n + 1), title, "s" + (n + 1)]));
+  // Every in-page link goes to a section that exists.
+  for (const [, key] of walkthrough.matchAll(/data-jump="([^"]+)"/g)) assert.ok(sectionOf(key), `link to ${key}`);
+  // The sections from before this story are all still there, after the setup path.
+  assert.deepEqual(pageSections.slice(11).map((s) => s.key), ["habits", "asks", "codex", "project", "admin", "safe", "wrap", "before", "install"]);
+  assert.equal([...sectionOf("asks").html.matchAll(/<span class="a">Skill: ([a-z-]+)<\/span>/g)].map((m) => m[1]).sort().join(), expected.join());
+  // A picture shown twice is stored once: the copy points at the original by id.
+  for (const [, id] of walkthrough.matchAll(/<img data-from="([^"]+)"/g)) assert.ok(walkthrough.includes(`<img id="${id}" src="data:image/`), id);
+});
+
+test("the setup steps say what the kit really shows: the folder warning, Ask for approval and Check my setup", () => {
+  const guide = readFileSync(join(codex, setupGuide), "utf8");
+  // Step 2: the workspace folder itself, with the reason.
+  assert.match(sectionOf("s2").html, /<div class="stop">.+<b>Open My AI Workspace itself, not the folder above it\.<\/b><span>The folder above it is your whole user folder\. If you open that one, Codex is allowed to work in everything in that folder, not only in your workspace\.<\/span>/);
+  assert.match(guide, /\n- \*\*Open my workspace:\*\* choose the folder My AI Workspace itself as the project, not the folder above it\. Codex may work in everything in the folder I open\.\n/);
+  assert.match(guide, /\n- \*\*Open folder:\*\* Codex says which folder is open as the project\. It should be My AI Workspace itself, not the folder above it\.\n/);
+  // Step 3: she confirms it by eye, because Codex can't.
+  const approval = visible(sectionOf("s3").html);
+  assert.match(approval, /Choose the first one, Ask for approval\./);
+  assert.match(approval, /Read the words under the message box\. They should say Ask for approval\./);
+  assert.match(approval, /Only you can check this\. Codex can't see this setting, so it can't confirm it for you\./);
+  assert.match(guide, /\n- \*\*Asking first:\*\* Codex reminds me to look under the message box for \*\*Ask for approval\*\*\. It can't check that for me\.\n/);
+  // Step 4: the first message, a good answer whose lines are the guide's own check-up lines, and what to do when one is off.
+  const check = sectionOf("s4");
+  assert.match(visible(check.html), /type "Check my setup"\. Press Enter\./);
+  const rows = [...check.html.match(/<div class="notepv" id="goodanswer">(.*?)<\/div>/s)[1].matchAll(/<b>([^<]+)<\/b><span>(.*?)<\/span>(?=<b>|$)/gs)].map((m) => [m[1], visible(m[2])]);
+  assert.deepEqual(rows.map((r) => r[0]), ["Kit version", "Open folder", "Rules", "Skills", "My own skills", "Workspace type", "Folders", "Lists and notes", "Asking first"]);
+  const checkup = guide.split("\n## ").find((part) => part.startsWith("Check my setup\n"));
+  for (const [label] of rows.slice(1)) assert.ok(checkup.includes(`\n- **${label}:** `), `the guide's check-up has a "${label}" line`);
+  assert.equal(rows[0][1], readFileSync(join(kit, "VERSION"), "utf8").trim(), "the example shows this kit's version");
+  for (const label of ["Brand file", "Client setting"]) assert.ok(checkup.includes(`\n- **${label}:** `) && check.html.includes(`<b>${label}</b>`), label);
+  assert.match(visible(check.html), /Run the setup again\. It only adds what is missing and never deletes anything\./);
+  assert.match(check.html, /<button type="button" class="steplink" data-jump="s2">Go back to step 2<\/button>/);
+  // Every version number she can read on the page is this kit's.
+  const shown = [...visible(walkthrough.replace(/<script.*?<\/script>|<style.*?<\/style>/gs, ""), " ").matchAll(/\b\d+\.\d+\.\d+\b/g)].map((m) => m[0]);
+  assert.ok(shown.length >= 2 && shown.every((v) => v === rows[0][1]), `versions on the page: ${shown}`);
+});
+
+test("the workspace type, clients and brand steps repeat the kit's own words", () => {
+  // Step 5: the folders of each type, as the setup scripts make them; changing only ever adds.
+  const types = sectionOf("s5").html;
+  assert.ok(types.includes(`<b>Personal</b><span>${lists.personal.join(", ")}</span><b>Business</b><span>${lists.business.join(", ")}</span>`));
+  assert.match(visible(types), /kept as one word in My workspace type\.txt, in the top of your workspace\./);
+  assert.match(visible(types), /Folders are only ever added\. The setup adds the folders you are missing\. It never removes, moves or renames a folder/);
+  assert.match(visible(types), /The Mac installer doesn't ask; it keeps your type, which is personal on a new Mac\./);
+  // Step 6: the setting by its kit name, where it is, and the three protections word for word.
+  const note = readFileSync(join(codex, "workspace", clientsNote), "utf8");
+  const clients = visible(sectionOf("s6").html.replace(/<\/(li|p|h3)>/g, "\n"));
+  assert.match(note, /I turn off \*\*Improve the model for everyone\*\*/);
+  assert.ok(sectionOf("s6").html.includes("Turn off <b>Improve the model for everyone</b>"));
+  assert.ok(sectionOf("s6").html.includes("Choose <b>Settings</b>, then <b>Data controls</b>."));
+  assert.match(clients, /In your web browser, open ChatGPT and open your profile menu\./);
+  const protections = note.split("\n## ").find((part) => part.startsWith("How Codex treats this folder\n")).split("\n").filter((line) => line.startsWith("- "));
+  assert.equal(protections.length, 3);
+  const shownProtections = [...sectionOf("s6").html.match(/<ul class="protect" id="protections">(.*?)<\/ul>/s)[1].matchAll(/<li>(.*?)<\/li>/gs)].map((m) => visible(m[1]));
+  assert.deepEqual(shownProtections, protections.map(fromMarkdown));
+  assert.ok(clients.includes("\nRules, not a lock: these are written rules that Codex follows. Nothing locks the folder."));
+  const opening = readFileSync(join(kit, "README.md"), "utf8").match(/\n- (\*\*What opening means:\*\* .+)\n/)[1];
+  assert.ok(clients.includes(fromMarkdown(opening).replace("The setting stops", "The setting above stops")), "what opening a client's file sends");
+  assert.match(clients, /Codex can't see or change this setting; it can only remind you\./);
+  // Step 7: the brand file by its kit name, and the two filing-map rules word for word.
+  const map = readFileSync(join(codex, filingMap), "utf8");
+  const brandMap = map.split("\n## ").find((part) => part.startsWith("My brand file\n"));
+  const brand = sectionOf("s7").html;
+  const shownRules = [...brand.match(/<ul class="protect" id="brandrules">(.*?)<\/ul>/s)[1].matchAll(/<li>(.*?)<\/li>/gs)].map((m) => visible(m[1]));
+  assert.deepEqual(shownRules, brandMap.split("\n").filter((line) => /^- \*\*(Ask for what is missing|Never invent):\*\*/.test(line)).map(fromMarkdown));
+  assert.match(shownRules[1], /^Never invent: Codex never makes up, guesses or substitutes any field\. That means no logo it drew or generated/);
+  const fields = [...brandMap.matchAll(/^\| \*\*([^*]+)\*\* \| (.+) \|$/gm)].length;
+  assert.ok(visible(brand).includes(`each of the ${fields} fields listed in My filing system.md`));
+  assert.match(visible(brand), /It is yours: the kit ships none, and the setup never makes or replaces it\./);
+  assert.match(visible(brand), /Type "Help me write my brand file, one question at a time\."/);
+  // Step 8: the sentence, and every sign-in is hers.
+  const accounts = visible(sectionOf("s8").html);
+  assert.match(accounts, /Type "Help me connect my Google Calendar to ChatGPT\."/);
+  assert.match(accounts, /you do every click and every sign-in yourself/);
+  assert.match(readFileSync(join(skillsDir, "connect-accounts", "SKILL.md"), "utf8"), /Never sign in, connect, disconnect or change a setting for me\. I do every click myself\./);
+  // Steps 9 and 10: the sentences that start a skill of her own and the first task.
+  assert.match(visible(sectionOf("s9").html), /say "I keep doing this\. Make it a skill\."/);
+  assert.match(visible(sectionOf("s10").html), /Type "Read the project note in My first project and ask me the questions you need to fill it in\."/);
+});
+
+test("every folder and file the setup path names is one the kit makes, or one its own text says comes later", () => {
+  const guide = readFileSync(join(codex, setupGuide), "utf8");
+  const made = new Set([...lists.personal, ...lists.business, ...lists.shared]);
+  // Not in the kit's folders: made by the setup, by Codex with her yes, or part of her computer. Each is checked against the kit's text.
+  const later = { "My AI Workspace": /WORKSPACE_NAME="My AI Workspace"/.test(readFileSync(join(kit, "Setup-MyAI.sh"), "utf8")), [typeFile]: guide.includes("`" + typeFile + "`"), "My skills.md": guide.includes("`My skills.md`"), "Brand kit/My brand.md": guide.includes("`Brand kit/My brand.md`"), "My brand.md": guide.includes("`Brand kit/My brand.md`"), ".agents/skills": guide.includes("~/.agents/skills"), "Start Setup (Mac)": existsSync(join(kit, "Start Setup (Mac).command")) };
+  const keys = new Set(["Cmd", "Space"]), examples = new Set(["Users", "Documents", "google.com"]);
+  let seen = 0;
+  for (const s of [pageSections[0], ...setupSteps]) {
+    for (const [, raw] of s.html.matchAll(/<code>([^<]+)<\/code>/g)) {
+      const name = raw.replace(/\\/g, "/");
+      seen++;
+      if (keys.has(name) || examples.has(name)) continue;
+      const known = made.has(name) || later[name] === true || existsSync(join(codex, name)) || existsSync(join(codex, "workspace", name));
+      assert.ok(known, `${s.key}: ${raw}`);
+    }
+    // File names shown in the picture of the workspace are real too.
+    for (const [, name] of s.html.matchAll(/<span class="fi">.*?<\/span><span>([^<]+)<\/span>/gs)) assert.ok(made.has(name) || later[name] === true || existsSync(join(codex, name)), `${s.key}: picture shows ${name}`);
+  }
+  assert.ok(seen > 20, "found the names");
+  for (const name of ["AGENTS.md", setupGuide, filingMap, typeFile]) assert.ok(sectionOf("s9").html.includes(`<span>${name}</span>`), `step 9 shows ${name}`);
+});
+
+test("no setup step asks for a password, a code or a client's details, and the page holds no personal data", () => {
+  for (const s of [pageSections[0], ...setupSteps]) {
+    const text = visible(s.html.replace(/<code>.*?<\/code>/g, " "), " ");
+    for (const sentence of text.split(/(?<=[.?!])\s+/)) {
+      if (!/password|\bPIN\b|\bcodes?\b|Social Security|bank number|card number|client's (name|details)/i.test(sentence)) continue;
+      // Each mention is a "never" or a "no": a rule, not a request.
+      assert.match(sentence, /\b(never|no|don't|doesn't|can't)\b/i, `${s.key}: ${sentence}`);
+    }
+    assert.doesNotMatch(s.html, /<input (?!type="checkbox" data-done=)/, `${s.key}: nothing to type into`);
+  }
+  const text = visible(walkthrough.replace(/<script.*?<\/script>|<style.*?<\/style>/gs, ""), " ");
+  assert.doesNotMatch(text, /[\w.+-]+@[\w-]+\.[\w.]+/, "email address");
+  assert.doesNotMatch(text, /\b\d{3}-\d{2}-\d{4}\b/, "SSN-like number");
+  assert.doesNotMatch(text, /\(?\d{3}\)?[ .-]\d{3}-\d{4}/, "phone number");
+  assert.doesNotMatch(text, /staging|QA-PP|pull request|decisions\/0|Rules used/i, "GemsForge-internal rule");
+});
+
+test("every finish text sends her to the same next steps, ending with Check my setup", () => {
+  const texts = {
+    "Windows installer": readFileSync(join(kit, "installer", "windows", "MyAIKit.iss"), "utf8").match(/^FinishedLabel=.+$/m)[0],
+    "Mac installer": readFileSync(join(kit, "installer", "mac", "resources", "conclusion.html"), "utf8"),
+    "Mac setup": readFileSync(join(kit, "Setup-MyAI.sh"), "utf8"),
+    "Windows setup": readFileSync(join(kit, "Setup-MyAI.ps1"), "utf8"),
+    "setup window": readFileSync(join(kit, "setup", "Setup-Window.ps1"), "utf8"),
+    README: readFileSync(join(kit, "README.md"), "utf8"),
+  };
+  for (const [name, text] of Object.entries(texts)) {
+    assert.match(text, /Check my setup/, `${name}: the first message`);
+    assert.match(text, /Ask for approval/, `${name}: asking first`);
+    assert.match(text, /itself/, `${name}: the workspace folder itself`);
+  }
+  assert.match(texts["Mac setup"], /All done! Your AI helper is set up\.\n\nNext: .+ Then send your first message: 'Check my setup'\."/);
+  assert.match(texts.README, /opens on "You're installed" and leads through ten setup steps/);
+  assert.ok(walkthrough.includes(`Client AI kit ${readFileSync(join(kit, "VERSION"), "utf8").trim()},`), "the page's footer carries the kit version");
+});

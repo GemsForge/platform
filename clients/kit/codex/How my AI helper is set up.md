@@ -19,6 +19,7 @@
 - **`%USERPROFILE%` and `~`:** both mean my own user folder, the one with my name on it. `%LOCALAPPDATA%` is a hidden folder inside it that Windows keeps for apps.
 - **Getting to a hidden folder:** on Windows I paste the place into the address bar at the top of File Explorer and press Enter. On a Mac, in Finder, I choose **Go**, then **Go to Folder**, and paste it.
 - **Start menu (Windows installer):** the GemsForge group has "My AI helper guide" and "My AI Workspace".
+- **The picture guide:** `Start-Here.html` walks me through ten setup steps and shows which ones I have done. Those marks are kept in my web browser, not in my workspace.
 - **Zip, not the installer:** if I used the zip, the kit is wherever I unzipped it, and there is no kit copy or log in the places above.
 
 ## Skills I made myself
@@ -73,7 +74,7 @@
 ## Each time I open Codex
 
 - **Open the app:** open the ChatGPT app and choose Codex.
-- **Open my workspace:** choose the folder My AI Workspace as the project.
+- **Open my workspace:** choose the folder My AI Workspace itself as the project, not the folder above it. Codex may work in everything in the folder I open.
 - **Ask first:** under the message box, choose **Ask for approval**, so Codex checks with me before it changes anything.
 
 ## Check my setup
@@ -81,6 +82,7 @@
 **When I ask "Check my setup":** Codex only looks. It changes nothing. It doesn't open or list the files inside Taxes, Home, Real estate, Personal or Clients; it only checks that the folders, the lists and the notes exist.
 
 - **Report:** Codex tells me what it found for each line below.
+- **Open folder:** Codex says which folder is open as the project. It should be My AI Workspace itself, not the folder above it.
 - **Rules:** my rules file is in my workspace (`AGENTS.md`) and in the rules place in the table above, and both show the same kit version.
 - **Skills:** the skills folder holds these folders, each with a `SKILL.md`: `connect-accounts`, `facebook-merchant`, `home-owner`, `make-a-skill`, `organize-workspace`, `real-estate`, `secure-digital-life`, `tax-paperwork`, `tiktok-content`.
 - **My own skills:** Codex lists, apart from the kit's, each folder in the skills folder whose name starts with `my-`, and says whether each has a `SKILL.md` and a row in `My skills.md`. Having none is fine.
@@ -93,7 +95,7 @@
 - **Permission to look:** the rules and skills folders are outside my workspace, so Codex may ask my permission to look in them. Saying yes to looking is safe; it still changes nothing.
 - **Can't look:** if Codex can't open one of those folders, it says so and tells me how to get there myself.
 
-**Example:** "Rules: found in both places, kit version matches; skills: all nine there; my own skills: one, `my-weekly-shop-report`, and it is on my list; brand file: there, Logo and Fonts missing; workspace type: both; folders: Brand kit is missing; lists and notes: all there. Run the setup again to add the folder."
+**Example:** "Open folder: My AI Workspace; rules: found in both places, kit version matches; skills: all nine there; my own skills: one, `my-weekly-shop-report`, and it is on my list; brand file: there, Logo and Fonts missing; workspace type: both; folders: Brand kit is missing; lists and notes: all there. Run the setup again to add the folder."
 
 ## Run the setup again
 
