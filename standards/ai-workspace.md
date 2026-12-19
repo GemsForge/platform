@@ -32,7 +32,7 @@ Every efficient AI workspace has these layers. Each has exactly one home.
 |---|---|---|---|
 | Shared rules | How every repository and agent works: stories, branches, approvals, privacy | `agents/AGENTS-block.md` here, installed into each repository's `AGENTS.md` | Every coding agent, at the start of every session |
 | Local facts | One repository's stack, commands, environments, owners | The project section of that repository's `AGENTS.md` | Agents working in that repository |
-| Standards | Definition of done, testing, accessibility, security, Git and release, this file | `standards/` here | Agents and people, when a rule points to them |
+| Standards | Definition of done, testing, accessibility, security, Git and release, this file, and the schema dictionary (`standards/schemas/`: what each named output, such as a recap, must contain) | `standards/` here | Agents and people, when a rule points to them |
 | Decisions | Why a shared choice was made, and what it replaced | `decisions/` here | Anyone changing that choice |
 | Procedures | Repeated, multi-step tasks (refine a story, verify a UI, set up a board) | Skills in `skills/` here, copied into each repository's `.claude/skills/` (Claude Code) and `.agents/skills/` (Codex) | Agents, when the task matches |
 | Automation instructions | What a scheduled task does each run | `agents/automations/<name>.prompt.md` here | The scheduled task, through a one-line pointer prompt |
