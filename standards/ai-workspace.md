@@ -77,7 +77,7 @@ flowchart LR
 |---|---|---|---|
 | **1. Purpose** | Rules | A one-sentence purpose names which work, brands and clients belong here | Could a brand-new agent say what this workspace is for? |
 | **2. Standing rules** | Rules | Fits on one screen, no procedures; one copy every tool reads | Is any rule longer than three lines? Move it to a skill |
-| **3. Procedures** | Skills | Each skill has a trigger description, 2–3 test prompts and its scripts inside it; none installed twice | Is any task done three times by hand without a skill, or any step repeated identically without a script? |
+| **3. Procedures** | Skills | Each skill has a trigger description, a layer, 2–3 test prompts and its scripts inside it; none installed twice. The `new-skill` skill makes one this way | Is any task done three times by hand without a skill, or any step repeated identically without a script? |
 | **4. Access** | Connectors | Least access the work needs; unused connectors removed | Is every connector used by at least one skill or task? |
 | **5. Boundary** | Settings | The data boundary is written down, and sandbox, permission rules and content exclusions match it; owner approvals still stop | Could a new agent reach off-limits data or skip an approval? |
 | **6. Guardrails** | Hooks | Every must-never has an enforcer (hook or CI), approved in each tool | Can you name what stops each must-never? |
