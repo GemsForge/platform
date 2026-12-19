@@ -30,7 +30,9 @@
  *
  * Everything else is allowed. Any error inside the hook allows the command (fail open), and nothing is printed on allow.
  * A reason names the rule and, for secrets, the file name and, for wiping, the folder; never a file's contents.
- * Not parsed: commands inside another shell (`bash -c "…"`), aliases and scripts.
+ * Commands in loop bodies, `if` branches and after `!` are checked like any other.
+ * Not parsed: commands inside another shell (`bash -c "…"`), aliases, scripts, `env -S`, zsh `=( )`, `$'…'` quoting and
+ * commands built at run time (`eval "$(echo …)"`).
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
@@ -125,6 +127,11 @@ export function splitCommands(command) {
       if (c !== "'" || stack.length) add(c);
       continue;
     }
+    if (c === "\\" && s[i + 1] === "\n" && top !== "'") {
+      raw += "\n";
+      i++;
+      continue;
+    }
     if (c === "\\" && i + 1 < s.length) {
       raw += s[i + 1];
       add(stack.length ? c + s[i + 1] : s[i + 1]);
@@ -134,7 +141,8 @@ export function splitCommands(command) {
     if (top === "`") {
       if (c === "`") {
         stack.pop();
-        substitutions.push(s.slice(starts.pop(), i));
+        const body = s.slice(starts.pop(), i);
+        substitutions.push(...splitCommands(body).substitutions, body);
       }
       add(c);
       continue;
@@ -495,7 +503,8 @@ function unwrap(words) {
     else if (["sudo", "doas"].includes(basename(w[0]))) {
       w = w.slice(1);
       while (w[0]?.startsWith("-")) w = w.slice(["-u", "-g", "-C", "-h", "-p", "-U", "-r", "-t"].includes(w[0]) ? 2 : 1);
-    } else if (w[0] === "command" && /^-[pvV]*[vV]/.test(w[1] ?? "")) break; // `command -v x` looks x up, never runs it
+    } else if (["!", "if", "then", "elif", "else", "while", "until", "do"].includes(w[0])) w = w.slice(1);
+    else if (w[0] === "command" && /^-[pvV]*[vV]/.test(w[1] ?? "")) break; // `command -v x` looks x up, never runs it
     else if (["command", "builtin", "exec", "nohup", "time", "noglob", "stdbuf"].includes(w[0])) w = w.slice(1).filter((x, i) => i > 0 || !x.startsWith("-"));
     else if (basename(w[0]) === "env") {
       w = w.slice(1);
@@ -625,7 +634,7 @@ export function check(command, cwd = process.cwd(), options = {}) {
     if (keychain) return keychainDeny(keychain);
     // `eval` runs its words as a command.
     if (words[0] === "eval" && words.length > 1) {
-      const inner = check(words.slice(1).join(" "), known ? dir : cwd, options);
+      const inner = check(words.slice(1).join(" "), known ? dir : cwd, { ...options, nested: false });
       if (inner?.decision === "deny") return inner;
     }
     const pub = publishes(words);
@@ -668,7 +677,10 @@ export function check(command, cwd = process.cwd(), options = {}) {
     const to = switchedTo(call.sub, call.args, call.dir);
     if (to) switched.set(call.dir, to);
     if (call.sub === "push") {
-      const targets = pushTargets(call.args, call.dir, branchIn(call.dir));
+      // Through xargs the refspecs come from input, so only a protected branch named here counts.
+      const viaXargs = first.slice(0, first.length - words.length).some((x) => basename(x) === "xargs");
+      const named = call.args.filter((x) => !x.startsWith("-")).slice(1).map((x) => x.replace(/^\+/, "").split(":").pop().replace(/^refs\/heads\//, ""));
+      const targets = viaXargs ? named : pushTargets(call.args, call.dir, branchIn(call.dir));
       const hit = targets === null ? "every branch" : targets.find((t) => PROTECTED.includes(t));
       if (hit) return deny(`Blocked: git push to ${hit}. Push a feature branch and open a PR instead.`);
     }

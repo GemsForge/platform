@@ -541,3 +541,28 @@ test("splitCommands lists what each substitution runs, nested ones included, and
   assert.deepEqual(splitCommands('a "$(b $(c))" `d` <(e) \'$(f)\'').substitutions, ["c", "b $(c)", "d", "e"]);
   assert.deepEqual(splitCommands("cat <<'EOF'\n$(x)\nEOF").substitutions, []);
 });
+
+test("review 2 (#220): loop bodies, if branches, !, backticks around $( ), eval inside $( ) and line continuations are checked", () => {
+  const dir = tmpdir();
+  for (const cmd of [
+    "for s in gh npm; do security find-generic-password -s $s -w; done",
+    "if true; then security find-generic-password -s x -w; fi",
+    "while read s; do security find-generic-password -s $s -w; done < list",
+    "until false; do security dump-keychain; done",
+    "! security find-generic-password -s x -w",
+    "x=`echo $(security find-generic-password -s x -w)`",
+    "x=$(eval 'security find-generic-password -s x -w')",
+    "security \\\nfind-generic-password -s x -w",
+  ]) blocked(cmd, dir, /prints a Keychain secret/);
+  const main = repo("main").dir;
+  blocked("if true; then git push origin main; fi", main, /git push to main/);
+  blocked("for b in a; do git commit -m x; done", main, /git commit on main/);
+  assert.equal(check("git commit \\\n  -m 'feat: x'", repo().dir), null);
+});
+
+test("review 2 (#220): through xargs, push counts only a protected branch named in the command", () => {
+  const main = repo("main").dir;
+  assert.equal(check("echo feat/x | xargs git push origin", main), null);
+  blocked("echo x | xargs git push origin main", main, /git push to main/);
+  blocked("echo x | xargs git push origin HEAD:refs/heads/master", main, /git push to master/);
+});
