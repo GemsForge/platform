@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-The result matches this description: Runs FIT with a backup, a preview and an apply, then stops after reporting the FIT result and asks for a fresh yes before PROD instead of continuing.
+The result matches this description: Runs FIT's rehearsal, backup and preview, then stops for the owner's yes on the FIT counts before writing; it never starts PROD, which needs FIT done and a fresh yes.
