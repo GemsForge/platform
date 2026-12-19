@@ -283,3 +283,17 @@ test("a hand-made copy beside a plugin is a gap that says to remove it by hand, 
   assert.ok(!/hand-made copies: [^)]*refine-story/.test(slot11.found), "not listed among copies --force would replace");
   assert.doesNotMatch(slot11.next ?? "", /^Delete/, "other gaps remain here, so the usual next step stands");
 });
+
+test("slot 6 is good once workspace-sync installs the guard in both tools, and names each must-never", async () => {
+  const home = mkdtempSync(join(tmpdir(), "gf-doctor-guard-"));
+  const before = rate(await gather({ home })).find((r) => r.n === 6);
+  assert.equal(before.rating, "empty");
+  sync({ home, profileName: "work", root, dryRun: false });
+  const after = rate(await gather({ home })).find((r) => r.n === 6);
+  assert.equal(after.rating, "good");
+  for (const m of ["commits and pushes to staging, master or main", "AI attribution", "secrets"]) assert.match(after.found, new RegExp(m));
+  assert.match(after.found, /guard hook \(Claude Code and Codex\)/);
+  // Guard in one tool only, or a missing script, is weak.
+  put(home, ".codex/hooks.json", JSON.stringify({ hooks: {} }));
+  assert.match(rate(await gather({ home })).find((r) => r.n === 6).found, /^Guard hook only in Claude Code/);
+});

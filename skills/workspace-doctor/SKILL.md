@@ -39,7 +39,7 @@ flowchart LR
 | Slot | Rating | What was found | Next step |
 |---|---|---|---|
 | 3. Procedures | weak | 8 in both tools; only in Claude Code: notes-helper | Move notes-helper into local-skills and run workspace-sync |
-| 6. Guardrails | empty | No user-level hooks | Add a hook that blocks pushes to `master` |
+| 6. Guardrails | empty | No user-level hooks | Run workspace-sync --write to install the guard hook in both tools |
 | 11. Sync and live copy | good | Profile personal: every skill current, no drift | - |
 
-**Next steps:** add the push hook (Hooks, slot 6), then move notes-helper (Skills, slot 3).
+**Next steps:** install the guard hook (Hooks, slot 6), then move notes-helper (Skills, slot 3).
