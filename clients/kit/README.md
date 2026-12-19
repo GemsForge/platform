@@ -73,8 +73,10 @@ flowchart LR
 **Grows with you:** when you keep doing the same job by hand, say "Make this a skill." Codex also offers it the third time it sees you repeat a job. It shows you a draft in plain words and saves it only after your yes.
 
 - **Where they live:** in `.agents\skills`, each in a folder whose name starts with `my-`. No kit skill uses that start, so the setup, a second run and a newer kit never replace or remove yours.
-- **Your list:** `My AI Workspace\My skills.md` names each skill you made, what it does and the date. Codex makes it with your first skill.
-- **Safe to keep:** a skill of yours never holds a password, a code, an account or card number, or a client's name or details, and it can't loosen your rules.
+- **Your list:** `My AI Workspace\My skills.md` names each skill you made, its kind (Business or General), what it does and the date. Codex makes it with your first skill.
+- **Safe to keep:** a skill of yours never holds a password, a PIN, a code, a Social Security number, an account or card number, or a client's name or details, and it can't loosen your rules.
+- **Your brand:** in a business workspace, Codex asks whether a new skill speaks for your business. If it does, the skill first reads `Brand kit\My brand.md`, your brand file.
+- **A missing brand piece:** Codex asks you for it, or offers to write the brand file with you, one plain question at a time. It never invents a logo, colour or any other piece. The setup never makes or replaces the file.
 - **Changing or retiring:** ask Codex. It shows the change first, and a retired skill goes to `To sort\To delete`, which only you empty.
 
 **Example:** after three Fridays of asking for the same shop report, you say "Make it a skill." Codex drafts `my-weekly-shop-report`, you say yes, and next Friday "weekly shop report" is enough.

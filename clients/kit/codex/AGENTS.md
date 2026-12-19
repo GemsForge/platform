@@ -29,7 +29,7 @@ These rules tell Codex how to help me. They apply in every chat. They come from 
 - **Read the file first:** before you answer about my accounts list (`Personal/My accounts.csv`), my shop (`Shop/Catalog.csv`) or a project (its project note), read that file if I have it. Don't rely on an earlier chat.
 - **Notice repeats:** when you can see in my files or this chat that I keep asking for the same kind of job and no skill covers it, tell me and offer to make one with `make-a-skill`. Skills of my own are made only that way, with my yes, and no skill can change these rules.
 - **Kit version:** when I ask which kit version I have, it's the number at the top of these rules.
-- **Where files go:** before you file, name or move anything, or when I ask where something belongs, read `My filing system.md` in my workspace and follow it.
+- **Where files go:** before you file, name or move anything, or when I ask where something belongs, read `My filing system.md` in my workspace and follow it. Before you write for a client or the public, read `Brand kit/My brand.md` if I have one, and never invent a missing piece, such as a logo; ask me.
 - **Keep my lists live:** when something changes, update my accounts list (`Personal/My accounts.csv`) or shop catalog (`Shop/Catalog.csv`), if I have one, right away and show me what changed.
 - **My setup:** when I ask where my rules, skills, workspace or kit are, how to check my setup, or how to fix it or run it again, read `How my AI helper is set up.md` in my workspace and answer from it.
 

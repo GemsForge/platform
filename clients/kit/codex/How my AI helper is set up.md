@@ -27,9 +27,10 @@
 
 - **Where they live:** in the same skills folder as the kit's skills, each in a folder whose name starts with `my-`.
 - **Safe from the setup:** no kit skill has a name that starts with `my-`, so the setup, a second run and a newer kit never replace, move or remove a skill I made.
-- **My list:** `My skills.md` in the top of my workspace names each skill I made, what it does and the date. Codex makes the file with my first skill; the setup never touches it.
+- **My list:** `My skills.md` in the top of my workspace names each skill I made, its kind (Business or General), what it does and the date. Codex makes the file with my first skill; the setup never touches it.
 - **Changing or retiring one:** I ask Codex. It shows me the change first. A retired skill's folder goes to `To sort/To delete`, which only I empty.
-- **Never in a skill:** a password, a code, an account or card number, or a client's name or details. A skill of mine can't loosen my rules.
+- **Never in a skill:** a password, a PIN, a code, a Social Security number, an account or card number, or a client's name or details. A skill of mine can't loosen my rules.
+- **My brand file:** `Brand kit/My brand.md` says how my business looks and sounds. Codex reads it before it writes anything a client or the public will read, and a skill that speaks for my business reads it first. If a piece is missing, Codex asks me and never invents one; `My filing system.md` lists the fields.
 
 **Example:** I ask "Show me the skills I have made." Codex reads `My skills.md` and answers: "One: `my-weekly-shop-report`, made 2026-12-18. It lists what sold in my shop this week."
 
@@ -65,6 +66,7 @@
 
 - **My sign-in, chats and connected apps:** these live in my ChatGPT account, not in the kit. The setup itself never asks for a password.
 - **My own skills:** the setup copies only the kit's own skill folders. A skill I made (its folder name starts with `my-`) and my list `My skills.md` are never replaced, moved or removed.
+- **My brand file:** `Brand kit/My brand.md` is mine. The kit ships none, and the setup never makes, replaces or removes it.
 - **My own files:** the starter project, accounts list and shop catalog are added only when missing, so my notes and lists are never replaced. The setup never opens, moves or removes anything in my folders, client folders included.
 - **Old copies:** when a newer kit replaces my rules, a skill, this file, my filing map or the Clients note (kept current whenever I have a Clients folder), the old one stays next to it with `.backup-` and the date in its name. The setup never deletes anything.
 
@@ -82,6 +84,7 @@
 - **Rules:** my rules file is in my workspace (`AGENTS.md`) and in the rules place in the table above, and both show the same kit version.
 - **Skills:** the skills folder holds these folders, each with a `SKILL.md`: `connect-accounts`, `facebook-merchant`, `home-owner`, `make-a-skill`, `organize-workspace`, `real-estate`, `secure-digital-life`, `tax-paperwork`, `tiktok-content`.
 - **My own skills:** Codex lists, apart from the kit's, each folder in the skills folder whose name starts with `my-`, and says whether each has a `SKILL.md` and a row in `My skills.md`. Having none is fine.
+- **Brand file:** when my workspace has a Brand kit folder, Codex says whether `Brand kit/My brand.md` is there. Using the field list in `My filing system.md`, it names the fields the file has and the ones that are missing. It reports field names only, never what is inside.
 - **Workspace type:** `My workspace type.txt` is in the top of my workspace and says personal, business or both.
 - **Folders:** Codex compares the top of my workspace with the table for my type, plus Projects and To sort, and names each folder that is missing. Extra folders are fine.
 - **Lists and notes:** the ones in the table for my type are there, and so is `My filing system.md`.
@@ -90,7 +93,7 @@
 - **Permission to look:** the rules and skills folders are outside my workspace, so Codex may ask my permission to look in them. Saying yes to looking is safe; it still changes nothing.
 - **Can't look:** if Codex can't open one of those folders, it says so and tells me how to get there myself.
 
-**Example:** "Rules: found in both places, kit version matches; skills: all nine there; my own skills: one, `my-weekly-shop-report`, and it is on my list; workspace type: both; folders: Brand kit is missing; lists and notes: all there. Run the setup again to add the folder."
+**Example:** "Rules: found in both places, kit version matches; skills: all nine there; my own skills: one, `my-weekly-shop-report`, and it is on my list; brand file: there, Logo and Fonts missing; workspace type: both; folders: Brand kit is missing; lists and notes: all there. Run the setup again to add the folder."
 
 ## Run the setup again
 

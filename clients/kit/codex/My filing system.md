@@ -28,7 +28,7 @@
 | Folder | What belongs here |
 |---|---|
 | `Ownership and compliance` | Proof the business exists and is in good standing: formation papers, licenses, permits, insurance, the business's own tax filings and contracts it signed. |
-| `Brand kit` | How the business looks and sounds: logo files, colors, fonts, photos, tagline and bio. |
+| `Brand kit` | How the business looks and sounds: logo files, colors, fonts, photos, tagline and bio. `My brand.md` here is the file Codex reads before it writes for my business; see "My brand file" below. |
 | `Templates` | Blank documents I reuse: letters, forms, checklists, invoices and message drafts. |
 | `Business knowledge` | How the business works: procedures, how-tos, policies, training notes and research. |
 | `Clients` | My clients' files, one folder for each client. Read the client rules below first. |
@@ -75,6 +75,40 @@
 - **Rules, not a lock:** these are written rules that Codex follows. Nothing locks the folder.
 - **Before the first file:** I follow `Read me first.md` in `Clients`, which has one ChatGPT setting for me to turn off.
 - **Other people's files:** private files of anyone who isn't my client don't belong in my workspace. Codex tells me and leaves them alone.
+
+## My brand file
+
+**What it is:** `Brand kit/My brand.md` says how my business looks and sounds. Codex reads it before it writes anything a client or the public will read. It is mine: the kit ships none, and the setup never makes or replaces it.
+
+| Field | What it holds |
+|---|---|
+| **Business name** | The name exactly as I write it, and its short name |
+| **Tagline** | My tagline or signature line |
+| **What I do** | My services |
+| **Who I serve** | The people or businesses I work for |
+| **How I sound** | My voice: the words and tone I use |
+| **What I never say or promise** | Words, claims and promises to keep out |
+| **Colours** | My brand colours: their names and codes |
+| **Fonts** | The fonts I use |
+| **Logo** | The file names of my logo files in `Brand kit`, and which one to use where |
+| **Photos and images** | The ones I use, as files in `Brand kit` |
+| **Contact details** | Phone, email, hours, address and website |
+| **Social accounts** | The accounts my business posts from |
+| **Email signature** | How my business emails end |
+| **Templates** | Letterhead, invoice, client letter and the like |
+| **Which look for which audience** | For clients, partners and the public: which name, logo and tone each gets |
+| **How to style each kind of thing** | An email, a document, a social post, a flyer |
+| **File names and places** | How I name brand files and where they live |
+| **Brand decisions** | A dated list of what I decided, newest first |
+
+- **Ask for what is missing:** when a job needs a field my brand file doesn't have, or the file is missing, Codex stops and asks me for it. It offers to save my answer in `My brand.md` with my yes, then carries on.
+- **Not decided yet:** a field I haven't decided is written as "Not decided yet". When a job needs it, Codex asks me; it never guesses.
+- **Every field:** the three rules here apply to all 18 fields, not only the logo.
+- **Brand decisions:** when I decide something about my brand, Codex adds a dated line there, with my yes.
+- **Never invent:** Codex never makes up, guesses or substitutes any field. That means no logo it drew or generated, and no guessed colour, font, photo, tagline, phone number, address or social handle. With no logo file in `Brand kit`, it uses my business name in plain text and tells me the logo is missing.
+- **Nothing private:** no password, PIN, code, Social Security, bank or card number, and no client's name or details.
+
+**Example:** I ask for a flyer and my brand file has no Logo. Codex says: "Your brand file has no logo yet. Which file in `Brand kit` is your logo? Until you tell me, I'll write the name Sample Business in plain text."
 
 ## Never
 

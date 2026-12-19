@@ -648,22 +648,38 @@ test("the make-a-skill skill is earned, approved, safe to keep and kept on a lis
   assert.match(skill, /\n2\. \*\*Look at my skills first:\*\* .+offer to add to it; .+Don't change a kit skill/);
   assert.match(skill, /never an existing skill copied under a new name/);
   // Her approval: the draft in plain words, then her yes, then one place to write.
-  assert.match(skill, /\n3\. \*\*Write the draft in plain words and show me:\*\* its name, when you will use it, the steps, and what it never does\./);
-  assert.match(skill, /\n4\. \*\*Wait for my yes\.\*\* Save nothing before it\./);
-  assert.match(skill, /\n5\. \*\*Save it in my skills folder:\*\* `\.agents\/skills` in my user folder, in a new folder whose name starts with `my-`.+Write nowhere else\./);
+  assert.match(skill, /\n4\. \*\*Write the draft in plain words and show me:\*\* its name, its kind, when you will use it, the steps, and what it never does\./);
+  assert.match(skill, /\n5\. \*\*Wait for my yes\.\*\* Save nothing before it\./);
+  assert.match(skill, /\n6\. \*\*Save it in my skills folder:\*\* `\.agents\/skills` in my user folder, in a new folder whose name starts with `my-`.+Save the skill nowhere else\./);
   assert.match(skill, /\n- Never save, change or move a skill before I say yes\./);
   // Her own skills keep the reserved start, and her list is named the same everywhere.
   assert.match(skill, /\n- \*\*Always `my-` first:\*\* .+Kit skills never start with `my-`, so the setup and a newer kit never replace or remove mine\./);
-  assert.match(skill, /\n6\. \*\*Add it to my list:\*\* `My skills\.md` in the top of my workspace, a table with Skill, What it does, Date made and Notes\./);
+  assert.match(skill, /\n7\. \*\*Add it to my list:\*\* `My skills\.md` in the top of my workspace, a table with Skill, Kind \(Business or General\), What it does, Date made and Notes\./);
   // Safe to keep: no secrets, no client details, and never looser rules.
   assert.match(skill, /\n- Never put a password, PIN, two-step code, Social Security number, account number or card number in a skill or in `My skills\.md`\./);
-  assert.match(skill, /\n- Never put a client's name or details in a skill\. Examples use made-up names/);
-  assert.match(skill, /\n- Never write a skill that loosens my rules\. A skill cannot let you send, post, pay, upload or delete, open a file in `Clients` that I didn't name, or skip asking me first\. If I ask for that, say it belongs in my rules, which GemsForge keeps, and stop\./);
+  assert.match(skill, /\n- Never put a client's name or details in a skill or in `My skills\.md`\. Examples use made-up names/);
+  assert.match(skill, /\n- Never write a skill that loosens my rules\. A skill cannot let you send, post, share, publish, pay, upload, install or delete, open a file in `Clients` that I didn't name, or skip asking me first\. If I ask for that, say it belongs in my rules, which GemsForge keeps, and stop\./);
   // Changing shows the change first; retiring moves, never deletes; kit skills are not hers to change.
   assert.match(skill, /\n- \*\*Changing:\*\* show me the old wording and the new wording side by side, wait for my yes/);
   assert.match(skill, /\n- \*\*Retiring:\*\* with my yes, move the skill's folder to `To sort\/To delete` in my workspace.+Only I empty that folder\./);
   assert.match(skill, /\n- Never delete a skill\. A retired one goes to `To sort\/To delete`\./);
   assert.match(skill, /\n- \*\*Kit skills:\*\* you never change or retire one\./);
+  // The one place list: her skills folder, her list, To delete for a retired skill and, with her yes, her brand file.
+  assert.match(skill, /\n- Never write outside my skills folder, `My skills\.md`, `To sort\/To delete` for a retired skill and, with my yes, `Brand kit\/My brand\.md`\./);
+  assert.doesNotMatch(skill, /Write nowhere else/);
+  // The kind: asked only when the workspace has a Brand kit folder, in plain words; a business skill reads the brand first.
+  assert.match(skill, /\n3\. \*\*Ask what kind it is:\*\* if my workspace has a `Brand kit` folder, ask me whether this job speaks for my business or is a general job\. Speaking for my business means anything a client or the public will read: emails, posts, website text, letters, flyers\. With no `Brand kit` folder, don't ask; it is a general job\./);
+  assert.match(skill, /\n   - \*\*Speaks for my business:\*\* the skill's first step is "Read `Brand kit\/My brand\.md` and follow it", and the draft says so\./);
+  // Her brand file: defined with her when missing, one question at a time, saved only with her yes.
+  const brand = skill.split("\n## ").find((part) => part.startsWith("My brand file\n"));
+  assert.match(brand, /the kit ships none, and the setup never makes or replaces it\./);
+  assert.match(brand, /\n- \*\*When it's missing:\*\* if I have a `Brand kit` folder but no `My brand\.md`, offer to write it with me first\./);
+  assert.match(brand, /\n- \*\*Field by field:\*\* ask a plain question for each field in the list under "My brand file" in `My filing system\.md`, one at a time\. Write a field I haven't decided as "Not decided yet"; never guess it\./);
+  assert.match(skill, /\n- Never invent a missing brand piece in a skill or in my brand file: not a logo, colour, font, photo, tagline or any other field\. Ask me, as `My filing system\.md` says\./);
+  assert.match(brand, /\n- \*\*My yes first:\*\* show me the draft and save it only after my yes\./);
+  assert.match(brand, /no client's name or details/);
+  // The example shows both kinds.
+  assert.match(skill.split("\n## Example\n")[1], /\| \*\*Kind\*\* \| General .+\n[^]+"my-weekly-shop-report, General, Weekly shop sales report, 2026-12-18"[^]+"1\. Read `Brand kit\/My brand\.md` and follow it\."/);
   // None of the owner's own machinery: no test prompts, layers, Notion or sync.
   assert.doesNotMatch(skill, /evals|layer|Notion|sync|skill-creator/i);
   // The example is synthetic and uses the reserved start.
@@ -692,6 +708,37 @@ test("the rules, the guide, the map and the README agree on the client's own ski
   assert.match(own, /each in a folder whose name starts with `my-`\. No kit skill uses that start/);
   assert.match(own, /`My AI Workspace\\My skills\.md`/);
   assert.doesNotMatch(own, /\b(she|her)\b|owner decision|platform#/i);
+  // The list's columns read the same in the guide and the README; both name the same never-in-a-skill items as the skill.
+  assert.match(section, /names each skill I made, its kind \(Business or General\), what it does and the date/);
+  assert.match(own, /names each skill you made, its kind \(Business or General\), what it does and the date/);
+  assert.match(section, /\n- \*\*Never in a skill:\*\* a password, a PIN, a code, a Social Security number, an account or card number, or a client's name or details\./);
+  assert.match(own, /never holds a password, a PIN, a code, a Social Security number, an account or card number, or a client's name or details/);
+  // Her brand file: the rules read it before writing for a client or the public; the map, the guide and the README name it.
+  assert.match(rules, /\n- \*\*Where files go:\*\* .+ and follow it\. Before you write for a client or the public, read `Brand kit\/My brand\.md` if I have one, and never invent a missing piece, such as a logo; ask me\.\n/);
+  const map = readFileSync(join(codex, filingMap), "utf8");
+  assert.match(map, /\n\| `Brand kit` \| .+ `My brand\.md` here is the file Codex reads before it writes for my business; see "My brand file" below\. \|\n/);
+  // The brand fields are listed once, in the filing map, in the owner's order. The other files point there.
+  const brandFields = ["Business name", "Tagline", "What I do", "Who I serve", "How I sound", "What I never say or promise", "Colours", "Fonts", "Logo", "Photos and images", "Contact details", "Social accounts", "Email signature", "Templates", "Which look for which audience", "How to style each kind of thing", "File names and places", "Brand decisions"];
+  const brandMap = map.split("\n## ").find((part) => part.startsWith("My brand file\n"));
+  assert.deepEqual([...brandMap.matchAll(/^\| \*\*([^*]+)\*\* \| (.+) \|$/gm)].map((m) => m[1]), brandFields);
+  assert.equal(brandFields.length, 18);
+  assert.match(brandMap, /the three rules here apply to all 18 fields, not only the logo/);
+  assert.match(brandMap, /\n- \*\*Ask for what is missing:\*\* when a job needs a field my brand file doesn't have, or the file is missing, Codex stops and asks me for it\. It offers to save my answer in `My brand\.md` with my yes, then carries on\./);
+  assert.match(brandMap, /\n- \*\*Not decided yet:\*\* a field I haven't decided is written as "Not decided yet"\. When a job needs it, Codex asks me; it never guesses\./);
+  assert.match(brandMap, /\n- \*\*Never invent:\*\* Codex never makes up, guesses or substitutes any field\. That means no logo it drew or generated, and no guessed colour, font, photo, tagline, phone number, address or social handle\. With no logo file in `Brand kit`, it uses my business name in plain text and tells me the logo is missing\./);
+  assert.match(brandMap, /\n- \*\*Brand decisions:\*\* when I decide something about my brand, Codex adds a dated line there, with my yes\./);
+  assert.match(brandMap, /\n\*\*Example:\*\* .+Sample Business/);
+  // No second copy of the list: the skill, the guide, the README and the rules don't name the later fields.
+  const skillText = readFileSync(join(skillsDir, "make-a-skill", "SKILL.md"), "utf8");
+  for (const [name, text] of [["skill", skillText], ["guide", guide], ["README", readme], ["rules", rules]]) assert.doesNotMatch(text, /Email signature|Which look for which audience|Social accounts/, `${name}: the field list lives in the filing map`);
+  for (const [name, text] of [["skill", skillText], ["guide", guide]]) assert.ok(text.includes("`My filing system.md`"), `${name}: points to the list`);
+  assert.match(section, /\n- \*\*My brand file:\*\* `Brand kit\/My brand\.md` says how my business looks and sounds\. Codex reads it before it writes anything a client or the public will read.+Codex asks me and never invents one; `My filing system\.md` lists the fields\./);
+  assert.match(guide, /\n- \*\*Brand file:\*\* when my workspace has a Brand kit folder, Codex says whether `Brand kit\/My brand\.md` is there\. Using the field list in `My filing system\.md`, it names the fields the file has and the ones that are missing\. It reports field names only, never what is inside\./);
+  assert.match(guide, /\n- \*\*My brand file:\*\* `Brand kit\/My brand\.md` is mine\. The kit ships none, and the setup never makes, replaces or removes it\./);
+  assert.match(own, /the skill first reads `Brand kit\\My brand\.md`, your brand file\.\n- \*\*A missing brand piece:\*\* Codex asks you for it, or offers to write the brand file with you, one plain question at a time\. It never invents a logo, colour or any other piece\. The setup never makes or replaces the file\./);
+  // The kit ships no brand content, and neither setup names the file.
+  for (const f of ["Setup-MyAI.ps1", "Setup-MyAI.sh"]) assert.doesNotMatch(readFileSync(join(kit, f), "utf8"), /My brand\.md/, f);
+  assert.ok(!readdirSync(codex, { recursive: true }).map(String).some((f) => /My brand\.md$/.test(f)), "no brand file in the kit");
   // The installer never makes her list: it appears with her first skill.
   for (const f of ["Setup-MyAI.ps1", "Setup-MyAI.sh"]) assert.doesNotMatch(readFileSync(join(kit, f), "utf8"), /My skills\.md/, f);
   assert.ok(!existsSync(join(codex, "My skills.md")) && !existsSync(join(codex, "workspace", "My skills.md")));
@@ -704,19 +751,20 @@ for (const [system, setup, skip] of [["Mac", runMacType, false], ["Windows", run
     const home = mkdtempSync(join(tmpdir(), "gf-client-own-"));
     const installed = join(home, ".agents", "skills");
     // Her own skill, an extra file beside it and her list are there before the kit ever runs.
-    const mine = { [join(installed, ownSkill)]: ownSkillText, [join(installed, ownPrefix + "weekly-shop-report", "notes.txt")]: "synthetic notes\n", [join(home, "My AI Workspace", "My skills.md")]: "# My skills\n\n| Skill | What it does | Date made | Notes |\n|---|---|---|---|\n| my-weekly-shop-report | Weekly shop sales report | 2026-12-18 | |\n" };
+    const mine = { [join(installed, ownSkill)]: ownSkillText, [join(installed, ownPrefix + "weekly-shop-report", "notes.txt")]: "synthetic notes\n", [join(home, "My AI Workspace", "My skills.md")]: "# My skills\n\n| Skill | Kind | What it does | Date made | Notes |\n|---|---|---|---|---|\n| my-weekly-shop-report | General | Weekly shop sales report | 2026-12-18 | |\n", [join(home, "My AI Workspace", "Brand kit", "My brand.md")]: "# My brand\n\nSynthetic brand notes: Sample Business, plain and friendly.\n" };
     mkdirSync(join(installed, ownPrefix + "weekly-shop-report"), { recursive: true });
-    mkdirSync(join(home, "My AI Workspace"));
+    mkdirSync(join(home, "My AI Workspace", "Brand kit"), { recursive: true });
     for (const [file, text] of Object.entries(mine)) writeFileSync(file, text);
     const untouched = (when) => {
       for (const [file, text] of Object.entries(mine)) assert.equal(readFileSync(file, "utf8"), text, `${when}: ${file}`);
       assert.deepEqual(readdirSync(join(installed, ownPrefix + "weekly-shop-report")).sort(), ["SKILL.md", "notes.txt"], `${when}: nothing added to her skill folder`);
+      assert.deepEqual(readdirSync(join(home, "My AI Workspace", "Brand kit")), ["My brand.md"], `${when}: nothing added beside her brand file`);
     };
-    const first = setup(home, "personal");
+    const first = setup(home, "business");
     assert.equal(first.status, 0, first.stderr);
     assert.equal(readFileSync(join(installed, "make-a-skill", "SKILL.md"), "utf8"), readFileSync(join(skillsDir, "make-a-skill", "SKILL.md"), "utf8"));
     assert.deepEqual(readdirSync(installed).sort(), [...expected, ownPrefix + "weekly-shop-report"].sort(), "nine kit skills and hers");
-    assert.doesNotMatch(first.stdout, new RegExp(ownPrefix + "weekly-shop-report|My skills\\.md"), "the setup never names her skill or her list");
+    assert.doesNotMatch(first.stdout, new RegExp(ownPrefix + "weekly-shop-report|My skills\\.md|My brand\\.md"), "the setup never names her skill, her list or her brand file");
     untouched("first run");
     // A re-run.
     const before = snapshot(home);
