@@ -2,7 +2,8 @@
 /**
  * Install the suite's skills at user level on this computer, from GemsForge/platform (#200).
  *
- * Usage: node scripts/workspace-sync.mjs [--profile personal|work] [--write] [--prune] [--force] [--json]
+ * Usage: node scripts/workspace-sync.mjs [--profile personal|work] [--write] [--prune] [--force] [--json] [--home <folder>]
+ * (--home points at another home folder; tests use it.)
  *
  * - Dry run by default: lists each skill and whether it is current, missing or outdated in ~/.claude/skills (Claude Code)
  *   and ~/.agents/skills (Codex). Nothing is written without --write.
@@ -14,14 +15,15 @@
  *   enter a repository.
  * - Copies carry the installer's "managed" note. A same-named skill without the note is the owner's own: it is reported as
  *   `yours` and left alone unless --force.
- * - --prune removes managed copies that the profile no longer includes. Nothing else is ever deleted, except stale files
- *   inside a managed copy that is being updated.
+ * - --prune removes managed copies that the profile no longer includes, or whose source is gone (`retired`). Nothing else
+ *   is ever deleted, except stale files inside a managed copy that is being updated. A copy that is a link into the
+ *   platform's own skills/ is never written to.
  *
  * Repository installs stay with scripts/install.mjs; this script reuses its helpers.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { listFiles, markManaged, readBlock } from "./install.mjs";
 
@@ -41,8 +43,11 @@ const MANAGED_NOTE = "<!-- Managed by GemsForge/platform";
 /** Returns the layer a SKILL.md names in its front matter (`metadata:` then `layer:`), or `brand` when none or unknown. */
 export function skillLayer(text) {
   const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? "";
-  const meta = /^metadata:\s*\r?\n((?:[ \t]+.*(?:\r?\n|$))*)/m.exec(fm)?.[1] ?? "";
-  const layer = /^[ \t]+layer:\s*["']?([a-z]+)["']?\s*$/m.exec(meta)?.[1];
+  const meta = (/^metadata:\s*\r?\n((?:[ \t]+.*(?:\r?\n|$))*)/m.exec(fm)?.[1] ?? "").split(/\r?\n/);
+  // Only a direct child of metadata counts: a `layer:` nested deeper must not open a computer to a skill.
+  const indent = /^[ \t]+/.exec(meta[0] ?? "")?.[0] ?? "";
+  const line = meta.find((l) => l.startsWith(`${indent}layer:`));
+  const layer = indent && line ? /^layer:\s*["']?([a-z]+)["']?\s*$/.exec(line.slice(indent.length))?.[1] : undefined;
   return LAYERS.includes(layer) ? layer : "brand";
 }
 
@@ -69,6 +74,14 @@ export function readMachine(home) {
 }
 
 const isDir = (p) => existsSync(p) && statSync(p).isDirectory();
+/** A copy this script wrote: its SKILL.md carries the managed note. A folder without SKILL.md is not ours. */
+const isManaged = (dir) => existsSync(join(dir, "SKILL.md")) && readFileSync(join(dir, "SKILL.md"), "utf8").includes(MANAGED_NOTE);
+/** True when `path` resolves inside `root`, such as a user skill folder linked to the platform's own skills/. */
+const insideRoot = (path, root) => {
+  const real = realpathSync(path);
+  const base = realpathSync(root);
+  return real === base || real.startsWith(base + sep);
+};
 const skillDirs = (dir) => (isDir(dir) ? readdirSync(dir).filter((n) => existsSync(join(dir, n, "SKILL.md"))).sort() : []);
 
 /** Every skill this computer could get: platform skills, then machine-only skills (which win on a name clash). */
@@ -102,8 +115,7 @@ function skillFiles(skill) {
 /** Compares one installed copy with what it should hold. */
 function copyStatus(target, files) {
   if (!isDir(target)) return { status: "missing", stale: [] };
-  const skillMd = join(target, "SKILL.md");
-  if (existsSync(skillMd) && !readFileSync(skillMd, "utf8").includes(MANAGED_NOTE)) return { status: "yours", stale: [] };
+  if (!isManaged(target)) return { status: "yours", stale: [] };
   const differs = [...files].some(([rel, content]) => {
     const path = join(target, rel);
     return !existsSync(path) || readFileSync(path, "utf8") !== content;
@@ -114,14 +126,18 @@ function copyStatus(target, files) {
 
 /**
  * Works out what a sync would do, without writing.
- * Returns { profile, rows: [{ name, layer, source, wanted, copies: { [dir]: status } }], writes, removals }.
- * Statuses: current, missing, outdated, yours (same name, not installed by this script), not in profile.
+ * Returns { profile, rows: [{ name, layer, source, wanted, copies: { [dir]: status } }], skipped, writes, removals }.
+ * Statuses: current, missing, outdated, yours (same name, not installed by this script), linked (a link into the
+ * platform's skills/), not in profile, retired (a managed copy whose source is gone). `skipped` names the skills outside
+ * the profile that have no copy here.
  */
 export function planSync({ home = homedir(), profile, root = platformRoot, prune = false, force = false } = {}) {
   const rows = [];
   const writes = [];
   const removals = [];
-  for (const skill of listSkills(home, root)) {
+  const skipped = [];
+  const skills = listSkills(home, root);
+  for (const skill of skills) {
     const wanted = skill.source === "local" || profile.layers.includes(skill.layer);
     const files = skillFiles(skill);
     const copies = {};
@@ -129,10 +145,13 @@ export function planSync({ home = homedir(), profile, root = platformRoot, prune
       const target = join(home, dir, skill.name);
       if (!wanted) {
         if (!isDir(target)) continue;
-        const skillMd = join(target, "SKILL.md");
-        const managed = existsSync(skillMd) && readFileSync(skillMd, "utf8").includes(MANAGED_NOTE);
+        const managed = isManaged(target) && !insideRoot(target, root);
         copies[dir] = managed ? "not in profile" : "yours";
         if (managed && prune) removals.push(target);
+        continue;
+      }
+      if (isDir(target) && insideRoot(target, root)) {
+        copies[dir] = "linked";
         continue;
       }
       const { status, stale } = copyStatus(target, files);
@@ -142,8 +161,24 @@ export function planSync({ home = homedir(), profile, root = platformRoot, prune
       for (const rel of stale) removals.push(join(target, rel));
     }
     if (wanted || Object.keys(copies).length) rows.push({ name: skill.name, layer: skill.layer, source: skill.source, wanted, copies });
+    else skipped.push(skill.name);
   }
-  return { profile, rows, writes, removals };
+  // Managed copies whose source is gone (a retired platform skill, or a deleted local skill).
+  const known = new Set(skills.map((s) => s.name));
+  const retired = new Map();
+  for (const dir of USER_SKILL_DIRS) {
+    const base = join(home, dir);
+    if (!isDir(base)) continue;
+    for (const name of readdirSync(base).sort()) {
+      const target = join(base, name);
+      if (known.has(name) || !isDir(target) || !isManaged(target) || insideRoot(target, root)) continue;
+      if (!retired.has(name)) retired.set(name, {});
+      retired.get(name)[dir] = "retired";
+      if (prune) removals.push(target);
+    }
+  }
+  for (const [name, copies] of retired) rows.push({ name, layer: "-", source: "gone", wanted: false, copies });
+  return { profile, rows, skipped, writes, removals };
 }
 
 /** Runs planSync and, unless dryRun, writes the copies, applies removals and saves the machine profile. */
@@ -170,7 +205,7 @@ export function sync({ home = homedir(), profileName, root = platformRoot, dryRu
 }
 
 /** A short Markdown report: one row per skill, then a summary line. */
-export function report({ profile, rows, writes, removals, dryRun }) {
+export function report({ profile, rows, skipped = [], writes, removals, dryRun }) {
   const lines = [
     `**Profile:** ${profile.name} (${profile.layers.join(", ")}) · ${dryRun ? "dry run, nothing written" : "written"}`,
     "",
@@ -182,8 +217,10 @@ export function report({ profile, rows, writes, removals, dryRun }) {
     lines.push(`| ${name} | ${r.layer} | ${USER_SKILL_DIRS.map((d) => r.copies[d] ?? "-").join(" | ")} |`);
   }
   const count = (s) => rows.reduce((n, r) => n + Object.values(r.copies).filter((v) => v === s).length, 0);
-  lines.push("", `**Summary:** ${count("missing")} missing, ${count("outdated")} outdated, ${count("yours")} yours, ${count("not in profile")} not in profile.`);
+  lines.push("", `**Summary:** ${count("missing")} missing, ${count("outdated")} outdated, ${count("yours")} yours, ${count("not in profile")} not in profile, ${count("retired")} retired.`);
+  if (skipped.length) lines.push(`**Left out by this profile:** ${skipped.length} skill(s).`);
   if (dryRun && (writes.length || removals.length)) lines.push("**Next:** run again with `--write` to apply.");
+  if (count("not in profile") + count("retired") && !removals.length) lines.push("**Remove:** add `--prune` to remove copies outside the profile or retired.");
   return lines.join("\n");
 }
 
@@ -202,8 +239,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       force: args.includes("--force"),
     });
     if (args.includes("--json")) {
-      const { profile, rows, dryRun, writes, removals } = result;
-      console.log(JSON.stringify({ profile, rows, dryRun, writes: writes.length, removals: removals.length }, null, 2));
+      const { profile, rows, skipped, dryRun, writes, removals } = result;
+      console.log(JSON.stringify({ profile, rows, skipped, dryRun, writes: writes.length, removals: removals.length }, null, 2));
     } else console.log(report(result));
   } catch (error) {
     console.error(error.message);

@@ -64,7 +64,9 @@ node scripts/workspace-sync.mjs                              # later runs read t
 - **Safe by default:** a dry run unless `--write`. A same-named skill you made yourself is reported as `yours` and left alone unless `--force`. `--prune` removes only managed copies the profile no longer includes.
 - **Machine-only skills:** put them in `~/.gemsforge/local-skills/<name>/`. They install on that computer only and never enter a repository.
 
-**Example:** on a new work laptop, `node scripts/workspace-sync.mjs --profile work` lists `workspace-doctor` and `new-skill` as missing and no `gemsforge-*` skills. Adding `--write` installs the two into both folders.
+- **Removed skills:** a managed copy whose source is gone shows as `retired`; `--prune` removes it.
+
+**Example:** on a new work laptop, `node scripts/workspace-sync.mjs --profile work` lists only `core` and `general` skills, such as the workspace tools from #201 and #202, and counts the rest as left out. No `gemsforge-*` skill appears. Adding `--write` installs the listed ones into both folders.
 
 ### Automatic rollout
 

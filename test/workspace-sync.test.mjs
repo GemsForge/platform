@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -16,6 +16,7 @@ test("skillLayer reads metadata.layer and treats a missing or unknown layer as b
   assert.equal(skillLayer("---\nname: a\ndescription: b\n---\n"), "brand");
   assert.equal(skillLayer("---\nname: a\nmetadata:\n  layer: everyone\n---\n"), "brand");
   assert.equal(skillLayer("no front matter"), "brand");
+  assert.equal(skillLayer("---\nname: a\nmetadata:\n  other:\n    layer: core\n---\n"), "brand", "a nested layer must not count");
 });
 
 test("every platform skill names a known layer", () => {
@@ -115,4 +116,61 @@ test("machine-only skills install on this computer whatever their layer", () => 
   assert.equal(row.source, "local");
   assert.equal(row.wanted, true);
   assert.match(readFileSync(join(home, ".agents/skills/team-notes/SKILL.md"), "utf8"), /local-skills\/team-notes/);
+});
+
+/** A throwaway platform with one skill per layer, plus one with no layer. */
+function fixtureRoot() {
+  const dir = mkdtempSync(join(tmpdir(), "gf-sync-root-"));
+  cpSync(join(root, "agents/AGENTS-block.md"), join(dir, "agents/AGENTS-block.md"));
+  cpSync(join(root, "profiles"), join(dir, "profiles"), { recursive: true });
+  for (const layer of [...LAYERS, null]) {
+    const name = `skill-${layer ?? "none"}`;
+    mkdirSync(join(dir, "skills", name), { recursive: true });
+    const meta = layer ? `metadata:\n  layer: ${layer}\n` : "";
+    writeFileSync(join(dir, "skills", name, "SKILL.md"), `---\nname: ${name}\ndescription: x\n${meta}---\nBody\n`);
+  }
+  return dir;
+}
+
+test("work installs only core and general skills; personal installs all", () => {
+  const fixture = fixtureRoot();
+  const work = sync({ home: freshHome(), profileName: "work", root: fixture, dryRun: false });
+  assert.deepEqual(work.rows.filter((r) => r.wanted).map((r) => r.name), ["skill-core", "skill-general"]);
+  assert.deepEqual(work.skipped, ["skill-brand", "skill-engine", "skill-none"]);
+  assert.match(report(work), /Left out by this profile:\*\* 3 skill/);
+  const personal = sync({ home: freshHome(), profileName: "personal", root: fixture });
+  assert.equal(personal.rows.filter((r) => r.wanted).length, 5);
+});
+
+test("a same-named folder without SKILL.md is the owner's: nothing in it is deleted", () => {
+  const home = freshHome();
+  const dir = join(home, ".claude/skills/refine-story");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "my-notes.md"), "mine");
+  const result = sync({ home, profileName: "personal", root, dryRun: false });
+  assert.equal(statuses(result, "refine-story")[".claude/skills"], "yours");
+  assert.equal(readFileSync(join(dir, "my-notes.md"), "utf8"), "mine");
+});
+
+test("a managed copy whose source is gone shows as retired, and --prune removes it", () => {
+  const fixture = fixtureRoot();
+  const home = freshHome();
+  sync({ home, profileName: "personal", root: fixture, dryRun: false });
+  rmSync(join(fixture, "skills/skill-core"), { recursive: true });
+  const dry = sync({ home, root: fixture });
+  assert.equal(statuses(dry, "skill-core")[".agents/skills"], "retired");
+  assert.ok(existsSync(join(home, ".agents/skills/skill-core")));
+  sync({ home, root: fixture, dryRun: false, prune: true });
+  assert.ok(!existsSync(join(home, ".agents/skills/skill-core")));
+});
+
+test("a user skill folder linked to the platform's own skills is never written to", () => {
+  const fixture = fixtureRoot();
+  const home = freshHome();
+  mkdirSync(join(home, ".claude/skills"), { recursive: true });
+  symlinkSync(join(fixture, "skills/skill-core"), join(home, ".claude/skills/skill-core"));
+  const before = readFileSync(join(fixture, "skills/skill-core/SKILL.md"), "utf8");
+  const result = sync({ home, profileName: "personal", root: fixture, dryRun: false, force: true, prune: true });
+  assert.equal(statuses(result, "skill-core")[".claude/skills"], "linked");
+  assert.equal(readFileSync(join(fixture, "skills/skill-core/SKILL.md"), "utf8"), before);
 });
