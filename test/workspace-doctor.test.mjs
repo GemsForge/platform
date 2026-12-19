@@ -319,5 +319,15 @@ test("slot 5 is good once workspace-sync sets the boundary in both tools, and na
   sync({ home, profileName: "work", root, dryRun: false });
   const toml = readFileSync(join(home, ".codex/config.toml"), "utf8");
   put(home, ".codex/config.toml", `${toml}\n[permissions.gemsforge]\nextends = ":read-only"\n`);
-  assert.match(rate(await gather({ home })).find((r) => r.n === 5).found, /the Codex secret-files profile/);
+  const dup = rate(await gather({ home })).find((r) => r.n === 5);
+  assert.match(dup.found, /the Codex secret-files profile/);
+  assert.match(dup.next, /~\/\.codex\/config\.toml: a \[permissions\.gemsforge\] table of yours is outside the managed block; then run workspace-sync --write/);
+});
+
+test("slot 5 says how to opt Codex in when it has no sandbox mode, instead of sending the owner back to sync", async () => {
+  const home = mkdtempSync(join(tmpdir(), "gf-doctor-nosandbox-"));
+  sync({ home, profileName: "work", root, dryRun: false, selfEmails: ["me@example.com"] });
+  const five = rate(await gather({ home })).find((r) => r.n === 5);
+  assert.equal(five.rating, "weak");
+  assert.match(five.next, /no sandbox_mode; set sandbox_mode = "workspace-write" to use the boundary; then run workspace-sync --write/);
 });

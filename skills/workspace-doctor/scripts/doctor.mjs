@@ -158,10 +158,13 @@ export async function gather({ home = homedir(), platform } = {}) {
   let sync = null;
   // The Codex boundary as workspace-sync would write it; null when the platform checkout isn't here.
   let codexBoundary = null;
+  let codexNote = null;
   if (platformOk) {
     try {
       const mod = await import(pathToFileURL(join(root, "scripts/workspace-sync.mjs")).href);
-      codexBoundary = mod.mergeCodexConfig?.(codexToml ?? "").status ?? null;
+      const merged = mod.mergeCodexConfig?.(codexToml ?? "");
+      codexBoundary = merged?.status ?? null;
+      codexNote = merged?.status === "left alone" ? merged.note : null;
     } catch {
       codexBoundary = null;
     }
@@ -227,6 +230,8 @@ export async function gather({ home = homedir(), platform } = {}) {
         ? codexBoundary === "current"
         : /^\s*default_permissions\s*=\s*"gemsforge"/m.test(codexToml ?? "") && ((codexToml ?? "").match(new RegExp(`^\\s*\\[permissions\\.${CODEX_PROFILE}\\]`, "gm")) ?? []).length === 1 && !/^\s*sandbox_mode\s*=/m.test(codexToml ?? ""),
       codexRules: existsSync(join(home, CODEX_RULES_FILE)),
+      // Why sync leaves the Codex config alone, when it does: sync alone can't fix that.
+      codexNote,
       selfEmails: Array.isArray(machine?.selfEmails) ? machine.selfEmails.length : 0,
     },
     connectors: {
@@ -309,7 +314,7 @@ export function rate(f) {
     !open.length && !missing.length
       ? r("good", boundary, b.selfEmails ? "" : "Run workspace-sync --write --self-email <your addresses> so email to you sends without asking")
       : missing.length < 4 && !open.length
-        ? r("weak", `Boundary set in part; missing: ${missing.join(", ")}`, "Run workspace-sync --write")
+        ? r("weak", `Boundary set in part; missing: ${missing.join(", ")}`, !b.codexProfile && b.codexNote ? `~/.codex/config.toml: ${b.codexNote}; then run workspace-sync --write` : "Run workspace-sync --write")
         : ratings5Legacy();
   function ratings5Legacy() {
     return claudeLimits && codexLimits

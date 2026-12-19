@@ -350,7 +350,7 @@ test("email: sends only to the owner's addresses are allowed; anyone else, or un
     ["send_message", { to: ["me@example.com"], subject: "s" }],
     ["send_message", { to: ["Me <ME@Example.com>"], cc: ["me.work@example.org"], bcc: [] }],
     ["forward", { messageId: "1", to: ["me@example.com"] }],
-    ["reply", { messageId: "1", to: ["me@example.com"] }],
+    ["reply", { messageId: "1", to: ["me@example.com"], cc: [] }],
     ["send-email", { to: ["me@example.com"], from: "x@example.net", context: "c" }],
     ["send-new-inbox-email", { inboxId: "i", to: "me@example.com", subject: "s", context: "c" }],
     ["send-batch-emails", { emails: [{ to: ["me@example.com"] }, { to: ["me.work@example.org"] }] }],
@@ -361,6 +361,7 @@ test("email: sends only to the owner's addresses are allowed; anyone else, or un
     ["send_message", { draftId: "d1" }],
     ["reply", { messageId: "1" }],
     ["reply", { messageId: "1", to: ["me@example.com"], replyAll: true }],
+    ["reply", { messageId: "1", to: ["me@example.com"] }],
     ["send-email", { to: ["client@example.net"] }],
     ["send-batch-emails", { emails: [{ to: ["me@example.com"] }, { to: ["client@example.net"] }] }],
     ["reply-to-inbox-thread-email", { inboxId: "i", threadId: "t", emailId: "e" }],
@@ -378,7 +379,7 @@ test("email: sends only to the owner's addresses are allowed; anyone else, or un
 test("email: a recipient counts only when it reads cleanly as one address; anything else asks, and the owner's address is never named", () => {
   assert.equal(parseAddress("Me <ME@Example.com>"), "me@example.com");
   assert.equal(parseAddress(" me@example.com "), "me@example.com");
-  for (const bad of ['"Me <me@example.com>" <eve@example.net>', "Me <me@example.com>, eve@example.net", "<me@example.com> eve@example.net", "me@example.com,eve@example.net", "me@example.com eve@example.net", "Me <me@example.com> <eve@example.net>", "me@localhost", { email: "me@example.com" }, ["me@example.com"], 7, ""]) {
+  for (const bad of ['"Me <me@example.com>" <eve@example.net>', "Me <me@example.com>, eve@example.net", "<me@example.com> eve@example.net", "me@example.com,eve@example.net", "me@example.com eve@example.net", "Me <me@example.com> <eve@example.net>", "me@localhost", "X\r\nBcc: eve\r\n<me@example.com>", "me@example.com\u200b", { email: "me@example.com" }, ["me@example.com"], 7, ""]) {
     assert.equal(parseAddress(bad), null, JSON.stringify(bad));
   }
   for (const [tool, input] of [

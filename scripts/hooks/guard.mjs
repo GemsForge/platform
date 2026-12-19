@@ -649,7 +649,7 @@ export function check(command, cwd = process.cwd(), options = {}) {
  */
 const EMAIL = /^[^\s@<>",;()\[\]]+@[^\s@<>",;()\[\]]+\.[^\s@<>",;()\[\]]+$/;
 export function parseAddress(value) {
-  if (typeof value !== "string") return null;
+  if (typeof value !== "string" || /[\u0000-\u001f\u007f\u200b-\u200f\u2028\u2029\ufeff]/.test(value)) return null;
   const s = value.trim();
   if (EMAIL.test(s)) return s.toLowerCase();
   const named = /^([^<>@,;"]*)<([^<>]+)>$/.exec(s);
@@ -693,7 +693,8 @@ const emailShaped = (i) => EMAIL_FIELDS.some((f) => Object.hasOwn(i, f));
  */
 export const SEND_TOOLS = {
   send_message: (i) => (!emailShaped(i) ? undefined : i.draftId ? null : recipients(i)),
-  reply: (i) => (!emailShaped(i) ? undefined : i.replyAll || i.to === undefined ? null : recipients(i)),
+  // A reply may add the thread's CC unless cc is given, so it counts only with both to and cc set.
+  reply: (i) => (!emailShaped(i) ? undefined : i.replyAll || i.to === undefined || i.cc === undefined ? null : recipients(i)),
   forward: (i) => (!emailShaped(i) ? undefined : recipients(i)),
   "send-email": recipients,
   "send-batch-emails": batch,

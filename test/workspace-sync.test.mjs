@@ -466,6 +466,7 @@ test("the owner's addresses are saved in machine.json with --write only, cleaned
   assert.deepEqual(machine.selfEmails, ["me@example.com"]);
   assert.equal(sync({ home, root }).settings.at(-1).status, "current");
   assert.match(report(sync({ home, root })), /owner's email addresses \(1\)/);
+  assert.throws(() => sync({ home, root, dryRun: false, selfEmails: [""] }), /No addresses were given to --self-email; nothing was changed/);
   // A typo later keeps the saved list.
   assert.throws(() => sync({ home, root, dryRun: false, selfEmails: ["typo"] }));
   assert.deepEqual(readJson(join(home, MACHINE_FILE)).selfEmails, ["me@example.com"]);

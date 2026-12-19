@@ -477,7 +477,8 @@ export function sync({ home = homedir(), profileName, root = platformRoot, dryRu
     const given = selfEmails.map((e) => String(e).trim()).filter(Boolean);
     const parsed = given.map(parseAddress);
     const bad = parsed.filter((a) => !a).length;
-    if (!given.length || bad) throw new Error(`${bad || "No"} address${bad === 1 ? "" : "es"} given to --self-email ${bad === 1 ? "isn't" : "aren't"} valid; nothing was changed. Give plain addresses, comma-separated.`);
+    if (!given.length) throw new Error("No addresses were given to --self-email; nothing was changed.");
+    if (bad) throw new Error(`${bad} address${bad === 1 ? "" : "es"} given to --self-email ${bad === 1 ? "isn't" : "aren't"} valid; nothing was changed. Give plain addresses, comma-separated.`);
     emails = [...new Set(parsed)];
   }
   const settings = planSettings({ home, root, selfEmails: emails });
