@@ -24,6 +24,6 @@
 - **Owner's addresses:** `selfEmails` in `~/.gemsforge/machine.json`, set with `workspace-sync --write --self-email`. Never in a repository.
 - **Not covered:** cloud sessions and routines don't read `~/.claude/settings.json`. A script that opens a file itself can get past Claude Code's read rules. In Codex, `.env` or `*.pem` files outside the project, and `.envrc`, stay readable.
 - **Codex profile:** applied only where `sandbox_mode = "workspace-write"` was set; any other mode is left alone and reported. It keeps `.git`, `.codex` and `.agents` read-only, as Codex's own workspace mode does.
-- **Tokens:** keep them in the Keychain, not in files an agent reads. The `keychain-tokens` skill saves, applies and rotates them without showing the value (#216).
+- **Tokens:** keep them in the Keychain, not in files an agent reads. The `keychain-tokens` skill saves, applies and rotates them without showing the value (#216). The guard hook blocks an agent's shell command that prints a Keychain secret: `security find-generic-password` or `find-internet-password` with `-w` or `-g`, and `dump-keychain` (#220).
 
 **Example:** the guard sees `send-email` to `me@example.com` and `client@example.net`, with `me@example.com` in `selfEmails`. It asks, naming `client@example.net` only. The same email to `me@example.com` alone sends without a prompt.
