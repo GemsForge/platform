@@ -7,7 +7,7 @@ The playbook for every GemsForge repository: how work is done, by people and by 
 | `agents/AGENTS-block.md` | The shared block every repository's `AGENTS.md` carries between `gemsforge:agents-block` markers |
 | `agents/roles/` | The two agent roles: Builder and Reviewer (the third role is the owner; `decisions/0004`) |
 | `agents/automations/` | Shared automations: the Scrum Master and the work recap |
-| `skills/` | Provider-neutral skills: `design-brief`, `refine-story`, `setup-repo-board`, `verify-ui` (screenshots, axe and a demo video), `gemsforge-visuals` (brand diagrams and visual assets), `new-skill` (turns a repeated task into a skill) |
+| `skills/` | Provider-neutral skills: `design-brief`, `refine-story`, `setup-repo-board`, `verify-ui` (screenshots, axe and a demo video), `gemsforge-visuals` (brand diagrams and visual assets), `workspace-doctor` (read-only audit of a computer by slot), `new-skill` (turns a repeated task into a skill), `session-wrap` (end-of-session recap, personal computer only) |
 | `templates/design/` | The design brief template and design prompt |
 | `templates/project/` | `STACK.md`, the tech stack profile a project fills before building |
 | `clients/kit/` | The client AI kit (#144): a client's own Codex rules, 7 job skills, the Windows setup script `Setup-MyAI.ps1` and its guide. Client-safe: no GemsForge-internal rules, no client details. Copied for a client, never installed by `install.mjs` |
