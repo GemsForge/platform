@@ -28,6 +28,7 @@ flowchart LR
 ## Rules
 - **Names only:** report connector, hook and plugin names, never their settings, tokens or file contents.
 - **Work computer:** the same audit applies. Don't suggest GemsForge brand, email or Notion skills there; the `work` profile leaves them out on purpose.
+- **Parity (slot 3):** only GemsForge skills count: platform, local-skills and GemsForge's own plugins (named `gemsforge` or `gemsforge-*`, or by GemsForge). Third-party plugin skills in one tool only are information, not a gap. A loose copy that duplicates a plugin skill is matched by name or by its `metadata.plugin` record, read from the platform source too.
 - **Machine profile:** the script reads `~/.gemsforge/machine.json`, written by `workspace-sync --write`. No profile rates slot 11 **empty**.
 - **Boundary (slot 5):** good when both tools match `standards/security.md`: Claude Code's secret-file ask rules and email guard, and Codex's `gemsforge` profile and publishing rules. The found text names what Codex can't do. A missing piece rates **weak** and is named.
 

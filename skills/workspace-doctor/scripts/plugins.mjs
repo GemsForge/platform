@@ -32,10 +32,22 @@ function pluginSkills(dir) {
   return newest ? pluginSkills(join(dir, newest)) : [];
 }
 
-/** Adds one plugin to a name → { sources, skills } map. */
-function addPlugin(map, name, source, skills) {
+/**
+ * True for GemsForge's own plugins: named `gemsforge` or `gemsforge-*`, or with GemsForge as the manifest's author or
+ * repository. Only their skills count toward parity between the tools (#218).
+ */
+export function isGemsForgePlugin(name, manifest) {
+  if (/^gemsforge(-|$)/i.test(String(name ?? ""))) return true;
+  const author = typeof manifest?.author === "string" ? manifest.author : manifest?.author?.name;
+  const repo = typeof manifest?.repository === "string" ? manifest.repository : manifest?.repository?.url;
+  return /\bgemsforge\b/i.test(String(author ?? "")) || /github\.com[/:]gemsforge\//i.test(`${repo ?? ""} ${manifest?.homepage ?? ""}`);
+}
+
+/** Adds one plugin to a name → { sources, skills, gemsforge } map. */
+function addPlugin(map, name, source, skills, manifest) {
   if (!name) return;
-  const entry = map.get(name) ?? { name, sources: new Set(), skills: new Set() };
+  const entry = map.get(name) ?? { name, sources: new Set(), skills: new Set(), gemsforge: false };
+  entry.gemsforge ||= isGemsForgePlugin(name, manifest);
   entry.sources.add(source);
   for (const s of skills) entry.skills.add(s);
   map.set(name, entry);
@@ -43,7 +55,7 @@ function addPlugin(map, name, source, skills) {
 
 const pluginList = (map) =>
   [...map.values()]
-    .map((p) => ({ name: p.name, sources: [...p.sources].sort(), skills: [...p.skills].sort() }))
+    .map((p) => ({ name: p.name, sources: [...p.sources].sort(), skills: [...p.skills].sort(), gemsforge: p.gemsforge }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
 /** Runs one plugin source; a source that can't be read is noted by name instead of stopping the report. */
@@ -83,8 +95,9 @@ export function claudePlugins(home, settings = {}) {
       const listed = current.entries ? new Map(current.entries.map((p) => [p.id, p.displayName])) : null;
       for (const id of subdirs(current.rpm).filter((n) => n.startsWith("plugin_"))) {
         if (listed && !listed.has(id)) continue; // a leftover folder the app no longer lists
-        const name = json(join(current.rpm, id, ".claude-plugin/plugin.json"))?.name || listed?.get(id);
-        addPlugin(map, typeof name === "string" ? name : null, "desktop app", pluginSkills(join(current.rpm, id)));
+        const manifest = json(join(current.rpm, id, ".claude-plugin/plugin.json"));
+        const name = manifest?.name || listed?.get(id);
+        addPlugin(map, typeof name === "string" ? name : null, "desktop app", pluginSkills(join(current.rpm, id)), manifest);
       }
       // Built-in skills sit under skills-plugin/<org>/<account>.
       const builtIn = join(sessions, "skills-plugin", current.org, current.account);
@@ -102,7 +115,7 @@ export function claudePlugins(home, settings = {}) {
       const [name, market] = key.split("@");
       const paths = [].concat(installed[key] ?? []).map((i) => i?.installPath).filter((p) => typeof p === "string");
       const skills = paths.length ? paths.flatMap(pluginSkills) : pluginSkills(join(plugins, "cache", market ?? "", name));
-      addPlugin(map, name, source, skills);
+      addPlugin(map, name, source, skills, paths.length ? json(join(paths[0], ".claude-plugin/plugin.json")) : null);
     }
   });
   return { plugins: pluginList(map), unread };

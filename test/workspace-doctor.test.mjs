@@ -6,6 +6,7 @@ import { join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { SECRET_ASK_RULES, claudePlugins, codexPlugins, gather, rate, readSlots } from "../skills/workspace-doctor/scripts/doctor.mjs";
+import { isGemsForgePlugin } from "../skills/workspace-doctor/scripts/plugins.mjs";
 import { ASK_RULES, sync } from "../scripts/workspace-sync.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -142,9 +143,10 @@ function pluginHome() {
 test("plugins are counted from the desktop app, settings and Codex config, by name", async () => {
   const f = await gather({ home: pluginHome() });
   assert.deepEqual(f.plugins.claude.map((p) => p.name), ["anthropic-skills", "cloudflare", "gemsforge", "rename-chat"]);
-  assert.deepEqual(f.plugins.claude.find((p) => p.name === "cloudflare"), { name: "cloudflare", sources: ["settings"], skills: ["wrangler"] });
+  assert.deepEqual(f.plugins.claude.find((p) => p.name === "cloudflare"), { name: "cloudflare", sources: ["settings"], skills: ["wrangler"], gemsforge: false });
+  assert.equal(f.plugins.claude.find((p) => p.name === "gemsforge").gemsforge, true);
   assert.deepEqual(f.plugins.claude.find((p) => p.name === "gemsforge").sources, ["desktop app"]);
-  assert.deepEqual(f.plugins.codex, [{ name: "notion", sources: ["config"], skills: ["notion-find"] }]);
+  assert.deepEqual(f.plugins.codex, [{ name: "notion", sources: ["config"], skills: ["notion-find"], gemsforge: false }]);
   const slot4 = rate(f).find((r) => r.n === 4).found;
   assert.match(slot4, /Plugins: Claude Code 4 \(desktop app 3, settings 1\), Codex 1/);
 });
@@ -239,7 +241,7 @@ test("a loose skill counts as present in the tool whose plugin ships it under it
   const f = await gather({ home });
   assert.ok(!f.skills.onlyCodex.includes("gemsforge-posts"));
   assert.deepEqual(f.skills.sources["gemsforge-posts"], { claude: ["plugin gemsforge (as posts)"], codex: ["~/.agents/skills"] });
-  assert.ok(!f.skills.pluginOnlyClaude.includes("posts"), "the plugin skill has a Codex form");
+  assert.ok(!f.skills.gemsforgeOnlyClaude.includes("posts"), "the plugin skill has a Codex form");
   assert.ok(!f.skills.alsoInPlugin.some((d) => d.startsWith("gemsforge-posts")));
 });
 
@@ -269,7 +271,7 @@ test("a Codex copy's plugin record counts even when the Claude copy has none", a
   put(home, ".agents/skills/gemsforge-posts/SKILL.md", "---\nname: gemsforge-posts\ndescription: x\nmetadata:\n  layer: brand\n  plugin: gemsforge/posts\n---\n");
   const f = await gather({ home });
   assert.ok(f.skills.alsoInPlugin.some((d) => d.startsWith("gemsforge-posts (Claude Code")));
-  assert.ok(!f.skills.pluginOnlyClaude.includes("posts"));
+  assert.ok(!f.skills.gemsforgeOnlyClaude.includes("posts"));
 });
 
 test("a hand-made copy beside a plugin is a gap that says to remove it by hand, not --force", async () => {
@@ -330,4 +332,59 @@ test("slot 5 says how to opt Codex in when it has no sandbox mode, instead of se
   const five = rate(await gather({ home })).find((r) => r.n === 5);
   assert.equal(five.rating, "weak");
   assert.match(five.next, /no sandbox_mode; set sandbox_mode = "workspace-write" to use the boundary; then run workspace-sync --write/);
+});
+
+test("GemsForge plugins are known by name, author or repository", () => {
+  assert.ok(isGemsForgePlugin("gemsforge"));
+  assert.ok(isGemsForgePlugin("gemsforge-email"));
+  assert.ok(isGemsForgePlugin("rename-chat", { author: { name: "GemsForge LLC" } }));
+  assert.ok(isGemsForgePlugin("tools", { repository: "https://github.com/GemsForge/gemsforge-plugin" }));
+  for (const [name, manifest] of [["cloudflare", { author: { name: "Cloudflare" }, repository: "https://github.com/cloudflare/skills" }], ["notgemsforge", null], ["resend", { homepage: "https://example.com/gemsforge" }]]) {
+    assert.equal(isGemsForgePlugin(name, manifest), false, name);
+  }
+});
+
+test("slot 3: only GemsForge plugin skills count toward parity; third-party ones are information", async () => {
+  const home = pluginHome();
+  // pluginHome: gemsforge carries gemsforge-email (in Codex) and devwiki-authoring (not). cloudflare, anthropic-skills
+  // and rename-chat (no GemsForge name, author or repository here) are third-party and have no Codex form.
+  rmSync(join(home, ".claude/skills/devwiki-authoring"), { recursive: true });
+  const f = await gather({ home });
+  assert.deepEqual(f.skills.gemsforgeOnlyClaude, ["devwiki-authoring"]);
+  assert.deepEqual(f.skills.pluginOnlyClaude, ["pdf", "rename-chat", "wrangler"]);
+  const three = rate(f).find((r) => r.n === 3);
+  assert.equal(three.rating, "weak");
+  assert.match(three.found, /GemsForge plugin skills with no Codex form: devwiki-authoring/);
+  assert.match(three.found, /For information: 3 third-party plugin skills are in Claude Code only, as expected/);
+  // Give Codex the GemsForge skill: third-party ones alone never make the slot weak.
+  put(home, ".agents/skills/devwiki-authoring/SKILL.md", "---\nname: devwiki-authoring\ndescription: x\n---\n");
+  const good = rate(await gather({ home })).find((r) => r.n === 3);
+  assert.equal(good.rating, "good", good.found);
+  assert.match(good.found, /For information: 3 third-party plugin skills/);
+});
+
+test("slot 3: a copy installed before its plugin record existed is matched through the platform source", async () => {
+  const home = pluginHome();
+  put(home, "Library/Application Support/Claude/local-agent-mode-sessions/acct/org/rpm/plugin_a/skills/visuals/SKILL.md", "---\nname: visuals\ndescription: x\n---\n");
+  // An older install: no metadata.plugin in the copy itself.
+  put(home, ".claude/skills/gemsforge-visuals/SKILL.md", "---\nname: gemsforge-visuals\ndescription: x\nmetadata:\n  layer: brand\n---\n");
+  put(home, ".agents/skills/gemsforge-visuals/SKILL.md", "---\nname: gemsforge-visuals\ndescription: x\nmetadata:\n  layer: brand\n---\n");
+  const without = await gather({ home });
+  assert.ok(!without.skills.alsoInPlugin.some((d) => d.startsWith("gemsforge-visuals")), "no platform checkout: no record to go on");
+  const f = await gather({ home, platform: root });
+  assert.ok(f.skills.alsoInPlugin.includes("gemsforge-visuals (Claude Code: ~/.claude/skills and plugin gemsforge (as visuals))"));
+  assert.ok(!f.skills.gemsforgeOnlyClaude.includes("visuals"), "Codex has it as gemsforge-visuals");
+});
+
+test("slot 3: when the only gap is platform skills duplicating a plugin, the next step is sync's prune", async () => {
+  const home = pluginHome();
+  rmSync(join(home, ".claude/skills/devwiki-authoring"), { recursive: true });
+  put(home, ".agents/skills/devwiki-authoring/SKILL.md", "---\nname: devwiki-authoring\ndescription: x\n---\n");
+  put(home, "Library/Application Support/Claude/local-agent-mode-sessions/acct/org/rpm/plugin_a/skills/refine-story/SKILL.md", "---\nname: refine-story\ndescription: x\n---\n");
+  put(home, ".claude/skills/refine-story/SKILL.md", readFileSync(join(root, "skills/refine-story/SKILL.md"), "utf8"));
+  put(home, ".agents/skills/refine-story/SKILL.md", readFileSync(join(root, "skills/refine-story/SKILL.md"), "utf8"));
+  const three = rate(await gather({ home, platform: root })).find((r) => r.n === 3);
+  assert.equal(three.rating, "weak");
+  assert.match(three.found, /also in a plugin: refine-story/);
+  assert.equal(three.next, "Run workspace-sync --write --prune: the plugin's copy stays");
 });

@@ -120,7 +120,14 @@ export async function gather({ home = homedir(), platform } = {}) {
   const names = [...new Set([...skills.claude.keys(), ...skills.codex.keys()])].sort();
   // The plugin skill each loose skill records as its other form (`metadata.plugin`), such as gemsforge-email → gemsforge/email.
   // Any copy's record counts: a copy written before the record existed must not hide another copy's.
-  const refOf = (n) => [skills.claude, skills.codex, skills.legacy].map((m) => skillPlugin(m.get(n))).find(Boolean) ?? null;
+  // The source counts too: a copy installed before the record existed (such as gemsforge-visuals → gemsforge/visuals)
+  // is still matched when the platform checkout or local-skills records it (#218).
+  const sourceOf = (n) => [platformOk && join(root, "skills", n, "SKILL.md"), join(home, ".gemsforge/local-skills", n, "SKILL.md")].filter(Boolean).map(read);
+  const refs = new Map();
+  const refOf = (n) => {
+    if (!refs.has(n)) refs.set(n, [skills.claude.get(n), skills.codex.get(n), skills.legacy.get(n), ...sourceOf(n)].map(skillPlugin).find(Boolean) ?? null);
+    return refs.get(n);
+  };
   const viaRef = (tool, n) => pluginProvides(plugins[tool], refOf(n));
   const asRef = (n) => `plugin ${refOf(n).plugin} (as ${refOf(n).skill})`;
   // A loose skill is missing from the other tool only if that tool has it in no form: loose, older folder or plugin.
@@ -130,6 +137,13 @@ export async function gather({ home = homedir(), platform } = {}) {
   const onlyCodex = names.filter((n) => skills.codex.has(n) && !inClaude(n));
   const drift = names.filter((n) => skills.claude.has(n) && skills.codex.has(n) && skills.claude.get(n) !== skills.codex.get(n));
   const noDescription = names.filter((n) => !hasDescription(skills.claude.get(n) ?? skills.codex.get(n)));
+  // Loose skills that a plugin of the same tool also carries, by name or by record.
+  const duplicateNames = [...new Set([
+    ...[...skills.claude.keys()].filter((n) => pluginSkillsBy.claude.has(n) || viaRef("claude", n)),
+    ...[...skills.codex.keys()].filter((n) => pluginSkillsBy.codex.has(n) || viaRef("codex", n)),
+  ])].sort();
+  // workspace-sync --prune removes these when every one is a platform skill it installed.
+  const prunable = duplicateNames.length > 0 && platformOk && duplicateNames.every((n) => existsSync(join(root, "skills", n, "SKILL.md")));
   // The same skill loose and inside a plugin of the same tool: two copies, one wins.
   const alsoInPlugin = [
     ...[...skills.claude.keys()].filter((n) => pluginSkillsBy.claude.has(n)).map((n) => `${n} (Claude Code: ~/.claude/skills and plugin ${pluginSkillsBy.claude.get(n).join(", ")})`),
@@ -151,7 +165,11 @@ export async function gather({ home = homedir(), platform } = {}) {
   );
   // Plugin skills with no Codex form; a loose Codex skill that records itself as that plugin skill counts as one.
   const codexRefs = new Set([...skills.codex.keys(), ...skills.legacy.keys()].map(refOf).filter(Boolean).map((r) => `${r.plugin}/${r.skill}`));
-  const pluginOnlyClaude = [...new Set(plugins.claude.flatMap((p) => p.skills.filter((s) => !inCodex(s) && !codexRefs.has(`${p.name}/${s}`))))].sort();
+  // Claude Code plugin skills with no Codex form. Only GemsForge's own plugins count toward parity; the rest
+  // (Cloudflare, Notion and other third-party plugins) are listed for information (#218).
+  const noCodexForm = (p) => p.skills.filter((s) => !inCodex(s) && !codexRefs.has(`${p.name}/${s}`)).map((s) => s);
+  const gemsforgeOnlyClaude = [...new Set(plugins.claude.filter((p) => p.gemsforge).flatMap(noCodexForm))].sort();
+  const pluginOnlyClaude = [...new Set(plugins.claude.filter((p) => !p.gemsforge).flatMap(noCodexForm))].sort();
   const codexHooks = json(join(home, ".codex/hooks.json"));
   const claudeUser = json(join(home, ".claude.json")) ?? {};
 
@@ -204,6 +222,8 @@ export async function gather({ home = homedir(), platform } = {}) {
       alsoInPlugin,
       plugin: { claude: pluginSkillsBy.claude.size, codex: pluginSkillsBy.codex.size },
       pluginOnlyClaude,
+      gemsforgeOnlyClaude,
+      prunable,
       sources,
     },
     sync,
@@ -269,7 +289,8 @@ export function rate(f) {
 
   const both = skills.claude.filter((n) => skills.codex.includes(n));
   const count = `Claude Code: ${skills.claude.length} in ~/.claude/skills + ${skills.plugin.claude} from ${f.plugins.claude.length} plugins; Codex: ${skills.codex.length} in ~/.agents/skills + ${skills.plugin.codex} from ${f.plugins.codex.length} plugins`;
-  const note = skills.pluginOnlyClaude.length ? `. ${skills.pluginOnlyClaude.length} Claude Code plugin skills have no Codex copy (sources in --json)` : "";
+  // Third-party plugin skills are information, never a gap (#218).
+  const note = skills.pluginOnlyClaude.length ? `. For information: ${skills.pluginOnlyClaude.length} third-party plugin skills are in Claude Code only, as expected (names in --json)` : "";
   const skillGaps = [
     skills.onlyClaude.length && `only in Claude Code: ${list(skills.onlyClaude)}`,
     skills.onlyCodex.length && `only in Codex: ${list(skills.onlyCodex)}`,
@@ -277,12 +298,15 @@ export function rate(f) {
     skills.noDescription.length && `no description: ${list(skills.noDescription)}`,
     skills.legacy.length && `in the older ~/.codex/skills: ${list(skills.legacy)}`,
     skills.alsoInPlugin.length && `also in a plugin: ${list(skills.alsoInPlugin)}`,
+    skills.gemsforgeOnlyClaude?.length && `GemsForge plugin skills with no Codex form: ${list(skills.gemsforgeOnlyClaude)}`,
   ].filter(Boolean);
+  // Only duplicates left, all platform skills: sync's prune is the whole fix.
+  const onlyPrunable = skills.prunable && skillGaps.length === 1 && skills.alsoInPlugin.length > 0;
   const anySkills = skills.claude.length + skills.codex.length + skills.plugin.claude + skills.plugin.codex;
   ratings[3] = !anySkills
     ? r("empty", "No skills in either tool", "Run workspace-sync with --write")
     : skillGaps.length
-      ? r("weak", `${count}. ${skillGaps.join("; ")}${note}`, "Move each loose skill into platform or local-skills and run workspace-sync; keep one copy of each duplicate")
+      ? r("weak", `${count}. ${skillGaps.join("; ")}${note}`, onlyPrunable ? "Run workspace-sync --write --prune: the plugin's copy stays" : "Move each loose skill into platform or local-skills and run workspace-sync; keep one copy of each duplicate; give Codex a copy of each GemsForge plugin skill it lacks")
       : r("good", `${count}; ${both.length} loose skills the same in both tools${note}`);
 
   ratings[4] = r(
