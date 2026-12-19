@@ -83,6 +83,7 @@
 - **Never a new top folder:** the areas above are the top of my workspace. Codex asks before adding another.
 - **My accounts list:** it lives in `Personal`. In a business workspace Codex may make that folder for it, with my yes.
 - **Never move the kit's files:** `AGENTS.md`, `My filing system.md`, `How my AI helper is set up.md` and `My workspace type.txt` stay in the top of my workspace.
+- **Never move my skills list:** `My skills.md`, the list of skills I made, stays in the top of my workspace too. The skills themselves live in my skills folder, outside my workspace.
 - **Never outside my workspace:** Codex doesn't file into cloud folders or other places without asking.
 
 ## Example

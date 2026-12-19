@@ -109,7 +109,7 @@ try {
           <Border Style="{StaticResource Card}">
             <StackPanel>
               <TextBlock Text="What it adds" FontWeight="Bold" Margin="0,0,0,6"/>
-              <TextBlock TextWrapping="Wrap">A folder called <Bold>My AI Workspace</Bold> with the folders you pick below, your rules file and 8 job skills, all in your own user folder. It takes about a minute.</TextBlock>
+              <TextBlock TextWrapping="Wrap">A folder called <Bold>My AI Workspace</Bold> with the folders you pick below, your rules file and 9 job skills, all in your own user folder. It takes about a minute.</TextBlock>
             </StackPanel>
           </Border>
           <Border Style="{StaticResource Card}">

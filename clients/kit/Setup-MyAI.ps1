@@ -24,7 +24,8 @@
       (%USERPROFILE%\.codex), so Codex follows them in every chat.
     - "How my AI helper is set up" in the workspace: where everything lives
       and how to check or re-run the setup. Codex answers from it.
-    - Your 8 job skills in %USERPROFILE%\.agents\skills, where Codex finds them.
+    - Your 9 job skills in %USERPROFILE%\.agents\skills, where Codex finds them.
+      Skills you made yourself (folders that start with "my-") are left alone.
 
   Works in Windows PowerShell 5.1 and PowerShell 7.
 
@@ -243,8 +244,10 @@ Write-Host '  In every chat it will use plain words, ask before it changes or se
 Write-Host '  and keep your private things private.'
 Wait-Next
 
-# Step 4: skills.
-Show-Step 4 'Give Codex your 8 job skills'
+# Step 4: skills. Only the kit's own skill folders are copied, file by file.
+# A skill the owner made lives in the same place in a folder that starts with
+# "my-"; no kit skill uses that start, so it is never replaced or removed.
+Show-Step 4 'Give Codex your 9 job skills'
 $SkillsFrom = Join-Path (Join-Path $KitDir '.agents') 'skills'
 $SkillsTo = Join-Path (Join-Path $HomeDir '.agents') 'skills'
 Get-ChildItem -LiteralPath $SkillsFrom -Directory | ForEach-Object {
@@ -256,7 +259,7 @@ Get-ChildItem -LiteralPath $SkillsFrom -Directory | ForEach-Object {
   Write-Host ("  - {0}" -f $skill.Name)
 }
 
-Show-Done 'Codex has your 8 job skills.'
+Show-Done 'Codex has your 9 job skills.'
 Wait-Next
 
 # Step 5: a starter project (added only when missing; never replaces the owner's notes).

@@ -58,7 +58,10 @@ jobs:
               (Join-Path $ws 'My filing system.md'), (Join-Path $ws 'My workspace type.txt'),
               (Join-Path $env:USERPROFILE '.codex\AGENTS.md'))
             foreach ($p in $need) { if (-not (Test-Path -LiteralPath $p)) { throw "Missing: $p" } }
-            $skills = @(Get-ChildItem (Join-Path $env:USERPROFILE '.agents\skills') -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') })
+            # Kit skills only: a skill the client made (its folder starts with "my-") is counted apart (PLAT-241).
+            $skills = @(Get-ChildItem (Join-Path $env:USERPROFILE '.agents\skills') -Directory | Where-Object { $_.Name -notlike 'my-*' -and (Test-Path (Join-Path $_.FullName 'SKILL.md')) })
+            if (@(Get-ChildItem 'clients\kit\codex\.agents\skills' -Directory | Where-Object { $_.Name -like 'my-*' }).Count -ne 0) { throw 'A kit skill starts with my-, the start kept for the client''s own skills' }
+            if (-not (Test-Path -LiteralPath (Join-Path $env:USERPROFILE '.agents\skills\make-a-skill\SKILL.md'))) { throw 'Missing the make-a-skill skill' }
             $want = @(Get-ChildItem 'clients\kit\codex\.agents\skills' -Directory).Count
             if ($skills.Count -ne $want) { throw "Expected $want skills, found $($skills.Count)" }
             $kitVersion = (Get-Content -LiteralPath clients\kit\VERSION -Raw).Trim()
@@ -80,24 +83,45 @@ jobs:
             if ($word -ne $type) { throw "Remembered workspace type is '$word', expected '$type'" }
             Write-Host "OK: exactly the $type folders"
           }
+          # A skill the client made herself must come through every install and the uninstall byte for byte (PLAT-241).
+          $ownDir = Join-Path $env:USERPROFILE '.agents\skills\my-weekly-shop-report'
+          $ownText = "---`nname: my-weekly-shop-report`ndescription: Use when I ask for the weekly shop report.`n---`n`n# Synthetic skill for the checks`n"
+          function Test-OwnSkill($when) {
+            $bytes = [IO.File]::ReadAllBytes((Join-Path $ownDir 'SKILL.md'))
+            if ([Text.Encoding]::UTF8.GetString($bytes) -cne $ownText) { throw "$($when): the client's own skill changed" }
+            $names = @(Get-ChildItem -LiteralPath $ownDir | ForEach-Object { $_.Name })
+            if (($names -join ',') -ne 'SKILL.md') { throw "$($when): the client's own skill folder now holds $($names -join ', ')" }
+            Write-Host "OK: $when kept the client's own skill byte for byte"
+          }
           $app = Join-Path $env:LOCALAPPDATA 'GemsForge\My AI Kit'
           Install-Kit 1; Test-Kit; Test-Folders 'personal'
+          New-Item -ItemType Directory -Path $ownDir | Out-Null
+          [IO.File]::WriteAllText((Join-Path $ownDir 'SKILL.md'), $ownText, (New-Object Text.UTF8Encoding $false))
           Get-Content (Join-Path $app 'setup-log.txt')
           # A note the client wrote must survive a second install.
           $note = Join-Path $env:USERPROFILE 'My AI Workspace\Projects\My first project\Project note.md'
           Set-Content -LiteralPath $note -Value 'Synthetic test note'
           Install-Kit 2; Test-Kit; Test-Folders 'personal'
           if ((Get-Content -LiteralPath $note -Raw).Trim() -ne 'Synthetic test note') { throw 'Second install replaced the project note' }
+          Test-OwnSkill 'a second install'
+          # A newer kit: the installed kit skill is an older copy. The next install replaces it and keeps the old one.
+          $kitSkill = Join-Path $env:USERPROFILE '.agents\skills\make-a-skill\SKILL.md'
+          Set-Content -LiteralPath $kitSkill -Value 'An older kit skill'
           # A wider type only adds folders, and an install without a choice keeps it.
           Install-Kit 3 'both'; Test-Kit; Test-Folders 'both'
           if (-not (Test-Path -LiteralPath (Join-Path $env:USERPROFILE 'My AI Workspace\Clients\Read me first.md'))) { throw 'Missing the Clients note' }
+          if ((Get-FileHash -LiteralPath $kitSkill).Hash -ne (Get-FileHash -LiteralPath 'clients\kit\codex\.agents\skills\make-a-skill\SKILL.md').Hash) { throw 'A newer kit did not replace the older kit skill' }
+          if (@(Get-ChildItem -LiteralPath (Split-Path $kitSkill) -Filter 'SKILL.md.backup-*').Count -ne 1) { throw 'The older kit skill was not kept as a backup' }
+          Test-OwnSkill 'a newer kit'
           Install-Kit 4; Test-Kit; Test-Folders 'both'
+          Test-OwnSkill 'a later install'
           if ((Get-Content -LiteralPath $note -Raw).Trim() -ne 'Synthetic test note') { throw 'A later install replaced the project note' }
           # Uninstall removes the kit copy only, never the client's files.
           $p = Start-Process (Join-Path $app 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           Start-Sleep -Seconds 5
           if (Test-Path (Join-Path $app 'Setup-MyAI.ps1')) { throw 'Uninstall left the kit copy' }
           Test-Kit
+          Test-OwnSkill 'the uninstall'
           Write-Host 'OK: uninstall kept the workspace, rules and skills'
       - name: Run the setup in Windows PowerShell 5.1 for each workspace type
         shell: powershell
@@ -109,6 +133,11 @@ jobs:
           foreach ($type in 'personal','business','both') {
             $home2 = Join-Path $env:RUNNER_TEMP "kit-$type"
             New-Item -ItemType Directory -Path $home2 | Out-Null
+            # A skill the client made is there before the setup ever runs (PLAT-241).
+            $ownDir = Join-Path $home2 '.agents\skills\my-weekly-shop-report'
+            $ownText = "---`nname: my-weekly-shop-report`ndescription: Use when I ask for the weekly shop report.`n---`n"
+            New-Item -ItemType Directory -Path $ownDir -Force | Out-Null
+            [IO.File]::WriteAllText((Join-Path $ownDir 'SKILL.md'), $ownText, (New-Object Text.UTF8Encoding $false))
             $first = & powershell -NoProfile -ExecutionPolicy Bypass -File clients\kit\Setup-MyAI.ps1 -HomeDir $home2 -NoPause -WorkspaceType $type | Out-String
             if ($first -notmatch 'All done!') { Write-Host $first; throw "Setup for $type didn't finish" }
             $ws = Join-Path $home2 'My AI Workspace'
@@ -124,6 +153,9 @@ jobs:
             $second = & powershell -NoProfile -ExecutionPolicy Bypass -File clients\kit\Setup-MyAI.ps1 -HomeDir $home2 -NoPause | Out-String
             if ($second -notmatch "Workspace type: $type\.") { Write-Host $second; throw "Second run didn't keep type $type" }
             if ($second -match 'Added:|Updated|Made folder|Remembered') { Write-Host $second; throw "Second run for $type changed something" }
+            if (-not (Test-Path -LiteralPath (Join-Path $home2 '.agents\skills\make-a-skill\SKILL.md'))) { throw "Setup for $type didn't add the make-a-skill skill" }
+            if ([Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes((Join-Path $ownDir 'SKILL.md'))) -cne $ownText) { throw "Setup for $type changed the client's own skill" }
+            if (@(Get-ChildItem -LiteralPath $ownDir).Count -ne 1) { throw "Setup for $type added files to the client's own skill folder" }
             Write-Host "OK: $type makes exactly its folders, and a second run changes nothing"
           }
           # The checks above judge each run by what it did; Windows PowerShell's own exit code isn't used.
@@ -192,7 +224,10 @@ jobs:
                      "$HOME/Library/Application Support/GemsForge/My AI Kit/Start-Here.html"; do
               [ -e "$p" ] || { echo "Missing: $p"; exit 1; }
             done
-            n=$(find "$HOME/.agents/skills" -mindepth 2 -maxdepth 2 -name SKILL.md | wc -l | tr -d ' ')
+            # Kit skills only: a skill the client made (its folder starts with "my-") is counted apart (PLAT-241).
+            n=$(find "$HOME/.agents/skills" -mindepth 2 -maxdepth 2 -name SKILL.md -not -path '*/my-*/*' | wc -l | tr -d ' ')
+            [ -z "$(find clients/kit/codex/.agents/skills -mindepth 1 -maxdepth 1 -type d -name 'my-*')" ] || { echo "A kit skill starts with my-, the start kept for the client's own skills"; exit 1; }
+            [ -f "$HOME/.agents/skills/make-a-skill/SKILL.md" ] || { echo "Missing the make-a-skill skill"; exit 1; }
             want=$(find clients/kit/codex/.agents/skills -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')
             [ "$n" = "$want" ] || { echo "Expected $want skills, found $n"; exit 1; }
             v=$(tr -d '[:space:]' < clients/kit/VERSION)
@@ -213,22 +248,39 @@ jobs:
           installer -pkg "$pkg" -target CurrentUserHomeDirectory
           check; folders "$HOME" personal
           cat "$HOME/Library/Logs/GemsForge-My-AI-Kit.log"
+          # A skill the client made herself must come through every later install byte for byte (PLAT-241).
+          own="$HOME/.agents/skills/my-weekly-shop-report"
+          mkdir "$own"
+          printf -- '---\nname: my-weekly-shop-report\ndescription: Use when I ask for the weekly shop report.\n---\n\n# Synthetic skill for the checks\n' > "$own/SKILL.md"
+          cp "$own/SKILL.md" "$RUNNER_TEMP/own-skill.md"
+          own_kept() {  # own_kept <when>
+            cmp -s "$own/SKILL.md" "$RUNNER_TEMP/own-skill.md" || { echo "$1: the client's own skill changed"; exit 1; }
+            [ "$(ls -A "$own")" = "SKILL.md" ] || { echo "$1: the client's own skill folder now holds: $(ls -A "$own")"; exit 1; }
+            echo "OK: $1 kept the client's own skill byte for byte"
+          }
+          # A newer kit: the installed kit skill is an older copy. The next install replaces it and keeps the old one.
+          echo "An older kit skill" > "$HOME/.agents/skills/make-a-skill/SKILL.md"
           note="$HOME/My AI Workspace/Projects/My first project/Project note.md"
           echo "Synthetic test note" > "$note"
           installer -pkg "$pkg" -target CurrentUserHomeDirectory
           check; folders "$HOME" personal
           [ "$(cat "$note")" = "Synthetic test note" ] || { echo "Second install replaced the project note"; exit 1; }
           echo "OK: second install kept the project note"
+          cmp -s "$HOME/.agents/skills/make-a-skill/SKILL.md" clients/kit/codex/.agents/skills/make-a-skill/SKILL.md || { echo "A newer kit did not replace the older kit skill"; exit 1; }
+          [ "$(find "$HOME/.agents/skills/make-a-skill" -name 'SKILL.md.backup-*' | wc -l | tr -d ' ')" = "1" ] || { echo "The older kit skill was not kept as a backup"; exit 1; }
+          own_kept "a second install with a newer kit"
           # The installer can't ask for the type: the kit's own copy carries the launcher and the setup for that.
           app="$HOME/Library/Application Support/GemsForge/My AI Kit"
           [ -x "$app/Start Setup (Mac).command" ] || { echo "The kit copy has no runnable Start Setup (Mac).command"; exit 1; }
           /bin/bash "$app/Setup-MyAI.sh" --no-pause --type both > /dev/null
           check; folders "$HOME" both
           [ -f "$HOME/My AI Workspace/Clients/Read me first.md" ] || { echo "Missing the Clients note"; exit 1; }
+          own_kept "a run from the kit's own copy"
           # A later install keeps the remembered type and the project note.
           installer -pkg "$pkg" -target CurrentUserHomeDirectory
           check; folders "$HOME" both
           [ "$(cat "$note")" = "Synthetic test note" ] || { echo "A later install replaced the project note"; exit 1; }
+          own_kept "a later install"
           # A business workspace on a new home has no personal folders.
           mkdir "$RUNNER_TEMP/kit-business"
           /bin/bash clients/kit/Setup-MyAI.sh --home "$RUNNER_TEMP/kit-business" --no-pause --type business > /dev/null
