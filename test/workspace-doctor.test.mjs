@@ -231,3 +231,55 @@ test("the owner's own folder for a skill the profile leaves out is not a hand-ma
   const f = await gather({ home });
   assert.equal(f.sync.yours, 0);
 });
+
+test("a loose skill counts as present in the tool whose plugin ships it under its recorded name", async () => {
+  const home = pluginHome();
+  put(home, ".agents/skills/gemsforge-posts/SKILL.md", "---\nname: gemsforge-posts\ndescription: x\nmetadata:\n  layer: brand\n  plugin: gemsforge/posts\n---\n");
+  put(home, "Library/Application Support/Claude/local-agent-mode-sessions/acct/org/rpm/plugin_a/skills/posts/SKILL.md", "---\nname: posts\ndescription: x\n---\n");
+  const f = await gather({ home });
+  assert.ok(!f.skills.onlyCodex.includes("gemsforge-posts"));
+  assert.deepEqual(f.skills.sources["gemsforge-posts"], { claude: ["plugin gemsforge (as posts)"], codex: ["~/.agents/skills"] });
+  assert.ok(!f.skills.pluginOnlyClaude.includes("posts"), "the plugin skill has a Codex form");
+  assert.ok(!f.skills.alsoInPlugin.some((d) => d.startsWith("gemsforge-posts")));
+});
+
+test("a loose copy beside the plugin skill it records is a duplicate, and slot 11 counts it", async () => {
+  const home = pluginHome();
+  for (const skill of ["refine-story", "posts"]) {
+    put(home, `Library/Application Support/Claude/local-agent-mode-sessions/acct/org/rpm/plugin_a/skills/${skill}/SKILL.md`, `---\nname: ${skill}\ndescription: x\n---\n`);
+  }
+  sync({ home, profileName: "personal", root, dryRun: false, plugins: { claude: [], codex: [] } });
+  const f = await gather({ home });
+  assert.ok(f.skills.alsoInPlugin.some((d) => d.startsWith("refine-story (Claude Code: ~/.claude/skills and plugin gemsforge")));
+  assert.ok(f.skills.alsoInPlugin.some((d) => d === "gemsforge-posts (Claude Code: ~/.claude/skills and plugin gemsforge (as posts))"));
+  const slot11 = rate(f).find((r) => r.n === 11);
+  assert.equal(slot11.rating, "weak");
+  assert.match(slot11.found, /2 duplicate of plugin/);
+  // After a pruning sync, nothing is duplicated and the skills are counted as via plugin.
+  sync({ home, profileName: "personal", root, dryRun: false, prune: true });
+  const after = await gather({ home });
+  assert.ok(!after.skills.alsoInPlugin.some((d) => /^(refine-story|gemsforge-posts) /.test(d)));
+  assert.match(rate(after).find((r) => r.n === 11).found, /2 via plugin/);
+});
+
+test("a Codex copy's plugin record counts even when the Claude copy has none", async () => {
+  const home = pluginHome();
+  put(home, "Library/Application Support/Claude/local-agent-mode-sessions/acct/org/rpm/plugin_a/skills/posts/SKILL.md", "---\nname: posts\ndescription: x\n---\n");
+  put(home, ".claude/skills/gemsforge-posts/SKILL.md", "---\nname: gemsforge-posts\ndescription: x\nmetadata:\n  layer: brand\n---\n");
+  put(home, ".agents/skills/gemsforge-posts/SKILL.md", "---\nname: gemsforge-posts\ndescription: x\nmetadata:\n  layer: brand\n  plugin: gemsforge/posts\n---\n");
+  const f = await gather({ home });
+  assert.ok(f.skills.alsoInPlugin.some((d) => d.startsWith("gemsforge-posts (Claude Code")));
+  assert.ok(!f.skills.pluginOnlyClaude.includes("posts"));
+});
+
+test("a hand-made copy beside a plugin is a gap that says to remove it by hand, not --force", async () => {
+  const home = pluginHome();
+  put(home, "Library/Application Support/Claude/local-agent-mode-sessions/acct/org/rpm/plugin_a/skills/refine-story/SKILL.md", "---\nname: refine-story\ndescription: x\n---\n");
+  sync({ home, profileName: "personal", root, dryRun: false, plugins: { claude: [], codex: [] } });
+  put(home, ".claude/skills/refine-story/SKILL.md", "---\nname: refine-story\ndescription: mine\n---\n");
+  const slot11 = rate(await gather({ home })).find((r) => r.n === 11);
+  assert.equal(slot11.rating, "weak");
+  assert.match(slot11.found, /1 hand-made beside a plugin \(remove by hand\)/);
+  assert.ok(!/hand-made copies: [^)]*refine-story/.test(slot11.found), "not listed among copies --force would replace");
+  assert.doesNotMatch(slot11.next ?? "", /^Delete/, "other gaps remain here, so the usual next step stands");
+});

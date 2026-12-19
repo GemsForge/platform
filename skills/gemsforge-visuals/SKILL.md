@@ -3,6 +3,7 @@ name: gemsforge-visuals
 description: Draw every diagram, flowchart, timeline, chart, dashboard or visual asset in the GemsForge brand style without being asked. Use whenever you make a Mermaid diagram, a picture for a doc, PR, issue, Notion page or chat, a dashboard or status page, or a visual built in code.
 metadata:
   layer: brand
+  plugin: gemsforge/visuals
 ---
 
 # GemsForge visuals

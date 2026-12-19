@@ -65,6 +65,8 @@ node scripts/workspace-sync.mjs                              # later runs read t
 - **Machine-only skills:** put them in `~/.gemsforge/local-skills/<name>/`. They install on that computer only and never enter a repository.
 
 - **Removed skills:** a managed copy whose source is gone shows as `retired`; `--prune` removes it.
+- **Skills a plugin already ships:** a skill whose front matter names its plugin copy (`metadata: plugin: gemsforge/email`) shows as `via plugin` for a tool that loads that plugin, and isn't written there. An older copy beside the plugin is a `duplicate of plugin`; `--prune` removes it.
+- **Desktop app plugins:** they count for `~/.claude/skills` too, so a terminal `claude` that doesn't load the app's plugins won't have those skills.
 
 **Example:** on a new work laptop, `node scripts/workspace-sync.mjs --profile work` lists only `core` and `general` skills, such as the workspace tools from #201 and #202, and counts the rest as left out. No `gemsforge-*` skill appears. Adding `--write` installs the listed ones into both folders.
 
