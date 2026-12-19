@@ -358,7 +358,7 @@ test("slot 3: only GemsForge plugin skills count toward parity; third-party ones
   const three = rate(f).find((r) => r.n === 3);
   assert.equal(three.rating, "weak");
   assert.match(three.found, /GemsForge plugin skills with no Codex form: devwiki-authoring/);
-  assert.equal(three.next, "Decide whether Codex needs devwiki-authoring (owner's choice)");
+  assert.equal(three.next, "Run workspace-sync from a platform checkout to give Codex devwiki-authoring");
   assert.match(three.found, /For information: 3 third-party plugin skills are in Claude Code only, as expected/);
   // Give Codex the GemsForge skill: third-party ones alone never make the slot weak.
   put(home, ".agents/skills/devwiki-authoring/SKILL.md", "---\nname: devwiki-authoring\ndescription: x\n---\n");
@@ -411,7 +411,7 @@ test("slot 3: prune is offered for the copies sync's own plan removes, beside ot
   assert.equal(three.rating, "weak");
   assert.match(three.next, /^Run workspace-sync --write --prune to remove the loose copies of refine-story; the plugin's copy stays/);
   // Other gaps keep their own step: devwiki-authoring is a GemsForge plugin skill Codex lacks.
-  assert.match(three.next, /Decide whether Codex needs devwiki-authoring/);
+  assert.match(three.next, /give Codex devwiki-authoring/);
   const removals = planSync({ home, profile: readProfile("personal", root), root, prune: true }).removals;
   assert.ok(removals.includes(join(home, ".claude/skills/refine-story")), "sync's prune removes what the doctor says it will");
 });
@@ -487,4 +487,67 @@ test("a skill in both a GemsForge and a third-party plugin counts once, as GemsF
   const f = await gather({ home });
   assert.ok(f.skills.gemsforgeOnlyClaude.includes("devwiki-authoring"));
   assert.ok(!f.skills.thirdPartyOnlyClaude.includes("devwiki-authoring"));
+});
+
+/** A gemsforge-plugin checkout holding the named PLUGIN_SKILLS. */
+function pluginRepo(names) {
+  const dir = mkdtempSync(join(tmpdir(), "gf-doctor-plugin-repo-"));
+  put(dir, ".claude-plugin/plugin.json", JSON.stringify({ name: "gemsforge" }));
+  mkdirSync(join(dir, "skills"), { recursive: true });
+  for (const n of names) put(dir, `skills/${n}/SKILL.md`, `---\nname: ${n}\ndescription: x\n---\n`);
+  return dir;
+}
+
+/** A home whose desktop app loads plugin gemsforge with only `names`, and nothing else loose. */
+function gemsforgeOnlyHome(names) {
+  const home = mkdtempSync(join(tmpdir(), "gf-doctor-gf-only-"));
+  put(home, `${PLUGIN_A.replace("/plugin_a", "")}/manifest.json`, JSON.stringify({ plugins: [{ id: "plugin_a", displayName: "GemsForge" }] }));
+  put(home, `${PLUGIN_A}/.claude-plugin/plugin.json`, JSON.stringify({ name: "gemsforge" }));
+  for (const n of names) put(home, `${PLUGIN_A}/skills/${n}/SKILL.md`, `---\nname: ${n}\ndescription: x\n---\n`);
+  return home;
+}
+
+test("slot 3 (#222): sync installs the plugin skills Codex lacks, and Procedures is good once it has", async () => {
+  const home = gemsforgeOnlyHome(["dashboard", "studio"]);
+  const repo = pluginRepo(["dashboard", "studio"]);
+  // Before: the skills are on disk for Claude Code (plugin) but not Codex; sync's dry run says how to fix it.
+  sync({ home, profileName: "personal", root, dryRun: false });
+  const before = rate(await gather({ home })).find((r) => r.n === 3);
+  assert.equal(before.rating, "weak");
+  assert.match(before.found, /GemsForge plugin skills with no Codex form: dashboard, studio/);
+  assert.match(before.next, /Clone GemsForge\/gemsforge-plugin to ~\/\.gemsforge\/gemsforge-plugin \(or pass --plugin-root\), then run workspace-sync --write to give Codex dashboard, studio/);
+  // With the checkout saved but nothing written yet, the step is a plain sync.
+  const machine = JSON.parse(readFileSync(join(home, ".gemsforge/machine.json"), "utf8"));
+  put(home, ".gemsforge/machine.json", JSON.stringify({ ...machine, pluginRoot: repo }));
+  assert.match(rate(await gather({ home })).find((r) => r.n === 3).next, /^Run workspace-sync --write to install dashboard, studio in Codex$/);
+  sync({ home, root, dryRun: false });
+  const f = await gather({ home });
+  assert.deepEqual(f.skills.gemsforgeOnlyClaude, []);
+  assert.ok(!f.skills.claude.includes("dashboard"), "Claude Code keeps the plugin's copy");
+  const after = rate(f).find((r) => r.n === 3);
+  assert.equal(after.rating, "good", after.found);
+  assert.equal(rate(f).find((r) => r.n === 11).rating, "good");
+});
+
+test("slot 3 (#222): a GemsForge plugin skill with no repository source says so", async () => {
+  const home = gemsforgeOnlyHome(["gemsforge-promo"]);
+  sync({ home, profileName: "personal", root, dryRun: false, pluginRoot: pluginRepo([]) });
+  const three = rate(await gather({ home })).find((r) => r.n === 3);
+  assert.match(three.next, /No repository source for gemsforge-promo: move each into platform or gemsforge-plugin, or remove the upload \(owner's choice\)/);
+});
+
+test("slot 3 (#222): on the work profile the plugin skills are information, not a gap", async () => {
+  const home = gemsforgeOnlyHome(["dashboard"]);
+  sync({ home, profileName: "work", root, dryRun: false, pluginRoot: pluginRepo(["dashboard"]) });
+  const three = rate(await gather({ home })).find((r) => r.n === 3);
+  assert.doesNotMatch(three.found, /no Codex form/);
+  assert.match(three.found, /the work profile keeps dashboard out of Codex/);
+});
+
+test("slot 3 (review 2): a skill the checkout lacks says to pull it, not to sync again", async () => {
+  const home = gemsforgeOnlyHome(["dashboard", "studio"]);
+  sync({ home, profileName: "personal", root, dryRun: false, pluginRoot: pluginRepo(["dashboard"]) });
+  const three = rate(await gather({ home })).find((r) => r.n === 3);
+  assert.match(three.next, /Pull GemsForge\/gemsforge-plugin at .*: it lacks studio/);
+  assert.doesNotMatch(three.next, /install [^;]*studio in Codex/);
 });
