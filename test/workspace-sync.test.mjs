@@ -175,3 +175,76 @@ test("a user skill folder linked to the platform's own skills is never written t
   assert.equal(statuses(result, "skill-core")[".claude/skills"], "linked");
   assert.equal(readFileSync(join(fixture, "skills/skill-core/SKILL.md"), "utf8"), before);
 });
+
+/** The gemsforge plugin as workspace-doctor reports it, carrying two of the platform's skills under its own names. */
+const gemsforgePlugin = { name: "gemsforge", sources: ["desktop app"], skills: ["refine-story", "email"] };
+
+test("platform skills that a plugin ships record it in their front matter", async () => {
+  const { skillPlugin } = await import("../skills/workspace-doctor/scripts/plugins.mjs");
+  const expected = {
+    "design-brief": "design-brief", "refine-story": "refine-story", "setup-repo-board": "setup-repo-board", "verify-ui": "verify-ui",
+    "gemsforge-visuals": "visuals", "gemsforge-docs": "docs", "gemsforge-email": "email", "gemsforge-posts": "posts",
+  };
+  for (const [name, inPlugin] of Object.entries(expected)) {
+    const text = readFileSync(join(root, "skills", name, "SKILL.md"), "utf8");
+    assert.deepEqual(skillPlugin(text), { plugin: "gemsforge", skill: inPlugin }, name);
+  }
+  assert.equal(skillPlugin("---\nname: a\nmetadata:\n  layer: core\n---\n"), null);
+  assert.equal(skillPlugin("---\nname: a\nmetadata:\n  other:\n    plugin: x/y\n---\n"), null, "a nested plugin must not count");
+});
+
+test("a skill a Claude Code plugin ships is 'via plugin' there and still written for Codex", () => {
+  const home = freshHome();
+  const result = sync({ home, profileName: "personal", root, dryRun: false, plugins: { claude: [gemsforgePlugin], codex: [] } });
+  assert.deepEqual(statuses(result, "refine-story"), { ".claude/skills": "via plugin", ".agents/skills": "missing" });
+  assert.deepEqual(statuses(result, "gemsforge-email"), { ".claude/skills": "via plugin", ".agents/skills": "missing" }, "matched by the recorded name, not by guessing");
+  assert.equal(result.rows.find((r) => r.name === "gemsforge-email").plugin, "gemsforge/email");
+  assert.ok(!existsSync(join(home, ".claude/skills/refine-story")));
+  assert.ok(!existsSync(join(home, ".claude/skills/gemsforge-email")));
+  assert.ok(existsSync(join(home, ".agents/skills/gemsforge-email/SKILL.md")));
+  assert.equal(statuses(result, "verify-ui")[".claude/skills"], "missing", "a skill the plugin doesn't carry is written");
+  assert.match(report(result), /\| refine-story \| engine \| via plugin \| missing \|/);
+});
+
+test("a Codex plugin that ships the skill keeps it out of ~/.agents/skills too", () => {
+  const result = sync({ home: freshHome(), profileName: "personal", root, plugins: { claude: [], codex: [gemsforgePlugin] } });
+  assert.deepEqual(statuses(result, "refine-story"), { ".claude/skills": "missing", ".agents/skills": "via plugin" });
+});
+
+test("a plugin that isn't loaded, or lacks the skill, doesn't count", () => {
+  const other = { name: "elsewhere", sources: ["settings"], skills: ["refine-story"] };
+  const thin = { name: "gemsforge", sources: ["desktop app"], skills: ["rename-chat"] };
+  for (const claude of [[], [other], [thin]]) {
+    const result = sync({ home: freshHome(), profileName: "personal", root, plugins: { claude, codex: [] } });
+    assert.equal(statuses(result, "refine-story")[".claude/skills"], "missing");
+  }
+});
+
+test("a managed copy beside the plugin is a duplicate; --prune removes it and keeps hand-made copies", () => {
+  const home = freshHome();
+  sync({ home, profileName: "personal", root, dryRun: false, plugins: { claude: [], codex: [] } });
+  writeFileSync(join(home, ".claude/skills/gemsforge-email/SKILL.md"), "---\nname: gemsforge-email\ndescription: mine\n---\n");
+  const plugins = { claude: [gemsforgePlugin], codex: [] };
+  const dry = sync({ home, profileName: "personal", root, plugins });
+  assert.equal(statuses(dry, "refine-story")[".claude/skills"], "duplicate of plugin");
+  assert.equal(statuses(dry, "gemsforge-email")[".claude/skills"], "yours");
+  assert.match(report(dry), /1 duplicate of plugin/);
+  assert.match(report(dry), /--prune/);
+  const pruned = sync({ home, profileName: "personal", root, dryRun: false, prune: true, plugins });
+  assert.ok(pruned.removals.includes(join(home, ".claude/skills/refine-story")));
+  assert.ok(!existsSync(join(home, ".claude/skills/refine-story")));
+  assert.ok(existsSync(join(home, ".claude/skills/gemsforge-email/SKILL.md")), "the owner's own copy stays");
+  assert.ok(existsSync(join(home, ".agents/skills/refine-story/SKILL.md")), "Codex keeps its copy");
+});
+
+test("without a plugins argument, sync finds the plugins in the home folder as workspace-doctor does", () => {
+  const home = freshHome();
+  const rpm = join(home, "Library/Application Support/Claude/local-agent-mode-sessions/acct/org/rpm");
+  mkdirSync(join(rpm, "plugin_a/.claude-plugin"), { recursive: true });
+  mkdirSync(join(rpm, "plugin_a/skills/email"), { recursive: true });
+  writeFileSync(join(rpm, "manifest.json"), JSON.stringify({ plugins: [{ id: "plugin_a" }] }));
+  writeFileSync(join(rpm, "plugin_a/.claude-plugin/plugin.json"), JSON.stringify({ name: "gemsforge" }));
+  writeFileSync(join(rpm, "plugin_a/skills/email/SKILL.md"), "---\nname: email\ndescription: x\n---\n");
+  const result = sync({ home, profileName: "personal", root });
+  assert.deepEqual(statuses(result, "gemsforge-email"), { ".claude/skills": "via plugin", ".agents/skills": "missing" });
+});

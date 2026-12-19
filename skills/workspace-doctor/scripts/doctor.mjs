@@ -15,6 +15,9 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { loadedPlugins, pluginProvides, skillPlugin } from "./plugins.mjs";
+
+export { CLAUDE_APP_DIRS, claudePlugins, codexPlugins, loadedPlugins, pluginProvides, skillPlugin } from "./plugins.mjs";
 
 /** Skill folders each tool reads at user level; ~/.codex/skills is Codex's older location. */
 export const SKILL_HOMES = { claude: ".claude/skills", codex: ".agents/skills", legacy: ".codex/skills" };
@@ -79,118 +82,6 @@ const CODEX_SANDBOX = ["read-only", "workspace-write", "danger-full-access"];
 const CODEX_APPROVAL = ["untrusted", "on-failure", "on-request", "never"];
 const CLAUDE_MODES = ["default", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"];
 const hookEvents = (config) => Object.keys(config?.hooks ?? {}).filter((k) => (config.hooks[k] ?? []).length);
-const subdirs = (dir) => (isDir(dir) ? readdirSync(dir).filter((n) => isDir(join(dir, n))).sort() : []);
-
-/** Where the Claude desktop app keeps its data under a home folder: macOS, Windows, Linux. */
-export const CLAUDE_APP_DIRS = ["Library/Application Support/Claude", "AppData/Roaming/Claude", ".config/Claude"];
-
-/** Skill names in `<dir>/skills/<name>/SKILL.md`, or in the newest version folder below `dir` that has them. */
-function pluginSkills(dir) {
-  const direct = subdirs(join(dir, "skills")).filter((n) => existsSync(join(dir, "skills", n, "SKILL.md")));
-  if (direct.length || !isDir(dir)) return direct;
-  const versions = subdirs(dir).filter((v) => isDir(join(dir, v, "skills")));
-  const newest = versions.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).at(-1);
-  return newest ? pluginSkills(join(dir, newest)) : [];
-}
-
-/** Adds one plugin to a name → { sources, skills } map. */
-function addPlugin(map, name, source, skills) {
-  if (!name) return;
-  const entry = map.get(name) ?? { name, sources: new Set(), skills: new Set() };
-  entry.sources.add(source);
-  for (const s of skills) entry.skills.add(s);
-  map.set(name, entry);
-}
-
-const pluginList = (map) =>
-  [...map.values()]
-    .map((p) => ({ name: p.name, sources: [...p.sources].sort(), skills: [...p.skills].sort() }))
-    .sort((a, b) => a.name.localeCompare(b.name));
-
-/** Runs one plugin source; a source that can't be read is noted by name instead of stopping the report. */
-function tryRead(unread, label, fn) {
-  try {
-    fn();
-  } catch {
-    unread.push(label);
-  }
-}
-
-/**
- * Claude Code plugins, from every place they load: the desktop app's installed plugins and built-in Anthropic skills for
- * the account it loads (the one whose manifest changed last; other account folders are stale), plugins enabled in
- * ~/.claude/settings.json, and installed plugins in ~/.claude/plugins that settings don't turn off.
- * Returns { plugins, unread }: `unread` names sources that couldn't be read.
- */
-export function claudePlugins(home, settings = {}) {
-  const map = new Map();
-  const unread = [];
-  for (const app of CLAUDE_APP_DIRS) {
-    const sessions = join(home, app, "local-agent-mode-sessions");
-    tryRead(unread, "Claude desktop app plugins", () => {
-      const accounts = [];
-      for (const account of subdirs(sessions).filter((n) => n !== "skills-plugin")) {
-        for (const org of subdirs(join(sessions, account))) {
-          const rpm = join(sessions, account, org, "rpm");
-          if (!isDir(rpm)) continue;
-          const manifest = json(join(rpm, "manifest.json"));
-          const entries = Array.isArray(manifest?.plugins) ? manifest.plugins.filter((p) => typeof p?.id === "string") : null;
-          accounts.push({ account, org, rpm, entries, updated: Number(manifest?.lastUpdated) || 0 });
-        }
-      }
-      // The app loads one account: take the most recently updated manifest.
-      const current = accounts.sort((a, b) => b.updated - a.updated)[0];
-      if (!current) return;
-      const listed = current.entries ? new Map(current.entries.map((p) => [p.id, p.displayName])) : null;
-      for (const id of subdirs(current.rpm).filter((n) => n.startsWith("plugin_"))) {
-        if (listed && !listed.has(id)) continue; // a leftover folder the app no longer lists
-        const name = json(join(current.rpm, id, ".claude-plugin/plugin.json"))?.name || listed?.get(id);
-        addPlugin(map, typeof name === "string" ? name : null, "desktop app", pluginSkills(join(current.rpm, id)));
-      }
-      // Built-in skills sit under skills-plugin/<org>/<account>.
-      const builtIn = join(sessions, "skills-plugin", current.org, current.account);
-      if (isDir(builtIn)) addPlugin(map, json(join(builtIn, ".claude-plugin/plugin.json"))?.name, "desktop app", pluginSkills(builtIn));
-    });
-  }
-  tryRead(unread, "~/.claude/plugins", () => {
-    const plugins = join(home, ".claude/plugins");
-    const installedRaw = json(join(plugins, "installed_plugins.json"))?.plugins;
-    const installed = installedRaw && typeof installedRaw === "object" ? installedRaw : {};
-    const flags = settings.enabledPlugins && typeof settings.enabledPlugins === "object" ? settings.enabledPlugins : {};
-    const enabled = Object.keys(flags).filter((k) => flags[k] === true);
-    const keys = [...enabled.map((k) => [k, "settings"]), ...Object.keys(installed).filter((k) => flags[k] !== false).map((k) => [k, "installed"])];
-    for (const [key, source] of keys) {
-      const [name, market] = key.split("@");
-      const paths = [].concat(installed[key] ?? []).map((i) => i?.installPath).filter((p) => typeof p === "string");
-      const skills = paths.length ? paths.flatMap(pluginSkills) : pluginSkills(join(plugins, "cache", market ?? "", name));
-      addPlugin(map, name, source, skills);
-    }
-  });
-  return { plugins: pluginList(map), unread };
-}
-
-/** Codex plugins turned on in ~/.codex/config.toml (`[plugins."name@market"]`, not `enabled = false`), with their skills. */
-export function codexPlugins(home, toml) {
-  const map = new Map();
-  const text = toml ?? "";
-  const header = /^\s*\[\s*plugins\s*\.\s*("[^"]+"|[A-Za-z0-9_@.-]+?)\s*\][^\n]*\n?/gm;
-  const heads = [...text.matchAll(header)];
-  heads.forEach((m, i) => {
-    const body = text.slice(m.index + m[0].length, heads[i + 1]?.index ?? text.length).split(/^\s*\[/m)[0];
-    if (/^\s*enabled\s*=\s*false/m.test(body)) return;
-    const [name, market] = m[1].replaceAll('"', "").split("@");
-    addPlugin(map, name, "config", pluginSkills(join(home, ".codex/plugins/cache", market ?? "", name)));
-  });
-  // Inline form: [plugins] then "name@market" = { enabled = true }
-  const table = /^\s*\[\s*plugins\s*\][^\n]*\n((?:(?!\s*\[).*\n?)*)/m.exec(text)?.[1] ?? "";
-  for (const m of table.matchAll(/^\s*("[^"]+"|[A-Za-z0-9_@.-]+)\s*=\s*\{([^}]*)\}/gm)) {
-    if (/enabled\s*=\s*false/.test(m[2])) continue;
-    const [name, market] = m[1].replaceAll('"', "").split("@");
-    addPlugin(map, name, "config", pluginSkills(join(home, ".codex/plugins/cache", market ?? "", name)));
-  }
-  return pluginList(map);
-}
-
 /** Gathers every fact the doctor needs. Read-only. */
 export async function gather({ home = homedir(), platform } = {}) {
   const machine = json(join(home, ".gemsforge/machine.json"));
@@ -199,8 +90,8 @@ export async function gather({ home = homedir(), platform } = {}) {
 
   const claudeSettings = json(join(home, ".claude/settings.json")) ?? {};
   const codexToml = read(join(home, ".codex/config.toml"));
-  const claudeFound = claudePlugins(home, claudeSettings);
-  const plugins = { claude: claudeFound.plugins, codex: codexPlugins(home, codexToml) };
+  const loaded = loadedPlugins(home);
+  const plugins = { claude: loaded.claude, codex: loaded.codex };
   /** Skill name → the plugins that carry it, for one tool. */
   const fromPlugins = (list) => {
     const m = new Map();
@@ -211,9 +102,13 @@ export async function gather({ home = homedir(), platform } = {}) {
 
   const skills = Object.fromEntries(Object.entries(SKILL_HOMES).map(([k, d]) => [k, skillsIn(join(home, d))]));
   const names = [...new Set([...skills.claude.keys(), ...skills.codex.keys()])].sort();
+  // The plugin skill each loose skill records as its other form (`metadata.plugin`), such as gemsforge-email → gemsforge/email.
+  const refOf = (n) => skillPlugin(skills.claude.get(n) ?? skills.codex.get(n) ?? skills.legacy.get(n));
+  const viaRef = (tool, n) => pluginProvides(plugins[tool], refOf(n));
+  const asRef = (n) => `plugin ${refOf(n).plugin} (as ${refOf(n).skill})`;
   // A loose skill is missing from the other tool only if that tool has it in no form: loose, older folder or plugin.
-  const inCodex = (n) => skills.codex.has(n) || skills.legacy.has(n) || pluginSkillsBy.codex.has(n);
-  const inClaude = (n) => skills.claude.has(n) || pluginSkillsBy.claude.has(n);
+  const inCodex = (n) => skills.codex.has(n) || skills.legacy.has(n) || pluginSkillsBy.codex.has(n) || viaRef("codex", n);
+  const inClaude = (n) => skills.claude.has(n) || pluginSkillsBy.claude.has(n) || viaRef("claude", n);
   const onlyClaude = names.filter((n) => skills.claude.has(n) && !inCodex(n));
   const onlyCodex = names.filter((n) => skills.codex.has(n) && !inClaude(n));
   const drift = names.filter((n) => skills.claude.has(n) && skills.codex.has(n) && skills.claude.get(n) !== skills.codex.get(n));
@@ -222,6 +117,9 @@ export async function gather({ home = homedir(), platform } = {}) {
   const alsoInPlugin = [
     ...[...skills.claude.keys()].filter((n) => pluginSkillsBy.claude.has(n)).map((n) => `${n} (Claude Code: ~/.claude/skills and plugin ${pluginSkillsBy.claude.get(n).join(", ")})`),
     ...[...skills.codex.keys()].filter((n) => pluginSkillsBy.codex.has(n)).map((n) => `${n} (Codex: ~/.agents/skills and plugin ${pluginSkillsBy.codex.get(n).join(", ")})`),
+    // The same, where the plugin ships it under the name the skill records.
+    ...[...skills.claude.keys()].filter((n) => !pluginSkillsBy.claude.has(n) && viaRef("claude", n)).map((n) => `${n} (Claude Code: ~/.claude/skills and ${asRef(n)})`),
+    ...[...skills.codex.keys()].filter((n) => !pluginSkillsBy.codex.has(n) && viaRef("codex", n)).map((n) => `${n} (Codex: ~/.agents/skills and ${asRef(n)})`),
   ];
   // Where each skill comes from in each tool, for --json.
   const allNames = [...new Set([...names, ...skills.legacy.keys(), ...pluginSkillsBy.claude.keys(), ...pluginSkillsBy.codex.keys()])].sort();
@@ -229,12 +127,14 @@ export async function gather({ home = homedir(), platform } = {}) {
     allNames.map((n) => [
       n,
       {
-        claude: [skills.claude.has(n) && "~/.claude/skills", ...(pluginSkillsBy.claude.get(n) ?? []).map((p) => `plugin ${p}`)].filter(Boolean),
-        codex: [skills.codex.has(n) && "~/.agents/skills", skills.legacy.has(n) && "~/.codex/skills", ...(pluginSkillsBy.codex.get(n) ?? []).map((p) => `plugin ${p}`)].filter(Boolean),
+        claude: [skills.claude.has(n) && "~/.claude/skills", ...(pluginSkillsBy.claude.get(n) ?? []).map((p) => `plugin ${p}`), !pluginSkillsBy.claude.has(n) && viaRef("claude", n) && asRef(n)].filter(Boolean),
+        codex: [skills.codex.has(n) && "~/.agents/skills", skills.legacy.has(n) && "~/.codex/skills", ...(pluginSkillsBy.codex.get(n) ?? []).map((p) => `plugin ${p}`), !pluginSkillsBy.codex.has(n) && viaRef("codex", n) && asRef(n)].filter(Boolean),
       },
     ]),
   );
-  const pluginOnlyClaude = [...pluginSkillsBy.claude.keys()].filter((n) => !inCodex(n)).sort();
+  // Plugin skills with no Codex form; a loose Codex skill that records itself as that plugin skill counts as one.
+  const codexRefs = new Set([...skills.codex.keys(), ...skills.legacy.keys()].map(refOf).filter(Boolean).map((r) => `${r.plugin}/${r.skill}`));
+  const pluginOnlyClaude = [...new Set(plugins.claude.flatMap((p) => p.skills.filter((s) => !inCodex(s) && !codexRefs.has(`${p.name}/${s}`))))].sort();
   const codexHooks = json(join(home, ".codex/hooks.json"));
   const claudeUser = json(join(home, ".claude.json")) ?? {};
 
@@ -247,6 +147,7 @@ export async function gather({ home = homedir(), platform } = {}) {
       // Count hand-made copies only for skills this profile wants; a folder for a left-out skill is just the owner's own.
       const wantedCount = (s) => plan.rows.filter((r) => r.wanted).reduce((n, r) => n + Object.values(r.copies).filter((v) => v === s).length, 0);
       sync = { missing: count("missing"), outdated: count("outdated"), yours: wantedCount("yours"), notInProfile: count("not in profile"), retired: count("retired"), linked: count("linked"),
+        viaPlugin: count("via plugin"), duplicate: count("duplicate of plugin"),
         // Hand-made copies of a platform skill: workspace-sync leaves them alone, so they can drift from the source.
         yoursNames: plan.rows.filter((r) => r.wanted && Object.values(r.copies).includes("yours")).map((r) => r.name) };
     } catch (error) {
@@ -296,7 +197,7 @@ export async function gather({ home = homedir(), platform } = {}) {
       codex: tomlTables(codexToml, "mcp_servers").sort(),
     },
     plugins,
-    unread: claudeFound.unread,
+    unread: loaded.unread,
   };
 }
 
@@ -371,11 +272,12 @@ export function rate(f) {
   else if (!f.platform) ratings[11] = r("weak", `Profile ${f.profile}, but no platform checkout found`, "Run workspace-sync --write from a platform checkout");
   else if (sync?.error) ratings[11] = r("weak", `Profile ${f.profile}; sync check failed: ${sync.error}`, "Pull platform and run workspace-sync");
   else {
-    const gaps = sync.missing + sync.outdated + sync.notInProfile + sync.retired + sync.yours + skills.drift.length;
+    const gaps = sync.missing + sync.outdated + sync.notInProfile + sync.retired + sync.yours + sync.duplicate + skills.drift.length;
+    const via = sync.viaPlugin ? `; ${sync.viaPlugin} via plugin` : "";
     const yours = sync.yoursNames.length ? ` (hand-made copies: ${list(sync.yoursNames)})` : "";
     ratings[11] = gaps
-      ? r("weak", `Profile ${f.profile}: ${sync.missing} missing, ${sync.outdated} outdated, ${sync.yours} hand-made${yours}, ${sync.notInProfile} not in profile, ${sync.retired} retired, ${skills.drift.length} drifted`, "Run workspace-sync --write (--force replaces hand-made copies, --prune removes copies outside the profile)")
-      : r("good", `Profile ${f.profile}: every skill current, no drift`);
+      ? r("weak", `Profile ${f.profile}: ${sync.missing} missing, ${sync.outdated} outdated, ${sync.yours} hand-made${yours}, ${sync.duplicate} duplicate of plugin, ${sync.notInProfile} not in profile, ${sync.retired} retired, ${skills.drift.length} drifted${via}`, "Run workspace-sync --write (--force replaces hand-made copies, --prune removes copies outside the profile or duplicating a plugin)")
+      : r("good", `Profile ${f.profile}: every skill current, no drift${via}`);
   }
 
   return f.slots.map((s) => ({ ...s, ...(ratings[s.n] ?? r("judge", "", s.check ? `Check: ${s.check}` : "Rate it with its check in standards/ai-workspace.md")) }));

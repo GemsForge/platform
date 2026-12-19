@@ -15,7 +15,11 @@
  *   enter a repository.
  * - Copies carry the installer's "managed" note. A same-named skill without the note is the owner's own: it is reported as
  *   `yours` and left alone unless --force.
- * - --prune removes managed copies that the profile no longer includes, or whose source is gone (`retired`). Nothing else
+ * - A skill that a loaded plugin already ships (`metadata: plugin: gemsforge/email` in its front matter: plugin name, then
+ *   the skill's name inside it) is `via plugin` for that tool and not written there; the other tool still gets it unless one
+ *   of its plugins ships it too. Plugins are found as workspace-doctor finds them: the desktop app's signed-in account,
+ *   plugins enabled in Claude Code, and Codex's config. A managed copy beside the plugin is a `duplicate of plugin`.
+ * - --prune removes managed copies that the profile no longer includes, that duplicate a plugin, or whose source is gone (`retired`). Nothing else
  *   is ever deleted, except stale files inside a managed copy that is being updated. A copy that is a link into the
  *   platform's own skills/ is never written to.
  *
@@ -26,6 +30,7 @@ import { homedir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { listFiles, markManaged, readBlock } from "./install.mjs";
+import { loadedPlugins, pluginProvides, skillPlugin } from "../skills/workspace-doctor/scripts/plugins.mjs";
 
 const platformRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -33,6 +38,8 @@ const platformRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const LAYERS = ["core", "general", "engine", "brand"];
 /** Where each tool reads user-level skills: Claude Code, then Codex. */
 export const USER_SKILL_DIRS = [".claude/skills", ".agents/skills"];
+/** Which tool reads each folder, to match the plugins that tool loads. */
+const TOOL_OF = { ".claude/skills": "claude", ".agents/skills": "codex" };
 /** This computer's profile choice, relative to the home folder. */
 export const MACHINE_FILE = ".gemsforge/machine.json";
 /** Machine-only skills, relative to the home folder. */
@@ -90,13 +97,15 @@ export function listSkills(home, root = platformRoot) {
   const skills = new Map();
   for (const name of skillDirs(join(root, "skills"))) {
     const dir = join(root, "skills", name);
-    const layer = skillLayer(readFileSync(join(dir, "SKILL.md"), "utf8"));
-    skills.set(name, { name, layer, source: "platform", dir, version, label: (rel) => `skills/${name}/${rel}` });
+    const text = readFileSync(join(dir, "SKILL.md"), "utf8");
+    const layer = skillLayer(text);
+    skills.set(name, { name, layer, plugin: skillPlugin(text), source: "platform", dir, version, label: (rel) => `skills/${name}/${rel}` });
   }
   for (const name of skillDirs(join(home, LOCAL_SKILLS))) {
     const dir = join(home, LOCAL_SKILLS, name);
-    const layer = skillLayer(readFileSync(join(dir, "SKILL.md"), "utf8"));
-    skills.set(name, { name, layer, source: "local", dir, version: "local", label: (rel) => `~/${LOCAL_SKILLS}/${name}/${rel}` });
+    const text = readFileSync(join(dir, "SKILL.md"), "utf8");
+    const layer = skillLayer(text);
+    skills.set(name, { name, layer, plugin: skillPlugin(text), source: "local", dir, version: "local", label: (rel) => `~/${LOCAL_SKILLS}/${name}/${rel}` });
   }
   return [...skills.values()];
 }
@@ -128,10 +137,12 @@ function copyStatus(target, files) {
  * Works out what a sync would do, without writing.
  * Returns { profile, rows: [{ name, layer, source, wanted, copies: { [dir]: status } }], skipped, writes, removals }.
  * Statuses: current, missing, outdated, yours (same name, not installed by this script), linked (a link into the
- * platform's skills/), not in profile, retired (a managed copy whose source is gone). `skipped` names the skills outside
+ * platform's skills/), via plugin (a loaded plugin ships it, so no copy is written), duplicate of plugin (a managed copy
+ * beside that plugin), not in profile, retired (a managed copy whose source is gone).
+ * `plugins` defaults to the plugins found on this computer ({ claude, codex } lists from workspace-doctor). `skipped` names the skills outside
  * the profile that have no copy here.
  */
-export function planSync({ home = homedir(), profile, root = platformRoot, prune = false, force = false } = {}) {
+export function planSync({ home = homedir(), profile, root = platformRoot, prune = false, force = false, plugins = loadedPlugins(home) } = {}) {
   const rows = [];
   const writes = [];
   const removals = [];
@@ -154,13 +165,21 @@ export function planSync({ home = homedir(), profile, root = platformRoot, prune
         copies[dir] = "linked";
         continue;
       }
+      if (pluginProvides(plugins[TOOL_OF[dir]] ?? [], skill.plugin)) {
+        // This tool already loads the skill from a plugin: a copy here would be a second one.
+        const managed = isDir(target) && isManaged(target);
+        copies[dir] = !isDir(target) ? "via plugin" : managed ? "duplicate of plugin" : "yours";
+        if (managed && prune) removals.push(target);
+        continue;
+      }
       const { status, stale } = copyStatus(target, files);
       copies[dir] = status;
       if (status === "current" || (status === "yours" && !force)) continue;
       for (const [rel, content] of files) writes.push({ path: join(target, rel), content });
       for (const rel of stale) removals.push(join(target, rel));
     }
-    if (wanted || Object.keys(copies).length) rows.push({ name: skill.name, layer: skill.layer, source: skill.source, wanted, copies });
+    const plugin = skill.plugin ? `${skill.plugin.plugin}/${skill.plugin.skill}` : null;
+    if (wanted || Object.keys(copies).length) rows.push({ name: skill.name, layer: skill.layer, source: skill.source, plugin, wanted, copies });
     else skipped.push(skill.name);
   }
   // Managed copies whose source is gone (a retired platform skill, or a deleted local skill).
@@ -182,12 +201,12 @@ export function planSync({ home = homedir(), profile, root = platformRoot, prune
 }
 
 /** Runs planSync and, unless dryRun, writes the copies, applies removals and saves the machine profile. */
-export function sync({ home = homedir(), profileName, root = platformRoot, dryRun = true, prune = false, force = false } = {}) {
+export function sync({ home = homedir(), profileName, root = platformRoot, dryRun = true, prune = false, force = false, plugins } = {}) {
   const machine = readMachine(home);
   const name = profileName ?? machine?.profile;
   if (!name) throw new Error("No machine profile yet. Run again with --profile personal or --profile work.");
   const profile = readProfile(name, root);
-  const result = planSync({ home, profile, root, prune, force });
+  const result = planSync({ home, profile, root, prune, force, ...(plugins ? { plugins } : {}) });
   if (dryRun) return { ...result, dryRun, prune };
   for (const { path, content } of result.writes) {
     mkdirSync(dirname(path), { recursive: true });
@@ -217,10 +236,10 @@ export function report({ profile, rows, skipped = [], writes, removals, dryRun, 
     lines.push(`| ${name} | ${r.layer} | ${USER_SKILL_DIRS.map((d) => r.copies[d] ?? "-").join(" | ")} |`);
   }
   const count = (s) => rows.reduce((n, r) => n + Object.values(r.copies).filter((v) => v === s).length, 0);
-  lines.push("", `**Summary:** ${count("missing")} missing, ${count("outdated")} outdated, ${count("yours")} yours, ${count("not in profile")} not in profile, ${count("retired")} retired.`);
+  lines.push("", `**Summary:** ${count("missing")} missing, ${count("outdated")} outdated, ${count("yours")} yours, ${count("via plugin")} via plugin, ${count("duplicate of plugin")} duplicate of plugin, ${count("not in profile")} not in profile, ${count("retired")} retired.`);
   if (skipped.length) lines.push(`**Left out by this profile:** ${skipped.length} skill(s).`);
   if (dryRun && (writes.length || removals.length)) lines.push("**Next:** run again with `--write` to apply.");
-  if (count("not in profile") + count("retired") && !prune) lines.push("**Remove:** add `--prune` to remove copies outside the profile or retired.");
+  if (count("not in profile") + count("retired") + count("duplicate of plugin") && !prune) lines.push("**Remove:** add `--prune` to remove copies outside the profile, retired, or duplicating a plugin.");
   return lines.join("\n");
 }
 
