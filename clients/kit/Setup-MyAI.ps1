@@ -15,6 +15,8 @@
       To sort.
     - Your rules (AGENTS.md) in the workspace and in Codex's home folder
       (%USERPROFILE%\.codex), so Codex follows them in every chat.
+    - "How my AI helper is set up" in the workspace: where everything lives
+      and how to check or re-run the setup. Codex answers from it.
     - Your 8 job skills in %USERPROFILE%\.agents\skills, where Codex finds them.
 
   Works in Windows PowerShell 5.1 and PowerShell 7.
@@ -165,6 +167,10 @@ Show-Step 3 'Give Codex your rules'
 $rules = Join-Path $KitDir 'AGENTS.md'
 Copy-KitFile $rules (Join-Path $Workspace 'AGENTS.md')
 Copy-KitFile $rules (Join-Path $CodexHome 'AGENTS.md')
+# The setup facts Codex answers from. Kit-owned, like the rules: a newer kit
+# replaces it and keeps the old copy as a backup.
+$SetupGuide = 'How my AI helper is set up.md'
+Copy-KitFile (Join-Path $KitDir $SetupGuide) (Join-Path $Workspace $SetupGuide)
 Show-Done 'Codex has your rules.'
 Write-Host '  In every chat it will use plain words, ask before it changes or sends anything,'
 Write-Host '  and keep your private things private.'

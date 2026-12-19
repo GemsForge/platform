@@ -12,6 +12,8 @@
 #     for Taxes, Home, Real estate, Shop, Content, Personal and To sort.
 #   - Your rules (AGENTS.md) in the workspace and in Codex's home folder
 #     (~/.codex), so Codex follows them in every chat.
+#   - "How my AI helper is set up" in the workspace: where everything lives
+#     and how to check or re-run the setup. Codex answers from it.
 #   - Your 8 job skills in ~/.agents/skills, where Codex finds them.
 #   - A starter project in My AI Workspace/Projects (added only when missing).
 #
@@ -170,6 +172,10 @@ echo "  This is the one folder Codex works in. Find it in Finder under your name
 show_step 3 "Give Codex your rules"
 copy_kit_file "$KIT_DIR/AGENTS.md" "$WORKSPACE/AGENTS.md"
 copy_kit_file "$KIT_DIR/AGENTS.md" "$HOME_DIR/.codex/AGENTS.md"
+# The setup facts Codex answers from. Kit-owned, like the rules: a newer kit
+# replaces it and keeps the old copy as a backup.
+SETUP_GUIDE="How my AI helper is set up.md"
+copy_kit_file "$KIT_DIR/$SETUP_GUIDE" "$WORKSPACE/$SETUP_GUIDE"
 show_done "Codex has your rules."
 echo "  In every chat it will use plain words, ask before it changes or sends anything,"
 echo "  and keep your private things private."
