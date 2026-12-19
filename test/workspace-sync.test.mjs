@@ -1,0 +1,118 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { LAYERS, MACHINE_FILE, readProfile, report, skillLayer, sync } from "../scripts/workspace-sync.mjs";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const freshHome = () => mkdtempSync(join(tmpdir(), "gf-sync-home-"));
+const statuses = (result, name) => result.rows.find((r) => r.name === name)?.copies ?? {};
+
+test("skillLayer reads metadata.layer and treats a missing or unknown layer as brand", () => {
+  assert.equal(skillLayer("---\nname: a\ndescription: b\nmetadata:\n  layer: core\n---\n"), "core");
+  assert.equal(skillLayer("---\nname: a\nmetadata:\n  author: x\n  layer: \"general\"\n---\n"), "general");
+  assert.equal(skillLayer("---\nname: a\ndescription: b\n---\n"), "brand");
+  assert.equal(skillLayer("---\nname: a\nmetadata:\n  layer: everyone\n---\n"), "brand");
+  assert.equal(skillLayer("no front matter"), "brand");
+});
+
+test("every platform skill names a known layer", () => {
+  for (const name of readdirSync(join(root, "skills"))) {
+    const text = readFileSync(join(root, "skills", name, "SKILL.md"), "utf8");
+    assert.match(text, /\nmetadata:\n {2}layer: [a-z]+\n/, `${name} has no metadata.layer`);
+    assert.ok(LAYERS.includes(skillLayer(text)), name);
+  }
+});
+
+test("the work profile is brand-free and names nothing but its layers", () => {
+  const work = readProfile("work", root);
+  assert.deepEqual(Object.keys(work).sort(), ["layers", "name"]);
+  assert.ok(!work.layers.includes("brand") && !work.layers.includes("engine"));
+  const result = sync({ home: freshHome(), profileName: "work", root });
+  const names = result.rows.filter((r) => r.wanted).map((r) => r.name);
+  assert.ok(!names.some((n) => n.startsWith("gemsforge-")), names.join(", "));
+  assert.ok(!names.includes("session-wrap"));
+  assert.ok(result.writes.every((w) => !/gemsforge-|session-wrap/.test(w.path)));
+});
+
+test("dry run is the default and writes nothing", () => {
+  const home = freshHome();
+  const result = sync({ home, profileName: "personal", root });
+  assert.equal(result.dryRun, true);
+  assert.ok(result.writes.length > 0);
+  assert.deepEqual(readdirSync(home), []);
+  assert.equal(statuses(result, "refine-story")[".claude/skills"], "missing");
+  assert.match(report(result), /--write/);
+});
+
+test("--write installs both folders, saves the profile, and a second run changes nothing", () => {
+  const home = freshHome();
+  sync({ home, profileName: "personal", root, dryRun: false });
+  for (const dir of [".claude/skills", ".agents/skills"]) {
+    const text = readFileSync(join(home, dir, "refine-story/SKILL.md"), "utf8");
+    assert.match(text, /Managed by GemsForge\/platform/);
+  }
+  assert.equal(JSON.parse(readFileSync(join(home, MACHINE_FILE), "utf8")).profile, "personal");
+  const again = sync({ home, root });
+  assert.equal(again.writes.length, 0);
+  assert.equal(again.removals.length, 0);
+  assert.equal(statuses(again, "refine-story")[".agents/skills"], "current");
+});
+
+test("no profile anywhere is an error, not a guess", () => {
+  assert.throws(() => sync({ home: freshHome(), root }), /--profile personal or --profile work/);
+  assert.throws(() => sync({ home: freshHome(), profileName: "nope", root }), /No profile "nope"/);
+});
+
+test("an edited managed copy is outdated, and a stale file in it is removed on write", () => {
+  const home = freshHome();
+  sync({ home, profileName: "personal", root, dryRun: false });
+  const dir = join(home, ".claude/skills/refine-story");
+  writeFileSync(join(dir, "SKILL.md"), `${readFileSync(join(dir, "SKILL.md"), "utf8")}\nlocal edit\n`);
+  writeFileSync(join(dir, "old.md"), "stale");
+  assert.equal(statuses(sync({ home, root }), "refine-story")[".claude/skills"], "outdated");
+  sync({ home, root, dryRun: false });
+  assert.ok(!existsSync(join(dir, "old.md")));
+  assert.equal(statuses(sync({ home, root }), "refine-story")[".claude/skills"], "current");
+});
+
+test("a same-named skill the owner made is left alone unless --force", () => {
+  const home = freshHome();
+  const dir = join(home, ".agents/skills/refine-story");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "SKILL.md"), "---\nname: refine-story\n---\nmine\n");
+  const result = sync({ home, profileName: "personal", root, dryRun: false });
+  assert.equal(statuses(result, "refine-story")[".agents/skills"], "yours");
+  assert.equal(readFileSync(join(dir, "SKILL.md"), "utf8"), "---\nname: refine-story\n---\nmine\n");
+  sync({ home, root, dryRun: false, force: true });
+  assert.match(readFileSync(join(dir, "SKILL.md"), "utf8"), /Managed by GemsForge/);
+});
+
+test("switching to work reports brand copies, and --prune removes only managed ones", () => {
+  const home = freshHome();
+  sync({ home, profileName: "personal", root, dryRun: false });
+  const mine = join(home, ".claude/skills/my-own");
+  mkdirSync(mine, { recursive: true });
+  writeFileSync(join(mine, "SKILL.md"), "---\nname: my-own\n---\n");
+  const kept = sync({ home, profileName: "work", root, dryRun: false });
+  assert.equal(statuses(kept, "gemsforge-email")[".claude/skills"], "not in profile");
+  assert.ok(existsSync(join(home, ".claude/skills/gemsforge-email")));
+  sync({ home, root, dryRun: false, prune: true });
+  assert.ok(!existsSync(join(home, ".claude/skills/gemsforge-email")));
+  assert.ok(!existsSync(join(home, ".agents/skills/refine-story")));
+  assert.ok(existsSync(join(mine, "SKILL.md")));
+});
+
+test("machine-only skills install on this computer whatever their layer", () => {
+  const home = freshHome();
+  const local = join(home, ".gemsforge/local-skills/team-notes");
+  mkdirSync(local, { recursive: true });
+  writeFileSync(join(local, "SKILL.md"), "---\nname: team-notes\ndescription: x\n---\nBody\n");
+  const result = sync({ home, profileName: "work", root, dryRun: false });
+  const row = result.rows.find((r) => r.name === "team-notes");
+  assert.equal(row.source, "local");
+  assert.equal(row.wanted, true);
+  assert.match(readFileSync(join(home, ".agents/skills/team-notes/SKILL.md"), "utf8"), /local-skills\/team-notes/);
+});
