@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -148,4 +148,156 @@ test("the splitter keeps quotes, $( ) and heredocs together", () => {
   assert.ok(hasAttribution("x\nCo-Authored-By: Codex <c@openai.com>"));
   assert.ok(!hasAttribution("Co-Authored-By: Pat <pat@example.test>"));
   assert.ok(isSecretFile("config/.env.production") && !isSecretFile(".env.template"));
+});
+
+// ---- Review fixes (#213) ----
+
+test("removing a secrets file from the repository is never blocked", () => {
+  const { dir, git } = repo();
+  writeFileSync(join(dir, ".env"), "x\n");
+  writeFileSync(join(dir, "server.pem"), "x\n");
+  git("add", "-f", ".env", "server.pem");
+  git("commit", "-q", "-m", "tracked by mistake");
+  allowed("git rm --cached .env && git commit -m 'chore: stop tracking .env'", dir);
+  git("rm", "-q", "server.pem");
+  allowed("git commit -m 'chore: remove the key'", dir);
+  allowed("git commit -am 'chore: remove'", dir);
+});
+
+test("AI attribution: a mention inside a sentence or a human co-author is allowed", () => {
+  const { dir } = repo();
+  for (const msg of ["docs: say the guard blocks co-authored-by: claude trailers", "feat(guard): block the 🤖 footer", "Co-Authored-By: Ai Nguyen <ai@example.com>", "fix: cursor position in the editor"]) {
+    allowed(`git commit -m "${msg}"`, dir);
+  }
+  allowed(`gh issue edit 212 --body "- The guard blocks a 🤖 line and Generated with Claude Code footers."`, dir);
+  blocked(`git commit --trailer=Co-authored-by=Claude -m x`, dir, /AI attribution/);
+  blocked(`git commit -m"x" -m"Co-Authored-By: Codex <codex@openai.com>"`, dir, /AI attribution/);
+});
+
+test("AI attribution: gh comments, reviews and merge messages are checked too, also behind a variable or env", () => {
+  const { dir } = repo();
+  for (const cmd of [`gh pr comment 1 --body "${COAUTHOR}"`, `gh issue comment 1 -b "🤖 Generated with Claude Code"`, `gh pr review 1 --approve --body "${COAUTHOR}"`, `gh pr merge 1 --squash --body "${COAUTHOR}"`, `GH_REPO=a/b gh pr create --title t --body "🤖 x"`, `env GH_REPO=a/b gh pr edit 1 --body "${COAUTHOR}"`]) {
+    blocked(cmd, dir, /AI attribution/);
+  }
+  blocked("command git commit -m x", repo("main").dir, /git commit on main/);
+  blocked("env GIT_EDITOR=true git commit -m x", repo("main").dir, /git commit on main/);
+});
+
+test("main branches: checkout - and checkout of a path don't fool the branch tracking", () => {
+  allowed("git checkout main && git pull --ff-only && git checkout - && git commit -m x", repo().dir);
+  const { dir, git } = repo("main");
+  writeFileSync(join(dir, "app.js"), "x\n");
+  blocked("git checkout . && git commit -m x", dir, /git commit on main/);
+  blocked("git checkout app.js && git commit -m x", dir, /git commit on main/);
+  git("checkout", "-q", "-b", "feat/a");
+  git("checkout", "-q", "main");
+  blocked("git checkout feat/a && git checkout - && git commit -m x", dir, /git commit on main/);
+});
+
+test("secrets: a folder named to git add is looked inside; a parser named id_rsa_* is not a key", () => {
+  const { dir } = repo();
+  mkdirSync(join(dir, "config"));
+  writeFileSync(join(dir, "config", ".env"), "x\n");
+  blocked("git add config && git commit -m x", dir, /\.env, a secrets file/);
+  const other = repo();
+  mkdirSync(join(other.dir, "src"));
+  writeFileSync(join(other.dir, "src", "id_rsa_parser.go"), "x\n");
+  allowed("git add src && git commit -m x", other.dir);
+});
+
+test("main branches: a push target from $( ) or @ is the current branch", () => {
+  const { dir } = repo("main");
+  for (const cmd of ["git push origin $(git branch --show-current)", 'git push origin "$(git rev-parse --abbrev-ref HEAD)"', "git push origin @"]) blocked(cmd, dir, /git push to main/);
+  allowed("git push origin $(git branch --show-current)", repo().dir);
+});
+
+// ---- Wiping (owner, 18 Dec 2026: "block wiping my home folder or repos") ----
+
+/** A fake home with tool folders, a Drive root, repositories and a linked worktree. Temp exemptions are off. */
+function fakeHome() {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "gf-guard-home-")));
+  for (const d of [".claude/skills/x", ".codex", ".agents", ".gemsforge", "Library/CloudStorage/GoogleDrive-a@example.com/My Drive/Projects/p", "code/notes", "scratch/samples"]) mkdirSync(join(home, d), { recursive: true });
+  const r = join(home, "code", "app");
+  mkdirSync(join(r, "src"), { recursive: true });
+  const git = (...args) => execFileSync("git", ["-C", r, "-c", "user.name=t", "-c", "user.email=t@example.test", ...args], { stdio: "ignore" });
+  git("init", "-q", "-b", "main");
+  git("commit", "-q", "--allow-empty", "-m", "init");
+  git("worktree", "add", "-q", join(home, "wt", "feature"), "-b", "feat/x");
+  symlinkSync(join(home, "code"), join(home, "code-link"));
+  return { home, repo: r, opts: { home, temp: [] } };
+}
+const wipeBlocked = (command, dir, opts, pattern) => assert.match(check(command, dir, opts)?.reason ?? "allowed", pattern, command);
+const wipeAllowed = (command, dir, opts) => assert.equal(check(command, dir, opts), null, command);
+
+test("wiping: the home folder, system folders, Drive roots and tool folders are blocked", () => {
+  const { home, opts } = fakeHome();
+  for (const [cmd, what] of [
+    ["rm -rf ~", /the home folder/],
+    ["rm -rf $HOME/", /the home folder/],
+    ['rm -rf "${HOME}"', /the home folder/],
+    ["rm -rf ~/*", /the home folder/],
+    ["rm -fr ~/.claude", /~\/\.claude/],
+    ["rm -r -f ~/.codex", /~\/\.codex/],
+    ["rm --recursive --force ~/.agents ~/.gemsforge", /~\/\.agents/],
+    ["sudo rm -rf /", /the whole disk/],
+    ["rm -rf /*", /the whole disk/],
+    ["rm -rf /usr", /top-level system folder/],
+    ["rm -rf ~/Library", /CloudStorage/],
+    ["rm -rf ~/Library/CloudStorage", /CloudStorage/],
+    ["rm -rf ~/Library/CloudStorage/GoogleDrive-a@example.com", /Google Drive root/],
+    ['rm -rf "$HOME/Library/CloudStorage/GoogleDrive-a@example.com/My Drive"', /Google Drive root/],
+    ["find ~ -delete", /the home folder/],
+    ["find ~/.claude -type f -delete", /~\/\.claude/],
+    ["find ~ -exec rm -rf {} +", /the home folder/],
+    ["cd ~ && rm -rf .", /the home folder/],
+    ["cd ~/code/app/src && rm -rf ../../..", /the home folder/],
+  ]) wipeBlocked(cmd, join(home, "scratch"), opts, what);
+});
+
+test("wiping: a repository root, its .git folder and a folder of repositories are blocked, links resolved", () => {
+  const { home, repo: r, opts } = fakeHome();
+  for (const [cmd, dir, what] of [
+    ["rm -rf code/app", home, /a git repository/],
+    ["rm -rf ./app/", join(home, "code"), /a git repository/],
+    ["rm -rf .git", r, /a \.git folder/],
+    ["rm -rf .", r, /a git repository/],
+    ["rm -rf ..", join(r, "src"), /a git repository/],
+    ["rm -rf ~/code", home, /folder holding git repositories/],
+    ["rm -rf ~/code-link/", home, /folder holding git repositories/],
+    ["rm -rf ~/code-link/app", home, /a git repository/],
+    ["git clean -fdx", r, /git clean -x at a repository root/],
+    ["git clean -xdf :/", join(r, "src"), /git clean -x/],
+    [`git -C ${r} clean -f -d -X`, home, /git clean -x/],
+  ]) wipeBlocked(cmd, dir, opts, what);
+});
+
+test("wiping: worktrees, samples, scratch folders, build output and files inside a repository are the agent's call", () => {
+  const { home, repo: r, opts } = fakeHome();
+  for (const [cmd, dir] of [
+    ["rm -rf ~/wt/feature", home],
+    [`git worktree remove ${join(home, "wt", "feature")}`, r],
+    ["rm -rf ~/scratch/samples ~/scratch", home],
+    ["rm -rf ~/.claude/skills/x", home],
+    ["rm -rf ~/Library/CloudStorage/GoogleDrive-a@example.com/My\\ Drive/Projects/p", home],
+    ["rm -rf src node_modules dist", r],
+    ["rm -rf ~/code-link", home],
+    ["rm -rf ~/code/notes", home],
+    ["rm ~/.claude/settings.json", home],
+    ["find . -name '*.log' -delete", r],
+    ["find ~ -name .DS_Store -delete", home],
+    ["find . -type d -name node_modules -exec rm -rf {} +", r],
+    ["git clean -fd", r],
+    ["git clean -fdx src", r],
+    ["git clean -ndx", r],
+    ["rm -rf $SOME_UNSET_VAR_FOR_TEST/x", home],
+    ["rm -rf *.log", r],
+  ]) wipeAllowed(cmd, dir, opts);
+});
+
+test("wiping: a repository inside a temporary folder is the agent's call; the temp root itself is not", () => {
+  const { home, repo: r } = fakeHome();
+  const opts = { home, temp: [join(home, "code")] };
+  wipeAllowed("rm -rf app", join(home, "code"), opts);
+  wipeAllowed("git clean -fdx", r, opts);
+  wipeBlocked("rm -rf ~", r, opts, /the home folder/);
 });

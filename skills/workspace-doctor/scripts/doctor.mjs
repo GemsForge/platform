@@ -83,7 +83,7 @@ const CODEX_APPROVAL = ["untrusted", "on-failure", "on-request", "never"];
 const CLAUDE_MODES = ["default", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"];
 const hookEvents = (config) => Object.keys(config?.hooks ?? {}).filter((k) => (config.hooks[k] ?? []).length);
 /** The must-nevers the guard hook enforces (#212), named in the slot 6 row. */
-export const MUST_NEVERS = ["commits and pushes to staging, master or main", "AI attribution in commits and PRs", "committing secrets files"];
+export const MUST_NEVERS = ["commits and pushes to staging, master or main", "AI attribution in commits and PRs", "committing secrets files", "wiping the home folder, Drive, tool folders or repositories"];
 /** Where workspace-sync installs the guard hook, relative to the home folder. */
 const GUARD_SCRIPT = ".gemsforge/hooks/guard.mjs";
 /** True when a settings object runs the installed guard before shell calls. */
