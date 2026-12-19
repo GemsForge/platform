@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { TOOL_MATCHER } from "../scripts/hooks/guard.mjs";
-import { ASK_RULES, CLAUDE_SETTINGS, CODEX_CONFIG, CODEX_HOOKS, CODEX_PROFILE_BLOCK, CODEX_RULES, CODEX_RULES_TEXT, mergeCodexConfig, GUARD_TARGET, LAYERS, MACHINE_FILE, planSettings, readProfile, report, skillLayer, sync } from "../scripts/workspace-sync.mjs";
+import { ASK_RULES, CLAUDE_SETTINGS, CODEX_CONFIG, CODEX_HOOKS, CODEX_PROFILE_BLOCK, CODEX_RULES, CODEX_RULES_TEXT, mergeCodexConfig, GUARD_TARGET, LAYERS, listSkills, MACHINE_FILE, planSettings, planSync, PLUGIN_SKILLS, pluginRootOf, readMachine, readProfile, report, skillLayer, sync } from "../scripts/workspace-sync.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const freshHome = () => mkdtempSync(join(tmpdir(), "gf-sync-home-"));
@@ -470,4 +470,76 @@ test("the owner's addresses are saved in machine.json with --write only, cleaned
   // A typo later keeps the saved list.
   assert.throws(() => sync({ home, root, dryRun: false, selfEmails: ["typo"] }));
   assert.deepEqual(readJson(join(home, MACHINE_FILE)).selfEmails, ["me@example.com"]);
+});
+
+/** A gemsforge-plugin checkout with some of PLUGIN_SKILLS, each with a reference file. */
+function pluginCheckout(names = ["dashboard", "studio"]) {
+  const dir = mkdtempSync(join(tmpdir(), "gf-plugin-checkout-"));
+  mkdirSync(join(dir, ".claude-plugin"));
+  writeFileSync(join(dir, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "gemsforge" }));
+  for (const n of names) {
+    mkdirSync(join(dir, "skills", n, "references"), { recursive: true });
+    writeFileSync(join(dir, "skills", n, "SKILL.md"), `---\nname: ${n}\ndescription: x\n---\n\n# ${n}\n`);
+    writeFileSync(join(dir, "skills", n, "references", "notes.md"), "notes\n");
+  }
+  return dir;
+}
+const GEMSFORGE_LOADED = { claude: [{ name: "gemsforge", sources: ["desktop app"], skills: Object.keys(PLUGIN_SKILLS.skills) }], codex: [] };
+
+test("plugin skills: Codex gets a managed copy from the gemsforge-plugin checkout; Claude Code keeps the plugin's (#222)", () => {
+  const home = mkdtempSync(join(tmpdir(), "gf-sync-plugin-"));
+  const checkout = pluginCheckout();
+  const result = sync({ home, profileName: "personal", root, dryRun: false, plugins: GEMSFORGE_LOADED, pluginRoot: checkout });
+  for (const n of ["dashboard", "studio"]) {
+    const row = result.rows.find((r) => r.name === n);
+    assert.equal(row.source, "gemsforge-plugin");
+    assert.deepEqual(row.copies, { ".claude/skills": "via plugin", ".agents/skills": "missing" });
+    assert.ok(!existsSync(join(home, ".claude/skills", n)), "no Claude Code duplicate");
+    const text = readFileSync(join(home, ".agents/skills", n, "SKILL.md"), "utf8");
+    assert.match(text, /Managed by GemsForge\/platform gemsforge-plugin \(GemsForge\/gemsforge-plugin skills\/[a-z-]+\/SKILL\.md\)/);
+    assert.ok(existsSync(join(home, ".agents/skills", n, "references", "notes.md")));
+  }
+  assert.equal(readMachine(home).pluginRoot, checkout, "the checkout is remembered");
+  assert.equal(pluginRootOf(home, root), checkout);
+  // A later run reads the saved checkout and finds everything current.
+  const again = planSync({ home, profile: readProfile("personal", root), root, plugins: GEMSFORGE_LOADED });
+  assert.deepEqual(again.rows.find((r) => r.name === "studio").copies, { ".claude/skills": "via plugin", ".agents/skills": "current" });
+  assert.match(report(sync({ home, root, plugins: GEMSFORGE_LOADED })), /studio \(from gemsforge-plugin\) \| brand \| via plugin \| current/);
+});
+
+test("plugin skills: without the plugin in Claude Code, both tools get a copy; the work profile gets none", () => {
+  const checkout = pluginCheckout();
+  const home = mkdtempSync(join(tmpdir(), "gf-sync-plugin-none-"));
+  sync({ home, profileName: "personal", root, dryRun: false, plugins: { claude: [], codex: [] }, pluginRoot: checkout });
+  for (const dir of [".claude/skills", ".agents/skills"]) assert.ok(existsSync(join(home, dir, "dashboard/SKILL.md")), dir);
+  const work = mkdtempSync(join(tmpdir(), "gf-sync-plugin-work-"));
+  const result = sync({ home: work, profileName: "work", root, dryRun: false, plugins: { claude: [], codex: [] }, pluginRoot: checkout });
+  for (const n of Object.keys(PLUGIN_SKILLS.skills)) {
+    assert.ok(!existsSync(join(work, ".agents/skills", n)), n);
+    assert.ok(!existsSync(join(work, ".claude/skills", n)), n);
+  }
+  assert.deepEqual(result.pluginCheckout.wanted, [], "brand: left out of the work profile");
+});
+
+test("plugin skills: with no checkout they're reported and skipped, and their copies are never retired", () => {
+  const home = mkdtempSync(join(tmpdir(), "gf-sync-plugin-gone-"));
+  const checkout = pluginCheckout();
+  sync({ home, profileName: "personal", root, dryRun: false, plugins: GEMSFORGE_LOADED, pluginRoot: checkout });
+  rmSync(checkout, { recursive: true });
+  const result = sync({ home, root, prune: true, plugins: GEMSFORGE_LOADED });
+  assert.equal(result.pluginCheckout.found, false);
+  assert.ok(!result.removals.some((p) => /\/(dashboard|studio)$/.test(p)), "nothing of theirs is removed");
+  assert.ok(!result.rows.some((r) => r.source === "gone"));
+  assert.match(report(result), /\*\*gemsforge-plugin:\*\* no checkout at .*so 6 plugin skill\(s\) for Codex were skipped\. Clone GemsForge\/gemsforge-plugin there, or pass --plugin-root\./);
+});
+
+test("plugin skills: only PLUGIN_SKILLS come from the checkout, and local skills win on a name clash", () => {
+  const home = mkdtempSync(join(tmpdir(), "gf-sync-plugin-clash-"));
+  const checkout = pluginCheckout(["studio", "email"]);
+  mkdirSync(join(home, ".gemsforge/local-skills/studio"), { recursive: true });
+  writeFileSync(join(home, ".gemsforge/local-skills/studio/SKILL.md"), "---\nname: studio\ndescription: mine\n---\n");
+  const skills = listSkills(home, root, checkout);
+  assert.equal(skills.find((s) => s.name === "studio").source, "local");
+  assert.ok(!skills.some((s) => s.name === "email" && s.source === "gemsforge-plugin"), "email isn't on the list");
+  assert.ok(Object.values(PLUGIN_SKILLS.skills).every((l) => l === "brand"));
 });

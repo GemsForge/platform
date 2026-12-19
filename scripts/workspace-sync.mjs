@@ -3,6 +3,7 @@
  * Install the suite's skills at user level on this computer, from GemsForge/platform (#200).
  *
  * Usage: node scripts/workspace-sync.mjs [--profile personal|work] [--write] [--prune] [--force] [--json] [--home <folder>]
+ *        [--plugin-root <gemsforge-plugin checkout>]
  * (--home points at another home folder; tests use it.)
  *
  * - Dry run by default: lists each skill and whether it is current, missing or outdated in ~/.claude/skills (Claude Code)
@@ -13,6 +14,11 @@
  *   one, counts as `brand`, so it never reaches a computer whose profile leaves `brand` out.
  * - Machine-only skills in ~/.gemsforge/local-skills/<name>/ install on this computer whatever their layer, and never
  *   enter a repository.
+ * - GemsForge plugin skills (#222): the skills in PLUGIN_SKILLS come from a GemsForge/gemsforge-plugin checkout, their
+ *   single source (`--plugin-root`, saved as `pluginRoot` in ~/.gemsforge/machine.json; by default `gemsforge-plugin`
+ *   beside the platform checkout). Each records `gemsforge/<skill>` as its plugin form, so Claude Code keeps the plugin's
+ *   copy (`via plugin`) and Codex, which doesn't read the plugin, gets a managed copy. With no checkout they're skipped
+ *   and reported, and their copies are never `retired`. Platform and local skills win on a name clash.
  * - Copies carry the installer's "managed" note. A same-named skill without the note is the owner's own: it is reported as
  *   `yours` and left alone unless --force.
  * - A skill that a loaded plugin already ships (`metadata: plugin: gemsforge/email` in its front matter: plugin name, then
@@ -57,6 +63,15 @@ const TOOL_OF = { ".claude/skills": "claude", ".agents/skills": "codex" };
 export const MACHINE_FILE = ".gemsforge/machine.json";
 /** Machine-only skills, relative to the home folder. */
 export const LOCAL_SKILLS = ".gemsforge/local-skills";
+/**
+ * Skills whose single source is GemsForge/gemsforge-plugin (#222), with their layer. All are brand: they name the
+ * GemsForge look, the owner's artifacts or GemsForge's project keys, so the work profile never gets them.
+ */
+export const PLUGIN_SKILLS = {
+  repo: "GemsForge/gemsforge-plugin",
+  plugin: "gemsforge",
+  skills: { dashboard: "brand", "devwiki-authoring": "brand", "project-notebook": "brand", "rename-chat": "brand", "resolve-chat": "brand", studio: "brand" },
+};
 
 const MANAGED_NOTE = "<!-- Managed by GemsForge/platform";
 
@@ -112,10 +127,37 @@ const samePlace = (a, b) => {
 };
 const skillDirs = (dir) => (isDir(dir) ? readdirSync(dir).filter((n) => existsSync(join(dir, n, "SKILL.md"))).sort() : []);
 
-/** Every skill this computer could get: platform skills, then machine-only skills (which win on a name clash). */
-export function listSkills(home, root = platformRoot) {
+/** Where this computer's gemsforge-plugin checkout is: the saved `pluginRoot`, or `gemsforge-plugin` beside platform. */
+export function pluginRootOf(home, root = platformRoot) {
+  let saved;
+  try {
+    saved = readMachine(home)?.pluginRoot;
+  } catch {
+    saved = undefined;
+  }
+  return typeof saved === "string" && saved ? saved : join(dirname(resolve(root)), "gemsforge-plugin");
+}
+
+/** The PLUGIN_SKILLS found in a gemsforge-plugin checkout: { root, found, skills }. `found` is false with no checkout. */
+export function pluginSource(pluginRoot) {
+  const found = isDir(join(pluginRoot, "skills")) && existsSync(join(pluginRoot, ".claude-plugin/plugin.json"));
+  const skills = [];
+  for (const [name, layer] of Object.entries(PLUGIN_SKILLS.skills)) {
+    const dir = join(pluginRoot, "skills", name);
+    if (!found || !existsSync(join(dir, "SKILL.md"))) continue;
+    skills.push({ name, layer, plugin: { plugin: PLUGIN_SKILLS.plugin, skill: name }, source: "gemsforge-plugin", dir, base: pluginRoot, version: "gemsforge-plugin", label: (rel) => `${PLUGIN_SKILLS.repo} skills/${name}/${rel}` });
+  }
+  return { root: pluginRoot, found, skills };
+}
+
+/**
+ * Every skill this computer could get: GemsForge plugin skills, then platform skills, then machine-only skills (each
+ * later source wins on a name clash).
+ */
+export function listSkills(home, root = platformRoot, pluginRoot = pluginRootOf(home, root)) {
   const { version } = readBlock(root);
   const skills = new Map();
+  for (const skill of pluginSource(pluginRoot).skills) skills.set(skill.name, skill);
   for (const name of skillDirs(join(root, "skills"))) {
     const dir = join(root, "skills", name);
     const text = readFileSync(join(dir, "SKILL.md"), "utf8");
@@ -163,12 +205,13 @@ function copyStatus(target, files) {
  * `plugins` defaults to the plugins found on this computer ({ claude, codex } lists from workspace-doctor). `skipped` names the skills outside
  * the profile that have no copy here.
  */
-export function planSync({ home = homedir(), profile, root = platformRoot, prune = false, force = false, plugins = loadedPlugins(home) } = {}) {
+export function planSync({ home = homedir(), profile, root = platformRoot, prune = false, force = false, plugins = loadedPlugins(home), pluginRoot = pluginRootOf(home, root) } = {}) {
   const rows = [];
   const writes = [];
   const removals = [];
   const skipped = [];
-  const skills = listSkills(home, root);
+  const source = pluginSource(pluginRoot);
+  const skills = listSkills(home, root, pluginRoot);
   for (const skill of skills) {
     const wanted = skill.source === "local" || profile.layers.includes(skill.layer);
     const files = skillFiles(skill);
@@ -182,7 +225,7 @@ export function planSync({ home = homedir(), profile, root = platformRoot, prune
         if (managed && prune) removals.push(target);
         continue;
       }
-      if (isDir(target) && insideRoot(target, root)) {
+      if (isDir(target) && (insideRoot(target, root) || (skill.base && insideRoot(target, skill.base)))) {
         copies[dir] = "linked";
         continue;
       }
@@ -207,8 +250,9 @@ export function planSync({ home = homedir(), profile, root = platformRoot, prune
     if (wanted || Object.keys(copies).length) rows.push({ name: skill.name, layer: skill.layer, source: skill.source, plugin, wanted, copies });
     else skipped.push(skill.name);
   }
-  // Managed copies whose source is gone (a retired platform skill, or a deleted local skill).
-  const known = new Set(skills.map((s) => s.name));
+  // Managed copies whose source is gone (a retired platform skill, or a deleted local skill). A plugin skill whose
+  // checkout is missing isn't gone: it's skipped until the checkout is back.
+  const known = new Set([...skills.map((s) => s.name), ...Object.keys(PLUGIN_SKILLS.skills)]);
   const retired = new Map();
   for (const dir of USER_SKILL_DIRS) {
     const base = join(home, dir);
@@ -222,7 +266,8 @@ export function planSync({ home = homedir(), profile, root = platformRoot, prune
     }
   }
   for (const [name, copies] of retired) rows.push({ name, layer: "-", source: "gone", wanted: false, copies });
-  return { profile, rows, skipped, writes, removals };
+  const pluginCheckout = { root: source.root, found: source.found, skills: source.skills.map((s) => s.name), wanted: Object.entries(PLUGIN_SKILLS.skills).filter(([, l]) => profile.layers.includes(l)).map(([n]) => n) };
+  return { profile, rows, skipped, writes, removals, pluginCheckout };
 }
 
 /** The guard hook's source in platform, and where it is installed on a computer (relative to the home folder). */
@@ -465,12 +510,12 @@ export function planSettings({ home = homedir(), root = platformRoot, selfEmails
 }
 
 /** Runs planSync and, unless dryRun, writes the copies, applies removals and saves the machine profile. */
-export function sync({ home = homedir(), profileName, root = platformRoot, dryRun = true, prune = false, force = false, plugins, selfEmails } = {}) {
+export function sync({ home = homedir(), profileName, root = platformRoot, dryRun = true, prune = false, force = false, plugins, selfEmails, pluginRoot } = {}) {
   const machine = readMachine(home);
   const name = profileName ?? machine?.profile;
   if (!name) throw new Error("No machine profile yet. Run again with --profile personal or --profile work.");
   const profile = readProfile(name, root);
-  const skills = planSync({ home, profile, root, prune, force, ...(plugins ? { plugins } : {}) });
+  const skills = planSync({ home, profile, root, prune, force, ...(plugins ? { plugins } : {}), ...(pluginRoot ? { pluginRoot: resolve(pluginRoot) } : {}) });
   // The owner's addresses: all must read cleanly, or nothing changes (the saved list stays). Values are never echoed.
   let emails;
   if (selfEmails) {
@@ -492,7 +537,7 @@ export function sync({ home = homedir(), profileName, root = platformRoot, dryRu
     if (isDir(path)) rmSync(path, { recursive: true });
     else if (existsSync(path)) unlinkSync(path);
   }
-  const next = { ...machine, profile: name, platform: root, ...(emails ? { selfEmails: emails } : {}) };
+  const next = { ...machine, profile: name, platform: root, ...(emails ? { selfEmails: emails } : {}), ...(pluginRoot ? { pluginRoot: resolve(pluginRoot) } : {}) };
   if (JSON.stringify(next) !== JSON.stringify(machine)) {
     mkdirSync(join(home, dirname(MACHINE_FILE)), { recursive: true });
     writeFileSync(join(home, MACHINE_FILE), `${JSON.stringify(next, null, 2)}\n`);
@@ -501,7 +546,7 @@ export function sync({ home = homedir(), profileName, root = platformRoot, dryRu
 }
 
 /** A short Markdown report: one row per skill, then a summary line. */
-export function report({ profile, rows, skipped = [], settings = [], writes, removals, dryRun, prune = false }) {
+export function report({ profile, rows, skipped = [], settings = [], writes, removals, dryRun, prune = false, pluginCheckout }) {
   const lines = [
     `**Profile:** ${profile.name} (${profile.layers.join(", ")}) · ${dryRun ? "dry run, nothing written" : "written"}`,
     "",
@@ -509,12 +554,15 @@ export function report({ profile, rows, skipped = [], settings = [], writes, rem
     "|---|---|---|---|",
   ];
   for (const r of rows) {
-    const name = r.source === "local" ? `${r.name} (this computer only)` : r.name;
+    const name = r.source === "local" ? `${r.name} (this computer only)` : r.source === "gemsforge-plugin" ? `${r.name} (from gemsforge-plugin)` : r.name;
     lines.push(`| ${name} | ${r.layer} | ${USER_SKILL_DIRS.map((d) => r.copies[d] ?? "-").join(" | ")} |`);
   }
   const count = (s) => rows.reduce((n, r) => n + Object.values(r.copies).filter((v) => v === s).length, 0);
   lines.push("", `**Summary:** ${count("missing")} missing, ${count("outdated")} outdated, ${count("yours")} yours, ${count("yours, also in plugin")} yours and also in a plugin (remove by hand), ${count("via plugin")} via plugin, ${count("duplicate of plugin")} duplicate of plugin, ${count("not in profile")} not in profile, ${count("retired")} retired.`);
   if (skipped.length) lines.push(`**Left out by this profile:** ${skipped.length} skill(s).`);
+  if (pluginCheckout && !pluginCheckout.found && pluginCheckout.wanted.length) {
+    lines.push(`**gemsforge-plugin:** no checkout at ${pluginCheckout.root}, so ${pluginCheckout.wanted.length} plugin skill(s) for Codex were skipped. Clone ${PLUGIN_SKILLS.repo} there, or pass --plugin-root.`);
+  }
   if (settings.length) {
     lines.push("", "| Setting | File | Status |", "|---|---|---|");
     for (const r of settings) lines.push(`| ${r.item}${r.count ? ` (${r.count})` : ""} | ${r.file} | ${r.status}${r.note ? `: ${r.note}` : ""} |`);
@@ -549,10 +597,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       dryRun: !args.includes("--write"),
       prune: args.includes("--prune"),
       force: args.includes("--force"),
+      pluginRoot: valueOf("--plugin-root"),
     });
     if (args.includes("--json")) {
-      const { profile, rows, skipped, settings, dryRun, writes, removals } = result;
-      console.log(JSON.stringify({ profile, rows, skipped: skipped.length, settings, dryRun, writes: writes.length, removals: removals.length }, null, 2));
+      const { profile, rows, skipped, settings, dryRun, writes, removals, pluginCheckout } = result;
+      console.log(JSON.stringify({ profile, rows, skipped: skipped.length, settings, dryRun, writes: writes.length, removals: removals.length, pluginCheckout }, null, 2));
     } else console.log(report(result));
   } catch (error) {
     console.error(error.message);
