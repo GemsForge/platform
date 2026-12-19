@@ -38,7 +38,7 @@ flowchart LR
 
 4. **Write 2–3 test prompts** in `skill-creator`'s case-folder layout: `evals/<case-name>/prompt.md`, `case.yaml` and `graders/01-expected-output.md`. Use prompts the owner would really type, including one where the skill must say no or stop.
 5. **Save it:** for platform, open a story and PR into `staging` (the shared rules apply). For a machine-only skill, write the folder directly. On a `work` profile, always machine-only: no employer details ever reach a repository.
-6. **Add the Notion row:** on a personal profile only, one row in the AI Agents hub, in **Dev Engine skills** for `engine` and `core`, or **Business skills** for `brand` and `general`. Fill Skill name and Description, and link the `SKILL.md` on GitHub, which wins over the page. Skip this step on a `work` profile.
+6. **Add the Notion row:** on a personal profile only, one row in the AI Agents hub, in **Dev Engine skills** for `engine` and `core`, or **Business skills** for `brand` and `general`. Fill Skill name and Description, and link the `SKILL.md` on GitHub (machine-only: its folder); the file wins. Skip this step on a `work` profile.
 7. **Sync it:** run `node scripts/workspace-sync.mjs` from the platform checkout and show the dry run. Run it with `--write` once the PR has merged (or straight away for a machine-only skill).
 
 ## Rules
