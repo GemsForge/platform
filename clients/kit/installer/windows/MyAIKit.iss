@@ -8,12 +8,12 @@
 ; Per-user install: no admin prompt. Uninstalling removes only the kit copy
 ; above, never the workspace, the rules or the skills (those are the client's).
 ;
-; Build: iscc /DAppVersion=1.0.0 MyAIKit.iss  (the CI workflow passes the version)
+; Build: iscc /DAppVersion=<the number in clients\kit\VERSION> MyAIKit.iss  (the CI workflow passes it)
 ; Output: ..\..\..\..\dist\client-kit\GemsForge-My-AI-Kit-Setup.exe
 ; Unsigned by owner decision (16 Dec 2026, story GemsForge/platform#162).
 
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #error Pass the kit version: iscc /DAppVersion=<the number in clients\kit\VERSION> MyAIKit.iss
 #endif
 #define KitDir "..\.."
 

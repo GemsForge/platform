@@ -57,6 +57,8 @@ jobs:
             $skills = @(Get-ChildItem (Join-Path $env:USERPROFILE '.agents\skills') -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') })
             $want = @(Get-ChildItem 'clients\kit\codex\.agents\skills' -Directory).Count
             if ($skills.Count -ne $want) { throw "Expected $want skills, found $($skills.Count)" }
+            $kitVersion = (Get-Content -LiteralPath clients\kit\VERSION -Raw).Trim()
+            if (-not (Select-String -LiteralPath (Join-Path $env:USERPROFILE '.codex\AGENTS.md') -SimpleMatch -Pattern "version $kitVersion" -Quiet)) { throw "The installed rules don't name kit version $kitVersion" }
             Write-Host "OK: workspace, rules and $($skills.Count) skills in place"
           }
           $app = Join-Path $env:LOCALAPPDATA 'GemsForge\My AI Kit'
@@ -138,6 +140,8 @@ jobs:
             n=$(find "$HOME/.agents/skills" -mindepth 2 -maxdepth 2 -name SKILL.md | wc -l | tr -d ' ')
             want=$(find clients/kit/codex/.agents/skills -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')
             [ "$n" = "$want" ] || { echo "Expected $want skills, found $n"; exit 1; }
+            v=$(tr -d '[:space:]' < clients/kit/VERSION)
+            grep -qF "version $v" "$HOME/.codex/AGENTS.md" || { echo "The installed rules don't name kit version $v"; exit 1; }
             echo "OK: workspace, rules and $n skills in place"
           }
           installer -pkg "$pkg" -target CurrentUserHomeDirectory

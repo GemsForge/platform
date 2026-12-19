@@ -16,7 +16,7 @@
 
 **For GemsForge (building the installers):** the workflow `.github/workflows/client-kit-installers.yml` builds both on GitHub's Windows and Mac runners, installs each silently to check the workspace, rules and all the skills, and uploads them as run artifacts. Sources: `installer/windows/MyAIKit.iss` (Inno Setup 6) and `installer/mac/build-pkg.sh`. Unsigned by owner decision (16 Dec 2026, GemsForge/platform#162).
 
-- **Kit version (for GemsForge):** the file `VERSION` holds the kit's one version number. Raise it with every change to the kit and put the same number in the first lines of `codex/AGENTS.md`; a test fails when they differ. The workflow builds both installers with it.
+- **Kit version (for GemsForge):** the file `VERSION` holds the kit's one version number. Raise it with every change to the kit and put the same number in the first lines of `codex/AGENTS.md` and in this guide's example; a test fails when they differ. The workflow builds both installers with it.
 
 ## How setup works
 

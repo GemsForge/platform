@@ -44,15 +44,24 @@ test("the kit has one version, and the rules and both installer builds carry it"
   const stated = [...rules.matchAll(/\bversion (\d+\.\d+\.\d+)/g)].map((m) => m[1]);
   assert.deepEqual(stated, [version.trim()], "the rules name the kit version once, and it matches VERSION");
   const workflow = readFileSync(".github/workflows/client-kit-installers.yml", "utf8");
-  assert.equal(workflow.match(/clients[\\/]kit[\\/]VERSION/g).length, 3, "the Windows and Mac builds read VERSION");
+  assert.match(workflow, /\$version = \(Get-Content -LiteralPath clients\\kit\\VERSION -Raw\)\.Trim\(\)\n.+\n\s+& \$env:ISCC "\/DAppVersion=\$version"/, "the Windows build reads VERSION");
+  assert.match(workflow, /build-pkg\.sh "\$\(tr -d '\[:space:\]' < clients\/kit\/VERSION\)"/, "the Mac build reads VERSION");
+  // A build by hand takes the same number: the Mac script reads VERSION, and the Windows script refuses to guess.
+  assert.match(readFileSync(join(kit, "installer", "mac", "build-pkg.sh"), "utf8"), /VERSION="\$\{1:-\$\(tr -d '\[:space:\]' < "\$KIT\/VERSION"\)\}"/);
+  assert.match(readFileSync(join(kit, "installer", "windows", "MyAIKit.iss"), "utf8"), /#ifndef AppVersion\r?\n\s+#error /);
+  const readme = [...readFileSync(join(kit, "README.md"), "utf8").matchAll(/\bversion (\d+\.\d+\.\d+)/g)].map((m) => m[1]);
+  assert.ok(readme.length > 0 && readme.every((v) => v === version.trim()), "the guide's example shows the same version");
   assert.doesNotMatch(workflow, /GITHUB_RUN_NUMBER/, "no second version source");
 });
 
 test("the rules state the purpose, keep things in files and fit on one screen", () => {
   const rules = readFileSync(join(codex, "AGENTS.md"), "utf8");
   assert.match(rules.split("\n## ")[0], /\*\*What this workspace is for:\*\* .+ don't belong here\./, "purpose comes before the first section");
-  assert.match(rules, /\n- \*\*Files, not memory:\*\* .+ goes in a file in my workspace, not only in a chat\./);
-  assert.match(rules, /\n- \*\*Notice repeats:\*\* .+ a third time and no skill covers it, tell me/);
+  assert.match(rules, /\n- \*\*Files, not memory:\*\* .+ offer to save it in a file in the folder it belongs to/);
+  // Saving to files never outranks the safety rules: no secrets, nothing copied out of the private folders unasked.
+  assert.match(rules, /\n- \*\*Safety comes first:\*\* .+ Never save a secret, and don't copy from my private folders unless I ask\./);
+  assert.match(rules, /\n- \*\*Read the file first:\*\* .+`Personal\/My accounts\.csv`.+`Shop\/Catalog\.csv`/);
+  assert.match(rules, /\n- \*\*Notice repeats:\*\* .+ keep asking for the same kind of job and no skill covers it, tell me/);
   assert.match(rules, /\n- \*\*Kit version:\*\* /);
   const lines = rules.trimEnd().split("\n");
   assert.ok(lines.length <= 50, `rules are ${lines.length} lines; keep them to one screen (50)`);
