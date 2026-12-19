@@ -67,7 +67,8 @@ await b.close();
 
 ## 5. Deliver
 
-- **Files:** save the PNG and its HTML source (with the screenshots beside it) in a `promo/` folder of the project's files, or where the owner says, and show the owner the PNG.
+- **Files:** save the PNG and its HTML source (with the screenshots beside it) in a `promo/` folder outside any repository (the Claude project's files or a scratch folder), or where the owner says, and show the owner the PNG.
+- **Repositories:** never commit them to a repository unless the owner asks.
 - **Drive (optional):** upload a copy to Drive › Marketing.
 - **Posting:** never post it anywhere. Posting is the owner's job.
 - **Captions:** if the owner wants a caption, hand off to the gemsforge-posts skill.
