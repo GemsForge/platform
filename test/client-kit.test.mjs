@@ -36,6 +36,30 @@ test("the rules name every skill", () => {
   for (const name of expected) assert.ok(rules.includes("`" + name + "`"), name);
 });
 
+// PLAT-236: the kit follows Earned structure. One version number, a stated purpose, and files over chat memory.
+test("the kit has one version, and the rules and both installer builds carry it", () => {
+  const version = readFileSync(join(kit, "VERSION"), "utf8");
+  assert.match(version, /^\d+\.\d+\.\d+\n$/, "VERSION is one x.y.z line");
+  const rules = readFileSync(join(codex, "AGENTS.md"), "utf8");
+  const stated = [...rules.matchAll(/\bversion (\d+\.\d+\.\d+)/g)].map((m) => m[1]);
+  assert.deepEqual(stated, [version.trim()], "the rules name the kit version once, and it matches VERSION");
+  const workflow = readFileSync(".github/workflows/client-kit-installers.yml", "utf8");
+  assert.equal(workflow.match(/clients[\\/]kit[\\/]VERSION/g).length, 3, "the Windows and Mac builds read VERSION");
+  assert.doesNotMatch(workflow, /GITHUB_RUN_NUMBER/, "no second version source");
+});
+
+test("the rules state the purpose, keep things in files and fit on one screen", () => {
+  const rules = readFileSync(join(codex, "AGENTS.md"), "utf8");
+  assert.match(rules.split("\n## ")[0], /\*\*What this workspace is for:\*\* .+ don't belong here\./, "purpose comes before the first section");
+  assert.match(rules, /\n- \*\*Files, not memory:\*\* .+ goes in a file in my workspace, not only in a chat\./);
+  assert.match(rules, /\n- \*\*Notice repeats:\*\* .+ a third time and no skill covers it, tell me/);
+  assert.match(rules, /\n- \*\*Kit version:\*\* /);
+  const lines = rules.trimEnd().split("\n");
+  assert.ok(lines.length <= 50, `rules are ${lines.length} lines; keep them to one screen (50)`);
+  // A rule longer than three lines of about 100 characters belongs in a skill.
+  for (const line of lines) assert.ok(line.length <= 320, `too long for a rule: ${line.slice(0, 60)}…`);
+});
+
 // #163: every "N job skills" / "N skills" count in the kit's own text matches the real number of skill folders.
 test("every skill count in the kit text matches the skills folder", () => {
   const files = [];

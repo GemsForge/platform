@@ -16,6 +16,8 @@
 
 **For GemsForge (building the installers):** the workflow `.github/workflows/client-kit-installers.yml` builds both on GitHub's Windows and Mac runners, installs each silently to check the workspace, rules and all the skills, and uploads them as run artifacts. Sources: `installer/windows/MyAIKit.iss` (Inno Setup 6) and `installer/mac/build-pkg.sh`. Unsigned by owner decision (16 Dec 2026, GemsForge/platform#162).
 
+- **Kit version (for GemsForge):** the file `VERSION` holds the kit's one version number. Raise it with every change to the kit and put the same number in the first lines of `codex/AGENTS.md`; a test fails when they differ. The workflow builds both installers with it.
+
 ## How setup works
 
 ```mermaid
@@ -57,6 +59,9 @@ flowchart LR
 | `My AI Workspace` | **Your folders:** Taxes, Home, Real estate, Shop, Content, Personal, To sort (with a To delete folder inside, which only you empty), plus a copy of your rules, an empty accounts list (`Personal\My accounts.csv`) and shop catalog (`Shop\Catalog.csv`) that Codex keeps up to date |
 | `.codex\AGENTS.md` | **Your rules:** Codex follows them in every chat |
 | `.agents\skills` | **Your 8 job skills:** Codex picks the right one for each request |
+
+- **Which kit version do I have?** Ask Codex "Which kit version do I have?" The number is in the first lines of your rules (`AGENTS.md`). Tell GemsForge that number when you ask for help.
+- **Example:** Codex answers "Your kit is version 1.1.0", the number in `.codex\AGENTS.md`.
 
 **Already had rules?** If you had your own Codex rules file, the setup keeps it as `AGENTS.md.backup-<date>` next to the new one.
 

@@ -31,7 +31,8 @@ jobs:
       - name: Build the installer
         shell: pwsh
         run: |
-          $version = "1.0.$env:GITHUB_RUN_NUMBER"
+          $version = (Get-Content -LiteralPath clients\kit\VERSION -Raw).Trim()
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "clients/kit/VERSION is not a version: $version" }
           & $env:ISCC "/DAppVersion=$version" clients\kit\installer\windows\MyAIKit.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
       - name: Install silently and check what it set up
@@ -123,7 +124,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build the installer
-        run: clients/kit/installer/mac/build-pkg.sh "1.0.${GITHUB_RUN_NUMBER}"
+        run: clients/kit/installer/mac/build-pkg.sh "$(tr -d '[:space:]' < clients/kit/VERSION)"
       - name: Install silently and check what it set up
         run: |
           set -euo pipefail
