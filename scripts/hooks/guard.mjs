@@ -17,6 +17,13 @@
  *   folder, a folder holding repositories, or a folder above any of these. Repositories inside temporary folders, linked
  *   worktrees (`git worktree remove` too) and anything inside a repository are the agent's call.
  *
+ * It asks first (Claude Code only; Codex hooks can only deny, so in Codex these print nothing):
+ * - **Publishing:** `gh repo create --public`, `gh repo edit --visibility public`, `gh gist create --public`, and a Drive
+ *   `share_file` to anyone with the link (#214).
+ * - **Email:** the Gmail and Resend send tools, unless every recipient (to, cc, bcc) is one of the owner's own addresses
+ *   (`selfEmails` in ~/.gemsforge/machine.json); then it allows the send without a prompt. Recipients it can't read
+ *   (a draft, a reply to a thread, a broadcast) ask.
+ *
  * Everything else is allowed. Any error inside the hook allows the command (fail open), and nothing is printed on allow.
  * A reason names the rule and, for secrets, the file name and, for wiping, the folder; never a file's contents.
  * Not parsed: commands inside another shell (`bash -c "…"`), aliases and scripts.
@@ -532,6 +539,7 @@ export function check(command, cwd = process.cwd(), options = {}) {
   let dir = cwd;
   let ctx;
   const wipeCtx = () => (ctx ??= wipeContext(options));
+  let asked = null;
   const staged = [];
   // Branches this command switches to before it commits or pushes, by repository folder.
   const switched = new Map();
@@ -563,6 +571,11 @@ export function check(command, cwd = process.cwd(), options = {}) {
         dir = resolve(dir, to);
         known = true;
       }
+      continue;
+    }
+    const pub = publishes(words);
+    if (pub) {
+      asked ??= { decision: "ask", reason: `Publishing: ${pub} makes it public. The owner approves it first.` };
       continue;
     }
     const del = deleteArgs(words, dir);
@@ -625,6 +638,71 @@ export function check(command, cwd = process.cwd(), options = {}) {
     const secret = [...named, ...inIndex].find(isSecretFile);
     if (secret) return deny(`Blocked: the commit would include ${basename(secret)}, a secrets file. Unstage it and add it to .gitignore.`);
   }
+  return asked;
+}
+
+// ---- Boundary (#214): what asks first ----
+
+/** MCP tools that send email, by the name after `mcp__<server>__`, and how to read their recipients. */
+const list = (v) => (Array.isArray(v) ? v : typeof v === "string" ? [v] : []);
+const toCcBcc = (i) => [...list(i.to), ...list(i.cc), ...list(i.bcc)];
+export const SEND_TOOLS = {
+  send_message: (i) => (i.draftId ? null : toCcBcc(i)),
+  reply: (i) => (i.replyAll || !list(i.to).length ? null : toCcBcc(i)),
+  forward: toCcBcc,
+  "send-email": toCcBcc,
+  "send-batch-emails": (i) => (Array.isArray(i.emails) ? i.emails.flatMap(toCcBcc) : null),
+  "send-new-inbox-email": toCcBcc,
+  "forward-inbox-thread-email": toCcBcc,
+  "reply-to-inbox-thread-email": () => null,
+  "send-inbox-draft": () => null,
+  "send-broadcast": () => null,
+};
+/** The hook matcher for these tools and Drive sharing, for Claude Code settings. */
+export const TOOL_MATCHER = `^mcp__.+__(${[...Object.keys(SEND_TOOLS), "share_file"].join("|")})$`;
+
+/** The address in "Name <a@b>" or "a@b", lower case. */
+const address = (s) => (/<([^>]+)>/.exec(String(s))?.[1] ?? String(s)).trim().toLowerCase();
+
+/** The owner's own addresses from ~/.gemsforge/machine.json `selfEmails`; empty when unset or unreadable. */
+export function selfEmails(home = process.env.HOME || homedir()) {
+  try {
+    const m = JSON.parse(readFileSync(join(home, ".gemsforge", "machine.json"), "utf8"));
+    return Array.isArray(m.selfEmails) ? m.selfEmails.map(address).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Decides on an MCP tool call. Returns { decision: "allow" | "ask", reason } or null for no opinion.
+ * Email: allow when every recipient is the owner's; ask otherwise. Drive: ask before sharing with anyone with the link.
+ */
+export function checkTool(name, input = {}, self = selfEmails()) {
+  const tool = /^mcp__.+?__(.+)$/.exec(String(name))?.[1];
+  if (!tool || !input || typeof input !== "object") return null;
+  if (tool === "share_file") {
+    return input.permissionId === "anyoneWithLink" ? { decision: "ask", reason: "Publishing: this shares a Drive file with anyone who has the link. The owner approves it first." } : null;
+  }
+  if (!Object.hasOwn(SEND_TOOLS, tool)) return null;
+  const recipients = SEND_TOOLS[tool](input);
+  if (!recipients?.length) return { decision: "ask", reason: "Email: the recipients can't be read from this call, so the owner approves it first." };
+  const mine = new Set(self);
+  const others = [...new Set(recipients.map(address))].filter((a) => !mine.has(a));
+  if (!others.length) return { decision: "allow", reason: "Email to the owner only." };
+  if (!mine.size) return { decision: "ask", reason: "Email: the owner's own addresses aren't set (workspace-sync --self-email), so every send is approved first." };
+  return { decision: "ask", reason: `Email to someone other than the owner (${others.join(", ")}). The owner approves it first.` };
+}
+
+/** `gh` commands that make something public: they ask first. */
+function publishes(words) {
+  if (basename(words[0] ?? "") !== "gh") return null;
+  const [, area, verb, ...rest] = words;
+  const has = (...flags) => rest.some((a) => flags.includes(a));
+  const visibility = rest.some((a, i) => a === "--visibility=public" || (a === "--visibility" && rest[i + 1] === "public"));
+  if (area === "repo" && verb === "create" && has("--public")) return "gh repo create --public";
+  if (area === "repo" && verb === "edit" && visibility) return "gh repo edit --visibility public";
+  if (area === "gist" && verb === "create" && has("--public", "-p")) return "gh gist create --public";
   return null;
 }
 
@@ -639,18 +717,23 @@ export function commandOf(event) {
   return null;
 }
 
-/** Runs as a hook: reads the event, prints a deny answer or nothing. Always exits 0. */
-export async function main(stdin = process.stdin, stdout = process.stdout) {
+/** Runs as a hook: reads the event, prints a deny, ask or allow answer, or nothing. Always exits 0. `--codex`: deny only. */
+export async function main(stdin = process.stdin, stdout = process.stdout, codex = process.argv.includes("--codex")) {
   try {
     let input = "";
     for await (const chunk of stdin) input += chunk;
     const event = JSON.parse(input);
-    const command = commandOf(event);
-    if (!command) return;
-    const result = check(command, event.cwd || process.cwd());
-    if (result) {
-      stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: result.reason } })}\n`);
+    const name = String(event?.tool_name ?? "");
+    let result;
+    if (name.startsWith("mcp__")) result = checkTool(name, event.tool_input);
+    else {
+      const command = commandOf(event);
+      if (!command) return;
+      result = check(command, event.cwd || process.cwd());
     }
+    // Codex hooks can only deny: there, asking and allowing are left to Codex's own approvals.
+    if (!result || (codex && result.decision !== "deny")) return;
+    stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: result.decision, permissionDecisionReason: result.reason } })}\n`);
   } catch {
     // Fail open: a broken hook must never stop the agent's work.
   }

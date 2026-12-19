@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { claudePlugins, codexPlugins, gather, rate, readSlots } from "../skills/workspace-doctor/scripts/doctor.mjs";
-import { sync } from "../scripts/workspace-sync.mjs";
+import { SECRET_ASK_RULES, claudePlugins, codexPlugins, gather, rate, readSlots } from "../skills/workspace-doctor/scripts/doctor.mjs";
+import { ASK_RULES, sync } from "../scripts/workspace-sync.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const script = join(root, "skills/workspace-doctor/scripts/doctor.mjs");
@@ -296,4 +296,23 @@ test("slot 6 is good once workspace-sync installs the guard in both tools, and n
   // Guard in one tool only, or a missing script, is weak.
   put(home, ".codex/hooks.json", JSON.stringify({ hooks: {} }));
   assert.match(rate(await gather({ home })).find((r) => r.n === 6).found, /^Guard hook only in Claude Code/);
+});
+
+test("slot 5 is good once workspace-sync sets the boundary in both tools, and names what each tool can't do", async () => {
+  assert.deepEqual(SECRET_ASK_RULES, ASK_RULES, "the doctor checks the rules workspace-sync writes");
+  const home = mkdtempSync(join(tmpdir(), "gf-doctor-boundary-"));
+  put(home, ".codex/config.toml", 'sandbox_mode = "workspace-write"\napproval_policy = "on-request"\n');
+  put(home, ".claude/settings.json", JSON.stringify({ permissions: { allow: ["Bash(npm test)"] } }));
+  assert.equal(rate(await gather({ home })).find((r) => r.n === 5).rating, "weak");
+  sync({ home, profileName: "work", root, dryRun: false, selfEmails: ["me@example.com"] });
+  const five = rate(await gather({ home })).find((r) => r.n === 5);
+  assert.equal(five.rating, "good");
+  assert.match(five.found, /Secret files ask first/);
+  assert.match(five.found, /1 own address/);
+  assert.match(five.found, /Codex can't read recipients/);
+  // Take one piece away: weak, and it says which.
+  rmSync(join(home, ".codex/rules/gemsforge.rules"));
+  const weak = rate(await gather({ home })).find((r) => r.n === 5);
+  assert.equal(weak.rating, "weak");
+  assert.match(weak.found, /Codex publishing rules/);
 });

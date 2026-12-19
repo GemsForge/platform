@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { check, commandOf, hasAttribution, isSecretFile, splitCommands } from "../scripts/hooks/guard.mjs";
+import { check, checkTool, commandOf, hasAttribution, isSecretFile, selfEmails, splitCommands } from "../scripts/hooks/guard.mjs";
 
 const script = fileURLToPath(new URL("../scripts/hooks/guard.mjs", import.meta.url));
 
@@ -338,4 +338,84 @@ test("wiping (review 2): many paths cost one git call per folder", () => {
   const start = Date.now();
   wipeAllowed(`rm -rf ${paths}`, r, opts);
   assert.ok(Date.now() - start < 3000, `took ${Date.now() - start} ms`);
+});
+
+// ---- Boundary (#214): email, sharing and publishing ask first ----
+
+const ME = ["me@example.com", "me.work@example.org"];
+const decision = (r) => r?.decision ?? "none";
+
+test("email: sends only to the owner's addresses are allowed; anyone else, or unknown recipients, ask", () => {
+  for (const [tool, input] of [
+    ["send_message", { to: ["me@example.com"], subject: "s" }],
+    ["send_message", { to: ["Me <ME@Example.com>"], cc: ["me.work@example.org"], bcc: [] }],
+    ["forward", { messageId: "1", to: ["me@example.com"] }],
+    ["reply", { messageId: "1", to: ["me@example.com"] }],
+    ["send-email", { to: ["me@example.com"], from: "x@example.net", context: "c" }],
+    ["send-new-inbox-email", { inboxId: "i", to: "me@example.com", subject: "s", context: "c" }],
+    ["send-batch-emails", { emails: [{ to: ["me@example.com"] }, { to: ["me.work@example.org"] }] }],
+  ]) assert.equal(decision(checkTool(`mcp__bc87d6c3-36b4__${tool}`, input, ME)), "allow", tool);
+  for (const [tool, input] of [
+    ["send_message", { to: ["me@example.com"], cc: ["friend@example.net"] }],
+    ["send_message", { to: ["me@example.com"], bcc: ["friend@example.net"] }],
+    ["send_message", { draftId: "d1" }],
+    ["reply", { messageId: "1" }],
+    ["reply", { messageId: "1", to: ["me@example.com"], replyAll: true }],
+    ["send-email", { to: ["client@example.net"] }],
+    ["send-batch-emails", { emails: [{ to: ["me@example.com"] }, { to: ["client@example.net"] }] }],
+    ["reply-to-inbox-thread-email", { inboxId: "i", threadId: "t", emailId: "e" }],
+    ["send-inbox-draft", { inboxId: "i", draftId: "d" }],
+    ["send-broadcast", { id: "b" }],
+    ["send_message", {}],
+  ]) assert.equal(decision(checkTool(`mcp__dfd533d0__${tool}`, input, ME)), "ask", `${tool} ${JSON.stringify(input)}`);
+  assert.match(checkTool("mcp__x__send-email", { to: ["client@example.net", "me@example.com"] }, ME).reason, /client@example\.net/);
+  assert.doesNotMatch(checkTool("mcp__x__send-email", { to: ["client@example.net", "me@example.com"] }, ME).reason, /me@example\.com/);
+  assert.match(checkTool("mcp__x__send-email", { to: ["me@example.com"] }, []).reason, /aren't set/);
+  assert.equal(checkTool("mcp__x__create_draft", { to: ["client@example.net"] }, ME), null, "drafts don't send");
+  assert.equal(checkTool("Bash", { command: "ls" }, ME), null);
+});
+
+test("sharing: a Drive file shared with anyone with the link asks; sharing with a person is the agent's call", () => {
+  assert.equal(decision(checkTool("mcp__33ad__share_file", { fileId: "f", role: "reader", permissionId: "anyoneWithLink" }, ME)), "ask");
+  assert.equal(checkTool("mcp__33ad__share_file", { fileId: "f", role: "reader", emailAddress: "a@example.net" }, ME), null);
+});
+
+test("publishing: gh commands that make something public ask; a must-never later in the command still denies", () => {
+  const { dir } = repo();
+  for (const cmd of ["gh repo create acme/x --public", "gh repo edit --visibility public --accept-visibility-change-consequences", "gh repo edit acme/x --visibility=public", "gh gist create -p notes.md", "gh gist create --public a.md"]) {
+    assert.equal(decision(check(cmd, dir)), "ask", cmd);
+  }
+  for (const cmd of ["gh repo create acme/x --private", "gh repo edit --description x", "gh gist create notes.md", "gh repo view"]) allowed(cmd, dir);
+  assert.equal(decision(check("gh repo edit --visibility public && git push origin main", dir)), "deny");
+});
+
+test("the owner's addresses come from ~/.gemsforge/machine.json, lower-cased; a missing file gives none", () => {
+  const home = mkdtempSync(join(tmpdir(), "gf-guard-self-"));
+  assert.deepEqual(selfEmails(home), []);
+  mkdirSync(join(home, ".gemsforge"));
+  writeFileSync(join(home, ".gemsforge", "machine.json"), JSON.stringify({ profile: "personal", selfEmails: ["Me <ME@example.com>", "me.work@example.org"] }));
+  assert.deepEqual(selfEmails(home), ME);
+  writeFileSync(join(home, ".gemsforge", "machine.json"), "{ broken");
+  assert.deepEqual(selfEmails(home), []);
+});
+
+test("as a hook: Claude Code gets allow or ask for tools; with --codex only denials are printed", () => {
+  const home = mkdtempSync(join(tmpdir(), "gf-guard-hook-"));
+  mkdirSync(join(home, ".gemsforge"));
+  writeFileSync(join(home, ".gemsforge", "machine.json"), JSON.stringify({ selfEmails: ["me@example.com"] }));
+  const run = (event, ...args) => {
+    const r = spawnSync(process.execPath, [script, ...args], { input: JSON.stringify(event), encoding: "utf8", env: { ...process.env, HOME: home } });
+    assert.equal(r.status, 0);
+    return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : null;
+  };
+  const toMe = { tool_name: "mcp__bc87__send_message", tool_input: { to: ["me@example.com"] } };
+  const toThem = { tool_name: "mcp__bc87__send_message", tool_input: { to: ["them@example.net"] } };
+  assert.equal(run(toMe).permissionDecision, "allow");
+  assert.equal(run(toThem).permissionDecision, "ask");
+  assert.match(run(toThem).permissionDecisionReason, /them@example\.net/);
+  assert.equal(run(toThem, "--codex"), null);
+  const { dir } = repo("main");
+  assert.equal(run({ tool_name: "Bash", tool_input: { command: "gh repo create x --public" }, cwd: dir }).permissionDecision, "ask");
+  assert.equal(run({ tool_name: "Bash", tool_input: { command: "gh repo create x --public" }, cwd: dir }, "--codex"), null);
+  assert.equal(run({ tool_name: "Bash", tool_input: { command: "git commit -m x" }, cwd: dir }, "--codex").permissionDecision, "deny");
 });

@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { CLAUDE_SETTINGS, CODEX_HOOKS, GUARD_TARGET, LAYERS, MACHINE_FILE, planSettings, readProfile, report, skillLayer, sync } from "../scripts/workspace-sync.mjs";
+import { TOOL_MATCHER } from "../scripts/hooks/guard.mjs";
+import { ASK_RULES, CLAUDE_SETTINGS, CODEX_CONFIG, CODEX_HOOKS, CODEX_PROFILE_BLOCK, CODEX_RULES, CODEX_RULES_TEXT, mergeCodexConfig, GUARD_TARGET, LAYERS, MACHINE_FILE, planSettings, readProfile, report, skillLayer, sync } from "../scripts/workspace-sync.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const freshHome = () => mkdtempSync(join(tmpdir(), "gf-sync-home-"));
@@ -291,17 +292,17 @@ test("the guard hook is planned on every profile, dry run first, and written wit
   for (const profileName of ["personal", "work"]) {
     const home = freshHome();
     const dry = sync({ home, profileName, root });
-    assert.deepEqual(dry.settings.map((r) => r.status), ["missing", "missing", "missing"]);
+    assert.deepEqual(dry.settings.map((r) => r.status), [...Array(6).fill("missing"), "not set (all email asks)"]);
     assert.ok(!existsSync(join(home, GUARD_TARGET)) && !existsSync(join(home, CLAUDE_SETTINGS)));
     assert.match(report(dry), /\| guard hook \| ~\/\.codex\/hooks\.json \| missing \|/);
     sync({ home, profileName, root, dryRun: false });
     assert.match(readFileSync(join(home, GUARD_TARGET), "utf8"), /^#!.*\n\/\/ Managed by GemsForge\/platform \(scripts\/hooks\/guard\.mjs\)/);
     const claude = readJson(join(home, CLAUDE_SETTINGS));
-    assert.deepEqual(claude.hooks.PreToolUse.map((e) => e.matcher), ["Bash"]);
+    assert.deepEqual(claude.hooks.PreToolUse.map((e) => e.matcher), ["Bash", TOOL_MATCHER]);
     assert.equal(guardHooks(claude)[0].command, `node ${JSON.stringify(join(home, GUARD_TARGET))}`);
     const codex = readJson(join(home, CODEX_HOOKS));
-    assert.match(guardHooks(codex)[0].command, /^node -e '.*[0-9a-f]{64}.*' ".*guard\.mjs"$/);
-    assert.deepEqual(planSettings({ home, root }).rows.map((r) => r.status), ["current", "current", "current"]);
+    assert.match(guardHooks(codex)[0].command, /^node -e '.*[0-9a-f]{64}.*' ".*guard\.mjs" --codex$/);
+    assert.deepEqual(planSettings({ home, root }).rows.map((r) => r.status), [...Array(6).fill("current"), "not set (all email asks)"]);
     assert.equal(planSettings({ home, root }).writes.length, 0, "a second --write changes nothing");
   }
 });
@@ -322,13 +323,15 @@ test("merging keeps the owner's other settings and hooks, and replaces an older 
   assert.equal(planSettings({ home, root }).rows[1].status, "outdated");
   sync({ home, profileName: "personal", root, dryRun: false });
   const after = readJson(join(home, CLAUDE_SETTINGS));
-  assert.deepEqual(after.permissions, mine.permissions);
+  assert.deepEqual(after.permissions.allow, mine.permissions.allow);
+  assert.equal(after.permissions.defaultMode, "default");
+  assert.deepEqual(after.permissions.ask, ASK_RULES);
   assert.deepEqual(after.autoMode, mine.autoMode);
   assert.deepEqual(after.enabledPlugins, mine.enabledPlugins);
   assert.deepEqual(after.hooks.Stop, mine.hooks.Stop);
   assert.deepEqual(after.hooks.PreToolUse[0], mine.hooks.PreToolUse[0]);
   assert.deepEqual(after.hooks.PreToolUse[1].hooks, [{ type: "command", command: "echo keep" }]);
-  assert.equal(guardHooks(after).length, 1);
+  assert.equal(guardHooks(after).length, 2, "one for shell calls, one for email and sharing tools");
 });
 
 test("a settings file that isn't valid JSON is reported and never written", () => {
@@ -355,4 +358,77 @@ test("the installed guard blocks as the source does, run the way Codex runs it",
   const changed = spawnSync("sh", ["-c", command], { input: event, encoding: "utf8" });
   assert.equal(changed.stdout, "");
   assert.equal(changed.status, 0);
+});
+
+// ---- Boundary (#214) ----
+
+const OWNER_TOML = 'model = "gpt-x"\nsandbox_mode = "workspace-write"\napproval_policy = "on-request"\n\n[features]\nhooks = true\n\n[projects."/a"]\ntrust_level = "trusted"\n';
+
+test("Codex config: the profile replaces sandbox_mode workspace-write, other lines stay, and a second merge changes nothing", () => {
+  const first = mergeCodexConfig(OWNER_TOML);
+  assert.equal(first.status, "missing");
+  assert.match(first.note, /replaces `sandbox_mode = "workspace-write"`/);
+  assert.equal(first.text.split("\n")[1], 'default_permissions = "gemsforge"');
+  assert.ok(!/^sandbox_mode/m.test(first.text));
+  for (const keep of ['model = "gpt-x"', 'approval_policy = "on-request"', "[features]", "hooks = true", 'trust_level = "trusted"']) assert.ok(first.text.includes(keep), keep);
+  assert.ok(first.text.endsWith(`${CODEX_PROFILE_BLOCK}\n`));
+  const again = mergeCodexConfig(first.text);
+  assert.equal(again.status, "current");
+  assert.equal(again.text, first.text);
+  const edited = first.text.replace('"~/.aws" = "deny"', '"~/.aws" = "read"');
+  assert.equal(mergeCodexConfig(edited).status, "outdated");
+  assert.equal(mergeCodexConfig(edited).text, first.text);
+});
+
+test("Codex config: another sandbox mode or default profile is the owner's choice and is left alone", () => {
+  for (const text of ['sandbox_mode = "read-only"\n', 'sandbox_mode = "danger-full-access"\n', 'default_permissions = "mine"\n']) {
+    const r = mergeCodexConfig(text);
+    assert.equal(r.status, "left alone");
+    assert.equal(r.text, text);
+  }
+  assert.equal(mergeCodexConfig("").text, `default_permissions = "gemsforge"\n\n${CODEX_PROFILE_BLOCK}\n`);
+});
+
+const hasCodex = spawnSync("codex", ["--version"], { encoding: "utf8" }).status === 0;
+test("Codex keeps sandboxed commands out of secret files with this profile, and asks before publishing", { skip: !hasCodex && "Codex isn't installed" }, () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "gf-sync-codex-")));
+  for (const d of [".ssh", ".codex", "proj/sub"]) mkdirSync(join(home, d), { recursive: true });
+  for (const f of [".ssh/id_test", "proj/.env", "proj/sub/.env.local", "proj/x.pem", "proj/ok.txt"]) writeFileSync(join(home, f), "not-a-real-value\n");
+  execFileSync("git", ["-C", join(home, "proj"), "init", "-q"]);
+  writeFileSync(join(home, CODEX_CONFIG), mergeCodexConfig('sandbox_mode = "workspace-write"\napproval_policy = "on-request"\n').text);
+  const env = { ...process.env, HOME: home, CODEX_HOME: join(home, ".codex") };
+  const read = (f) => spawnSync("codex", ["sandbox", "--", "sh", "-c", `cat '${join(home, f)}' >/dev/null 2>&1 && echo READ || echo DENIED`], { cwd: join(home, "proj"), encoding: "utf8", env }).stdout.trim().split("\n").at(-1);
+  for (const f of [".ssh/id_test", "proj/.env", "proj/sub/.env.local", "proj/x.pem"]) assert.equal(read(f), "DENIED", f);
+  assert.equal(read("proj/ok.txt"), "READ");
+  writeFileSync(join(home, "gf.rules"), CODEX_RULES_TEXT);
+  const policy = (...cmd) => JSON.parse(execFileSync("codex", ["execpolicy", "check", "--rules", join(home, "gf.rules"), ...cmd], { encoding: "utf8" })).decision;
+  assert.equal(policy("gh", "repo", "edit", "--visibility", "public"), "prompt");
+  assert.equal(policy("gh", "gist", "create", "a.md"), "prompt");
+  assert.equal(policy("gh", "repo", "view"), undefined);
+});
+
+test("secret-file ask rules are added once, beside the owner's own ask and allow rules", () => {
+  const home = freshHome();
+  mkdirSync(join(home, ".claude"), { recursive: true });
+  writeFileSync(join(home, CLAUDE_SETTINGS), JSON.stringify({ permissions: { allow: ["Bash(npm test)"], ask: ["Bash(git push *)", ASK_RULES[0]] }, autoMode: { x: 1 } }));
+  assert.equal(planSettings({ home, root }).rows.find((r) => r.item === "secret files ask first").status, "outdated");
+  sync({ home, profileName: "personal", root, dryRun: false });
+  const after = readJson(join(home, CLAUDE_SETTINGS));
+  assert.deepEqual(after.permissions.ask, ["Bash(git push *)", ...ASK_RULES]);
+  assert.deepEqual(after.permissions.allow, ["Bash(npm test)"]);
+  assert.deepEqual(after.autoMode, { x: 1 });
+  assert.equal(readFileSync(join(home, CODEX_RULES), "utf8"), CODEX_RULES_TEXT);
+});
+
+test("the owner's addresses are saved in machine.json with --write only, cleaned and kept beside the profile", () => {
+  const home = freshHome();
+  const emails = [" Me@Example.com", "not-an-address", "me@example.com"];
+  assert.equal(sync({ home, profileName: "work", root, selfEmails: emails }).settings.at(-1).status, "missing");
+  assert.ok(!existsSync(join(home, MACHINE_FILE)));
+  sync({ home, profileName: "work", root, dryRun: false, selfEmails: emails });
+  const machine = readJson(join(home, MACHINE_FILE));
+  assert.equal(machine.profile, "work");
+  assert.deepEqual(machine.selfEmails, ["me@example.com"]);
+  assert.equal(sync({ home, root }).settings.at(-1).status, "current");
+  assert.match(report(sync({ home, root })), /owner's email addresses \(1\)/);
 });
