@@ -14,6 +14,7 @@ The playbook for every GemsForge repository: how work is done, by people and by 
 | `scripts/install.mjs` | The installer |
 | `scripts/workspace-sync.mjs` | Installs the skills at user level on a computer, by machine profile (#200) |
 | `profiles/` | Machine profiles: which skill layers each computer gets (`personal`, `work`) |
+| `scripts/hooks/guard.mjs` | The guard hook: stops a commit or push to `staging`, `master` or `main`, AI attribution in commits and PRs, and committing secrets files, in Claude Code and Codex. workspace-sync installs it on every computer |
 | `scripts/hooks/rules-used.mjs` | The Claude Code hook that logs the role files, skills and standards an agent loads, and prints the `Rules used:` line (`decisions/0010`) |
 | `scripts/check-scannability.mjs` | Checks Markdown against `standards/scannability.md` (`node scripts/check-scannability.mjs <file.md>`) |
 | `standards/` | Definition of done, testing, accessibility, security, Git and release, Cloudflare site lifecycle, tech stack profile, AI workspace, scannability, project notebook |
@@ -67,6 +68,7 @@ node scripts/workspace-sync.mjs                              # later runs read t
 - **Removed skills:** a managed copy whose source is gone shows as `retired`; `--prune` removes it.
 - **Skills a plugin already ships:** a skill whose front matter names its plugin copy (`metadata: plugin: gemsforge/email`) shows as `via plugin` for a tool that loads that plugin, and isn't written there. An older copy beside the plugin is a `duplicate of plugin`; `--prune` removes it.
 - **Desktop app plugins:** they count for `~/.claude/skills` too, so a terminal `claude` that doesn't load the app's plugins won't have those skills.
+- **Guard hook:** every profile gets `scripts/hooks/guard.mjs` as `~/.gemsforge/hooks/guard.mjs`, run before shell calls by `~/.claude/settings.json` and `~/.codex/hooks.json`. Your other settings and hooks are kept. Codex runs it only while it matches the copy sync installed, and may ask you to approve the hook once.
 
 **Example:** on a new work laptop, `node scripts/workspace-sync.mjs --profile work` lists only `core` and `general` skills, such as the workspace tools from #201 and #202, and counts the rest as left out. No `gemsforge-*` skill appears. Adding `--write` installs the listed ones into both folders.
 

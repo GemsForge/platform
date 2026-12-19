@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { LAYERS, MACHINE_FILE, readProfile, report, skillLayer, sync } from "../scripts/workspace-sync.mjs";
+import { CLAUDE_SETTINGS, CODEX_HOOKS, GUARD_TARGET, LAYERS, MACHINE_FILE, planSettings, readProfile, report, skillLayer, sync } from "../scripts/workspace-sync.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const freshHome = () => mkdtempSync(join(tmpdir(), "gf-sync-home-"));
@@ -123,6 +124,7 @@ function fixtureRoot() {
   const dir = mkdtempSync(join(tmpdir(), "gf-sync-root-"));
   cpSync(join(root, "agents/AGENTS-block.md"), join(dir, "agents/AGENTS-block.md"));
   cpSync(join(root, "profiles"), join(dir, "profiles"), { recursive: true });
+  cpSync(join(root, "scripts/hooks/guard.mjs"), join(dir, "scripts/hooks/guard.mjs"));
   for (const layer of [...LAYERS, null]) {
     const name = `skill-${layer ?? "none"}`;
     mkdirSync(join(dir, "skills", name), { recursive: true });
@@ -280,4 +282,77 @@ test("a link to one skill is a second copy: with the plugin in Claude Code, --pr
   sync({ home, profileName: "personal", root, dryRun: false, prune: true, plugins });
   assert.ok(!existsSync(join(home, ".claude/skills/refine-story")));
   assert.ok(existsSync(join(home, ".agents/skills/refine-story/SKILL.md")));
+});
+
+const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
+const guardHooks = (config) => (config.hooks?.PreToolUse ?? []).flatMap((e) => e.hooks ?? []).filter((h) => h.command.includes("guard.mjs"));
+
+test("the guard hook is planned on every profile, dry run first, and written with --write", () => {
+  for (const profileName of ["personal", "work"]) {
+    const home = freshHome();
+    const dry = sync({ home, profileName, root });
+    assert.deepEqual(dry.settings.map((r) => r.status), ["missing", "missing", "missing"]);
+    assert.ok(!existsSync(join(home, GUARD_TARGET)) && !existsSync(join(home, CLAUDE_SETTINGS)));
+    assert.match(report(dry), /\| guard hook \| ~\/\.codex\/hooks\.json \| missing \|/);
+    sync({ home, profileName, root, dryRun: false });
+    assert.match(readFileSync(join(home, GUARD_TARGET), "utf8"), /^#!.*\n\/\/ Managed by GemsForge\/platform \(scripts\/hooks\/guard\.mjs\)/);
+    const claude = readJson(join(home, CLAUDE_SETTINGS));
+    assert.deepEqual(claude.hooks.PreToolUse.map((e) => e.matcher), ["Bash"]);
+    assert.equal(guardHooks(claude)[0].command, `node ${JSON.stringify(join(home, GUARD_TARGET))}`);
+    const codex = readJson(join(home, CODEX_HOOKS));
+    assert.match(guardHooks(codex)[0].command, /^node -e '.*[0-9a-f]{64}.*' ".*guard\.mjs"$/);
+    assert.deepEqual(planSettings({ home, root }).rows.map((r) => r.status), ["current", "current", "current"]);
+    assert.equal(planSettings({ home, root }).writes.length, 0, "a second --write changes nothing");
+  }
+});
+
+test("merging keeps the owner's other settings and hooks, and replaces an older guard entry", () => {
+  const home = freshHome();
+  mkdirSync(join(home, ".claude"), { recursive: true });
+  const mine = {
+    permissions: { allow: ["Bash(npm test)"], defaultMode: "default" },
+    autoMode: { enabled: true },
+    enabledPlugins: { "x@y": true },
+    hooks: {
+      PreToolUse: [{ matcher: "Edit", hooks: [{ type: "command", command: "echo mine" }] }, { matcher: "Bash", hooks: [{ type: "command", command: 'node "/old/.gemsforge/hooks/guard.mjs"' }, { type: "command", command: "echo keep" }] }],
+      Stop: [{ hooks: [{ type: "command", command: "say done" }] }],
+    },
+  };
+  writeFileSync(join(home, CLAUDE_SETTINGS), JSON.stringify(mine));
+  assert.equal(planSettings({ home, root }).rows[1].status, "outdated");
+  sync({ home, profileName: "personal", root, dryRun: false });
+  const after = readJson(join(home, CLAUDE_SETTINGS));
+  assert.deepEqual(after.permissions, mine.permissions);
+  assert.deepEqual(after.autoMode, mine.autoMode);
+  assert.deepEqual(after.enabledPlugins, mine.enabledPlugins);
+  assert.deepEqual(after.hooks.Stop, mine.hooks.Stop);
+  assert.deepEqual(after.hooks.PreToolUse[0], mine.hooks.PreToolUse[0]);
+  assert.deepEqual(after.hooks.PreToolUse[1].hooks, [{ type: "command", command: "echo keep" }]);
+  assert.equal(guardHooks(after).length, 1);
+});
+
+test("a settings file that isn't valid JSON is reported and never written", () => {
+  const home = freshHome();
+  mkdirSync(join(home, ".codex"), { recursive: true });
+  writeFileSync(join(home, CODEX_HOOKS), "{ not json");
+  const result = sync({ home, profileName: "personal", root, dryRun: false });
+  assert.equal(result.settings.find((r) => r.file === "~/.codex/hooks.json").status, "unreadable");
+  assert.equal(readFileSync(join(home, CODEX_HOOKS), "utf8"), "{ not json");
+  assert.match(report(result), /Fix first/);
+});
+
+test("the installed guard blocks as the source does, run the way Codex runs it", () => {
+  const home = freshHome();
+  sync({ home, profileName: "personal", root, dryRun: false });
+  const command = guardHooks(readJson(join(home, CODEX_HOOKS)))[0].command;
+  const repoDir = mkdtempSync(join(tmpdir(), "gf-sync-guard-"));
+  execFileSync("git", ["-C", repoDir, "init", "-q", "-b", "main"]);
+  const event = JSON.stringify({ tool_name: "Bash", tool_input: { command: "git push origin main" }, cwd: repoDir });
+  const out = execFileSync("sh", ["-c", command], { input: event, encoding: "utf8" });
+  assert.equal(JSON.parse(out).hookSpecificOutput.permissionDecision, "deny");
+  // A changed script is not run until the next sync.
+  writeFileSync(join(home, GUARD_TARGET), `${readFileSync(join(home, GUARD_TARGET), "utf8")}\n// edited\n`);
+  const changed = spawnSync("sh", ["-c", command], { input: event, encoding: "utf8" });
+  assert.equal(changed.stdout, "");
+  assert.equal(changed.status, 0);
 });

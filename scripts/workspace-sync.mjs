@@ -23,13 +23,19 @@
  *   is ever deleted, except stale files inside a managed copy that is being updated. A copy that is a link into the
  *   platform's own skills/ is never written to.
  *
+ * - User-level settings (#212): on every profile it installs the guard hook (scripts/hooks/guard.mjs) as
+ *   ~/.gemsforge/hooks/guard.mjs and adds one PreToolUse `Bash` entry for it to ~/.claude/settings.json and
+ *   ~/.codex/hooks.json. Other keys and hooks are kept; an earlier guard entry is replaced. The Codex command checks the
+ *   script's SHA-256, so a changed script waits for the next sync. A settings file that isn't valid JSON is reported as
+ *   `unreadable` and never written.
+ *
  * Repository installs stay with scripts/install.mjs; this script reuses its helpers.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { listFiles, markManaged, readBlock } from "./install.mjs";
+import { codexHookCheck, listFiles, markManaged, readBlock, scriptHash } from "./install.mjs";
 import { loadedPlugins, pluginProvides, skillPlugin } from "../skills/workspace-doctor/scripts/plugins.mjs";
 
 const platformRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -212,13 +218,102 @@ export function planSync({ home = homedir(), profile, root = platformRoot, prune
   return { profile, rows, skipped, writes, removals };
 }
 
+/** The guard hook's source in platform, and where it is installed on a computer (relative to the home folder). */
+export const GUARD_SOURCE = "scripts/hooks/guard.mjs";
+export const GUARD_TARGET = ".gemsforge/hooks/guard.mjs";
+/** User-level settings files this script merges into, relative to the home folder. */
+export const CLAUDE_SETTINGS = ".claude/settings.json";
+export const CODEX_HOOKS = ".codex/hooks.json";
+
+/** The guard script as installed, with a managed note after the shebang. */
+export function installedGuard(root = platformRoot) {
+  const text = readFileSync(join(root, GUARD_SOURCE), "utf8");
+  return text.replace(/^(#!.*\n)/, `$1// Managed by GemsForge/platform (${GUARD_SOURCE}). Edit it there; workspace-sync installs it.\n`);
+}
+
+/** A hook command that runs the guard: Claude Code runs it directly, Codex only while its SHA-256 matches. */
+export const guardCommand = (tool, path, sha256) => (tool === "codex" ? `${codexHookCheck(sha256)} ${JSON.stringify(path)}` : `node ${JSON.stringify(path)}`);
+const isGuardHook = (h) => /\.gemsforge[\\/]hooks[\\/]guard\.mjs/.test(String(h?.command ?? ""));
+/** Hook entries without the guard; another command in the same entry is kept. */
+const withoutGuard = (entries) =>
+  (Array.isArray(entries) ? entries : []).flatMap((entry) => {
+    const all = Array.isArray(entry?.hooks) ? entry.hooks : [];
+    const others = all.filter((h) => !isGuardHook(h));
+    if (others.length === all.length) return [entry];
+    return others.length ? [{ ...entry, hooks: others }] : [];
+  });
+/** The guard entry in a settings object, or undefined. */
+const guardEntry = (config) => (Array.isArray(config?.hooks?.PreToolUse) ? config.hooks.PreToolUse.find((e) => (e?.hooks ?? []).some(isGuardHook)) : undefined);
+
+/**
+ * The managed pieces of each user-level settings file: what each adds and how to find it again. Each piece's `apply`
+ * returns the config with the piece in place (other keys and entries kept); `get` returns the piece as it stands.
+ */
+function settingsPieces(home, root) {
+  const guardPath = join(home, GUARD_TARGET);
+  const sha = scriptHash(installedGuard(root));
+  const guard = (tool) => ({
+    item: "guard hook",
+    get: guardEntry,
+    apply: (config) => {
+      const hooks = config.hooks && typeof config.hooks === "object" ? config.hooks : {};
+      const entry = { matcher: "Bash", hooks: [{ type: "command", command: guardCommand(tool, guardPath, sha), timeout: 10 }] };
+      return { ...config, hooks: { ...hooks, PreToolUse: [...withoutGuard(hooks.PreToolUse), entry] } };
+    },
+  });
+  return [
+    { file: CLAUDE_SETTINGS, pieces: [guard("claude")] },
+    { file: CODEX_HOOKS, pieces: [guard("codex")] },
+  ];
+}
+
+/**
+ * Works out the user-level settings writes: the guard script, then each settings file's managed pieces.
+ * Returns { rows: [{ file, item, status }], writes }. Statuses: current, missing, outdated, unreadable (not valid JSON:
+ * reported, never written).
+ */
+export function planSettings({ home = homedir(), root = platformRoot } = {}) {
+  const rows = [];
+  const writes = [];
+  const script = installedGuard(root);
+  const scriptPath = join(home, GUARD_TARGET);
+  const current = existsSync(scriptPath) ? readFileSync(scriptPath, "utf8") : null;
+  rows.push({ file: `~/${GUARD_TARGET}`, item: "guard script", status: current === null ? "missing" : current === script ? "current" : "outdated" });
+  if (current !== script) writes.push({ path: scriptPath, content: script });
+  for (const { file, pieces } of settingsPieces(home, root)) {
+    const path = join(home, file);
+    const text = existsSync(path) ? readFileSync(path, "utf8") : "";
+    let config;
+    try {
+      config = text.trim() ? JSON.parse(text) : {};
+      if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("not an object");
+    } catch {
+      for (const { item } of pieces) rows.push({ file: `~/${file}`, item, status: "unreadable" });
+      continue;
+    }
+    let next = config;
+    let changed = false;
+    for (const { item, get, apply } of pieces) {
+      const before = get(next);
+      next = apply(next);
+      const same = JSON.stringify(before) === JSON.stringify(get(next));
+      rows.push({ file: `~/${file}`, item, status: before === undefined ? "missing" : same ? "current" : "outdated" });
+      changed ||= !same;
+    }
+    if (changed) writes.push({ path, content: `${JSON.stringify(next, null, 2)}\n` });
+  }
+  return { rows, writes };
+}
+
 /** Runs planSync and, unless dryRun, writes the copies, applies removals and saves the machine profile. */
 export function sync({ home = homedir(), profileName, root = platformRoot, dryRun = true, prune = false, force = false, plugins } = {}) {
   const machine = readMachine(home);
   const name = profileName ?? machine?.profile;
   if (!name) throw new Error("No machine profile yet. Run again with --profile personal or --profile work.");
   const profile = readProfile(name, root);
-  const result = planSync({ home, profile, root, prune, force, ...(plugins ? { plugins } : {}) });
+  const skills = planSync({ home, profile, root, prune, force, ...(plugins ? { plugins } : {}) });
+  const settings = planSettings({ home, root });
+  const result = { ...skills, settings: settings.rows, writes: [...skills.writes, ...settings.writes] };
   if (dryRun) return { ...result, dryRun, prune };
   for (const { path, content } of result.writes) {
     mkdirSync(dirname(path), { recursive: true });
@@ -236,7 +331,7 @@ export function sync({ home = homedir(), profileName, root = platformRoot, dryRu
 }
 
 /** A short Markdown report: one row per skill, then a summary line. */
-export function report({ profile, rows, skipped = [], writes, removals, dryRun, prune = false }) {
+export function report({ profile, rows, skipped = [], settings = [], writes, removals, dryRun, prune = false }) {
   const lines = [
     `**Profile:** ${profile.name} (${profile.layers.join(", ")}) · ${dryRun ? "dry run, nothing written" : "written"}`,
     "",
@@ -250,6 +345,12 @@ export function report({ profile, rows, skipped = [], writes, removals, dryRun, 
   const count = (s) => rows.reduce((n, r) => n + Object.values(r.copies).filter((v) => v === s).length, 0);
   lines.push("", `**Summary:** ${count("missing")} missing, ${count("outdated")} outdated, ${count("yours")} yours, ${count("yours, also in plugin")} yours and also in a plugin (remove by hand), ${count("via plugin")} via plugin, ${count("duplicate of plugin")} duplicate of plugin, ${count("not in profile")} not in profile, ${count("retired")} retired.`);
   if (skipped.length) lines.push(`**Left out by this profile:** ${skipped.length} skill(s).`);
+  if (settings.length) {
+    lines.push("", "| Setting | File | Status |", "|---|---|---|");
+    for (const r of settings) lines.push(`| ${r.item} | ${r.file} | ${r.status} |`);
+    lines.push("");
+    if (settings.some((r) => r.status === "unreadable")) lines.push("**Fix first:** a settings file isn't valid JSON, so it was left alone.");
+  }
   if (dryRun && (writes.length || removals.length)) lines.push("**Next:** run again with `--write` to apply.");
   if (count("not in profile") + count("retired") + count("duplicate of plugin") && !prune) lines.push("**Remove:** add `--prune` to remove copies outside the profile, retired, or duplicating a plugin.");
   return lines.join("\n");
@@ -270,8 +371,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       force: args.includes("--force"),
     });
     if (args.includes("--json")) {
-      const { profile, rows, skipped, dryRun, writes, removals } = result;
-      console.log(JSON.stringify({ profile, rows, skipped: skipped.length, dryRun, writes: writes.length, removals: removals.length }, null, 2));
+      const { profile, rows, skipped, settings, dryRun, writes, removals } = result;
+      console.log(JSON.stringify({ profile, rows, skipped: skipped.length, settings, dryRun, writes: writes.length, removals: removals.length }, null, 2));
     } else console.log(report(result));
   } catch (error) {
     console.error(error.message);

@@ -82,6 +82,14 @@ const CODEX_SANDBOX = ["read-only", "workspace-write", "danger-full-access"];
 const CODEX_APPROVAL = ["untrusted", "on-failure", "on-request", "never"];
 const CLAUDE_MODES = ["default", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"];
 const hookEvents = (config) => Object.keys(config?.hooks ?? {}).filter((k) => (config.hooks[k] ?? []).length);
+/** The must-nevers the guard hook enforces (#212), named in the slot 6 row. */
+export const MUST_NEVERS = ["commits and pushes to staging, master or main", "AI attribution in commits and PRs", "committing secrets files"];
+/** Where workspace-sync installs the guard hook, relative to the home folder. */
+const GUARD_SCRIPT = ".gemsforge/hooks/guard.mjs";
+/** True when a settings object runs the installed guard before shell calls. */
+const hasGuard = (config) =>
+  (Array.isArray(config?.hooks?.PreToolUse) ? config.hooks.PreToolUse : []).some((e) => (e?.hooks ?? []).some((h) => /\.gemsforge[\\/]hooks[\\/]guard\.mjs/.test(String(h?.command ?? ""))));
+
 /** Gathers every fact the doctor needs. Read-only. */
 export async function gather({ home = homedir(), platform } = {}) {
   const machine = json(join(home, ".gemsforge/machine.json"));
@@ -179,6 +187,7 @@ export async function gather({ home = homedir(), platform } = {}) {
     },
     sync,
     hooks: { claude: hookEvents(claudeSettings), codex: hookEvents(codexHooks) },
+    guard: { claude: hasGuard(claudeSettings), codex: hasGuard(codexHooks), script: existsSync(join(home, GUARD_SCRIPT)) },
     permissions: {
       claude: {
         allow: claudeSettings.permissions?.allow?.length ?? 0,
@@ -262,12 +271,17 @@ export function rate(f) {
         ? r("weak", `Claude Code: ${p.claude.allow} allow, ${p.claude.deny} deny, ${p.claude.ask} ask; Codex: ${codexLimits ? "limits set" : "defaults only"}${open.length ? `; no boundary: ${open.join(", ")}` : ""}`, "Write the data boundary down and match both tools to it")
         : r("empty", "Both tools run on default permissions", "Write the data boundary down and set it in both tools");
 
+  const guard = f.guard ?? {};
+  const enforced = MUST_NEVERS.map((m) => `${m} → guard hook`).join("; ");
+  const others = `Hook events: Claude Code ${list(hooks.claude)}; Codex ${list(hooks.codex)}`;
   ratings[6] =
-    hooks.claude.length && hooks.codex.length
-      ? r("good", `Claude Code: ${list(hooks.claude)}; Codex: ${list(hooks.codex)}`)
-      : hooks.claude.length || hooks.codex.length
-        ? r("weak", `Hooks only in ${hooks.claude.length ? "Claude Code" : "Codex"}`, "Give each must-never an enforcer in both tools")
-        : r("empty", "No user-level hooks (repository hooks are checked per repository)", "Name each must-never and its enforcer");
+    guard.claude && guard.codex && guard.script
+      ? r("good", `${enforced} (Claude Code and Codex). ${others}`)
+      : guard.claude || guard.codex
+        ? r("weak", `Guard hook ${!guard.script ? "set, but its script ~/.gemsforge/hooks/guard.mjs is missing" : `only in ${guard.claude ? "Claude Code" : "Codex"}`}. ${others}`, "Run workspace-sync --write")
+        : hooks.claude.length || hooks.codex.length
+          ? r("weak", `No guard hook for the must-nevers. ${others}`, "Run workspace-sync --write to install the guard hook in both tools")
+          : r("empty", "No user-level hooks (repository hooks are checked per repository)", "Run workspace-sync --write to install the guard hook in both tools");
 
   if (!f.profile) ratings[11] = r("empty", "No machine profile", "Run workspace-sync with --profile personal or --profile work");
   else if (!f.platform) ratings[11] = r("weak", `Profile ${f.profile}, but no platform checkout found`, "Run workspace-sync --write from a platform checkout");
