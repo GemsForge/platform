@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -579,7 +579,7 @@ for (const [system, setup, skip] of [["Mac", runMacType, false], ["Windows", run
 test("Mac setup stops with a plain message for an option without its value or one it doesn't know", () => {
   const home = mkdtempSync(join(tmpdir(), "gf-client-mac-"));
   const bad = (...args) => spawnSync("bash", [join(kit, "Setup-MyAI.sh"), "--no-pause", "--home", home, ...args], { encoding: "utf8", timeout: 20000 });
-  for (const flag of ["--type", "--home", "--workspace"]) {
+  for (const flag of ["--type", "--home", "--workspace", "--workspace-folder"]) {
     const result = bad(flag);
     assert.equal(result.status, 1, `${flag}: stops`);
     assert.ok(result.stdout.includes(`Something went wrong: The option '${flag}' needs a value after it.`), flag);
@@ -604,7 +604,9 @@ test("the walkthrough and the Mac installer's first page mention the workspace t
 test("every way into the setup can pass the workspace type", () => {
   const window = readFileSync(join(kit, "setup", "Setup-Window.ps1"), "utf8");
   for (const name of ["TypePersonal", "TypeBusiness", "TypeBoth"]) assert.match(window, new RegExp(`<RadioButton x:Name="${name}" GroupName="WorkspaceType"`), name);
-  assert.match(window, /-NoPause -WorkspaceType \{1\}" -f .+, \(Get-ChosenType\)/);
+  // The window passes a type only when one was remembered or clicked, so a moved workspace it couldn't read keeps its own.
+  assert.match(window, /\$options = ' -NoPause'\n  if \(\$state\.TypeSet\) \{ \$options \+= ' -WorkspaceType ' \+ \(Get-ChosenType\) \}/);
+  assert.match(window, /foreach \(\$radio in @\(\$ui\.TypePersonal, \$ui\.TypeBusiness, \$ui\.TypeBoth\)\) \{ \$radio\.Add_Click\(\{ \$state\.TypeSet = \$true \}\) \}/);
   assert.ok(window.includes(typeFile), "the window starts on the remembered type");
   const iss = readFileSync(join(kit, "installer", "windows", "MyAIKit.iss"), "utf8");
   assert.match(iss, /CreateInputOptionPage\(wpInfoBefore, 'What is this workspace for\?'/);
@@ -957,15 +959,16 @@ test("no setup step asks for a password, a code or a client's details, and the p
   assert.doesNotMatch(text, /staging|QA-PP|pull request|decisions\/0|Rules used/i, "GemsForge-internal rule");
 });
 
-// The setup always works in the user folder, so a re-run for a workspace that was moved would make a second, empty one.
-test("every setup step that says to run the setup again warns about a moved workspace", () => {
-  const warning = "If your workspace was moved out of your user folder, ask GemsForge before you run the setup again; the setup would make a new one there.";
-  const again = setupSteps.filter((s) => /run the setup again|double-click the installer/i.test(visible(s.html).replace(warning, "")));
+// PLAT-248: the setup finds a moved workspace, so the walkthrough says that instead of "ask GemsForge first".
+test("every setup step that says to run the setup again says a moved workspace is found", () => {
+  const found = "If your workspace was moved, the setup finds it and updates it where it is now; if it finds more than one, it asks which.";
+  const again = setupSteps.filter((s) => /run the setup again|double-click the installer/i.test(visible(s.html).replace(found, "")));
   assert.deepEqual(again.map((s) => s.key), ["s1", "s4", "s5"]);
-  for (const s of again) assert.ok(visible(s.html).includes(warning), s.key);
-  // The claim behind the warning: both setups build the workspace path from the user folder and nothing else.
-  assert.match(readFileSync(join(kit, "Setup-MyAI.sh"), "utf8"), /WORKSPACE="\$HOME_DIR\/\$WORKSPACE_NAME"/);
-  assert.match(readFileSync(join(kit, "Setup-MyAI.ps1"), "utf8"), /\$Workspace = Join-Path \$HomeDir \$WorkspaceName/);
+  for (const s of again) assert.ok(visible(s.html).includes(found), s.key);
+  assert.doesNotMatch(visible(walkthrough), /ask GemsForge before you run the setup again|the setup would make a new one/);
+  // The claim behind the sentence: neither setup builds the workspace path from the user folder alone any more.
+  assert.doesNotMatch(readFileSync(join(kit, "Setup-MyAI.sh"), "utf8"), /^WORKSPACE="\$HOME_DIR\/\$WORKSPACE_NAME"/m);
+  assert.doesNotMatch(readFileSync(join(kit, "Setup-MyAI.ps1"), "utf8"), /^\$Workspace = Join-Path \$HomeDir \$WorkspaceName/m);
   // The step menu's own buttons carry the setup step's number, not the section's place on the page.
   assert.ok(walkthrough.includes("(sec.dataset.step||'')+'<span class=\"lbl\">'"));
 });
@@ -987,4 +990,363 @@ test("every finish text sends her to the same next steps, ending with Check my s
   assert.match(texts["Mac setup"], /All done! Your AI helper is set up\.\n\nNext: .+ Then send your first message: 'Check my setup'\."/);
   assert.match(texts.README, /opens on "You're installed" and leads through ten setup steps/);
   assert.ok(walkthrough.includes(`Client AI kit ${readFileSync(join(kit, "VERSION"), "utf8").trim()},`), "the page's footer carries the kit version");
+});
+
+// PLAT-248: the setup finds a workspace that was moved. It never moves one itself: it works out where the workspace
+// is (named by hand, remembered, usual, found by looking) and updates it there, so no second, empty one appears in
+// the user folder. The same cases run against the Mac script and the Windows script.
+const locationFile = "My workspace location.txt";
+const usual = (home) => join(home, "My AI Workspace");
+// The Windows script starts the file with a byte order mark (the installer needs it); the place is the same line.
+const savedPlace = (home) => readFileSync(join(home, ".codex", locationFile), "utf8").replace(/^\ufeff/, "").trim();
+// Every file and folder under a place with its size and time, so "changed nothing" means nothing at all.
+const state = (dir) => readdirSync(dir, { recursive: true }).map(String).sort().map((p) => { const s = statSync(join(dir, p)); return `${p} ${s.isDirectory() ? "dir" : s.size + " " + s.mtimeMs}`; });
+const moveTo = (from, to) => { mkdirSync(join(to, ".."), { recursive: true }); renameSync(from, to); };
+// A folder that only looks like a workspace: the name and one of the kit's own file names.
+const lookAlike = (dir, marker = filingMap) => { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, marker), "synthetic\n"); return dir; };
+const runMacWith = (home, ...args) => spawnSync("bash", [join(kit, "Setup-MyAI.sh"), "--home", home, "--no-pause", ...args], { encoding: "utf8" });
+const runWinWith = (home, ...args) => spawnSync(pwsh, ["-NoProfile", "-File", join(kit, "Setup-MyAI.ps1"), "-HomeDir", home, "-NoPause", ...args], { encoding: "utf8" });
+const newHome = () => { const outer = mkdtempSync(join(tmpdir(), "gf-client-moved-")); const home = join(outer, "home"); mkdirSync(home); return { outer, home }; };
+
+for (const [system, setup, folderFlag, typeFlag, skip] of [["Mac", runMacWith, "--workspace-folder", "--type", false], ["Windows", runWinWith, "-WorkspaceFolder", "-WorkspaceType", !pwsh && "PowerShell not installed"]]) {
+  test(`${system} setup on a new computer makes the workspace in the usual place and remembers it`, { skip }, () => {
+    const { home } = newHome();
+    const first = setup(home);
+    assert.equal(first.status, 0, first.stderr);
+    assert.deepEqual(readdirSync(home).sort(), [".agents", ".codex", "My AI Workspace"]);
+    assert.ok(first.stdout.includes(`[ok] Your workspace is at: ${usual(home)}\n`));
+    assert.match(first.stdout, /This is the one folder Codex works in\. Find it in (Finder|File Explorer) under your name\./);
+    assert.doesNotMatch(first.stdout, /I found|isn't in the usual place|Workspace found|set up before/);
+    assert.equal(savedPlace(home), usual(home));
+    assert.ok(first.stdout.includes(`Remembered where your workspace is: ${join(home, ".codex", locationFile)}`));
+    // A second run writes nothing, the location file included.
+    const before = state(home);
+    const second = setup(home);
+    assert.equal(second.status, 0, second.stderr);
+    assert.doesNotMatch(second.stdout, /Added:|Updated|Made folder|Remembered/);
+    assert.deepEqual(state(home), before);
+    // Her own Codex rules, from before the kit, don't make this a computer that was set up before.
+    const own = newHome().home;
+    mkdirSync(join(own, ".codex"));
+    writeFileSync(join(own, ".codex", "AGENTS.md"), "my old rules\n");
+    const result = setup(own);
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(existsSync(join(usual(own), typeFile)));
+  });
+
+  test(`${system} setup updates a moved workspace at its remembered place and makes no second one`, { skip }, () => {
+    const { home } = newHome();
+    assert.equal(setup(home, typeFlag, "both").status, 0);
+    // Moved somewhere the setup never looks, so only the remembered place can find it.
+    const moved = join(home, "Elsewhere", "Sample Company", "Deep", "Deeper", "Deepest", "My AI Workspace");
+    moveTo(usual(home), moved);
+    writeFileSync(join(home, ".codex", locationFile), moved + "\n");
+    writeFileSync(join(moved, setupGuide), "an older guide\n");
+    writeFileSync(join(moved, "Taxes", "2026-01-15 synthetic form.txt"), "mine\n");
+    const kept = snapshot(moved);
+    const again = setup(home);
+    assert.equal(again.status, 0, again.stderr);
+    assert.ok(!existsSync(usual(home)), "no second workspace in the user folder");
+    assert.deepEqual(readdirSync(home).sort(), [".agents", ".codex", "Elsewhere"]);
+    assert.ok(again.stdout.includes(`[ok] Your workspace is at: ${moved}\n`));
+    assert.match(again.stdout, /It isn't in the usual place, so I updated it where it is and made no new one\./);
+    assert.match(again.stdout, /Workspace type: both\./, "the type of the moved workspace is kept");
+    // Updated there: the kit's guide is current, its old copy is kept, and nothing of hers is gone.
+    assert.equal(readFileSync(join(moved, setupGuide), "utf8"), readFileSync(join(codex, setupGuide), "utf8"));
+    for (const path of kept) assert.ok(existsSync(join(moved, path)), `kept: ${path}`);
+    assert.equal(readFileSync(join(moved, "Taxes", "2026-01-15 synthetic form.txt"), "utf8"), "mine\n");
+    assert.ok(again.stdout.includes(`Open your workspace folder itself as the project, not the folder above it: ${moved}`));
+    assert.ok(again.stdout.includes(`Your first project is ready in: ${join(moved, "Projects")}`));
+    const before = state(home);
+    const third = setup(home);
+    assert.doesNotMatch(third.stdout, /Added:|Updated|Made folder|Remembered/);
+    assert.deepEqual(state(home), before);
+  });
+
+  test(`${system} setup finds a moved workspace by looking when no place was remembered`, { skip }, () => {
+    const places = [["OneDrive - Sample Company", "Sample Company"], ["Documents"], ["Desktop", "One", "Two", "Three"], ["Dropbox", "Work"]];
+    if (system === "Mac") places.push(["Library", "CloudStorage", "OneDrive-SampleCompany", "Sample Company"], ["Library", "Mobile Documents", "com~apple~CloudDocs"]);
+    for (const place of places) {
+      for (const stale of [false, true]) {
+        const { home } = newHome();
+        assert.equal(setup(home, typeFlag, "business").status, 0);
+        const moved = join(home, ...place, "My AI Workspace");
+        moveTo(usual(home), moved);
+        // An older kit left no location file; a newer one left a line that names the place it was moved from.
+        if (stale) assert.equal(savedPlace(home), usual(home));
+        else rmSync(join(home, ".codex", locationFile));
+        const again = setup(home);
+        assert.equal(again.status, 0, `${place.join("/")}: ${again.stdout}${again.stderr}`);
+        assert.ok(again.stdout.includes(`I found your workspace here: ${moved}\n`), place.join("/"));
+        assert.ok(again.stdout.includes(`[ok] Your workspace is at: ${moved}\n`));
+        assert.ok(!existsSync(usual(home)), `${place.join("/")}: no second workspace`);
+        assert.equal(savedPlace(home), moved, "the place is remembered for the next run");
+        // The next run uses the remembered place and doesn't look again.
+        const next = setup(home);
+        assert.equal(next.status, 0, next.stderr);
+        assert.doesNotMatch(next.stdout, /I found your workspace here|Remembered where/);
+        assert.match(next.stdout, /Workspace type: business\./);
+        assert.ok(!existsSync(usual(home)));
+      }
+    }
+  });
+
+  test(`${system} setup that can't ask changes nothing when it finds several workspaces or none`, { skip }, () => {
+    // Several.
+    const { home } = newHome();
+    assert.equal(setup(home).status, 0);
+    const first = join(home, "OneDrive - Sample Company", "Sample Company", "My AI Workspace");
+    moveTo(usual(home), first);
+    const second = lookAlike(join(home, "Documents", "Old", "My AI Workspace"));
+    rmSync(join(home, ".codex", locationFile));
+    // Looking matches names only: the kit's files in both can't be opened, and both are still found.
+    const closed = [join(second, filingMap), ...[typeFile, filingMap, setupGuide].map((f) => join(first, f))];
+    for (const file of closed) chmodSync(file, 0o000);
+    const before = state(home);
+    const several = setup(home);
+    for (const file of closed) chmodSync(file, 0o644);
+    assert.equal(several.status, 3, several.stdout + several.stderr);
+    for (const found of [first, second]) assert.match(several.stdout, new RegExp(`\\d  Workspace found: ${found.replace(/[\\.+*?()[\]{}^$|]/g, "\\$&")}\\n`));
+    assert.match(several.stdout, /Something went wrong: I found more than one workspace and I can't ask which one to use, so I changed nothing\./);
+    assert.doesNotMatch(several.stdout, /All done!|Step 3 of 6/);
+    assert.deepEqual(state(home), before, "nothing changed anywhere");
+    assert.ok(!existsSync(usual(home)) && !existsSync(join(home, ".codex", locationFile)));
+    // None: moved to a place the setup doesn't look in.
+    const lost = newHome().home;
+    assert.equal(setup(lost).status, 0);
+    moveTo(usual(lost), join(lost, "Elsewhere", "My AI Workspace"));
+    const lostBefore = state(lost);
+    const none = setup(lost);
+    assert.equal(none.status, 3, none.stdout + none.stderr);
+    assert.match(none.stdout, /This computer was set up before, but I couldn't find your workspace folder, 'My AI Workspace'\./);
+    assert.match(none.stdout, /Something went wrong: This computer was set up before, but I couldn't find your workspace folder and I can't ask what to do, so I changed nothing\./);
+    assert.doesNotMatch(none.stdout, /All done!|Step 3 of 6/);
+    assert.deepEqual(state(lost), lostBefore, "nothing changed anywhere");
+    assert.ok(!existsSync(usual(lost)), "no new workspace under the user folder");
+  });
+
+  test(`${system} setup uses a folder named by hand before the remembered and the usual place`, { skip }, () => {
+    const { outer, home } = newHome();
+    assert.equal(setup(home).status, 0);
+    // A second workspace in a cloud-drive folder; the usual one and its remembered place are still there.
+    const named = lookAlike(join(home, "OneDrive - Sample Company", "Sample Company", "My AI Workspace"), typeFile);
+    writeFileSync(join(named, typeFile), "business\n");
+    const usualBefore = state(usual(home));
+    const result = setup(home, folderFlag, named);
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.stdout.includes(`[ok] Your workspace is at: ${named}\n`));
+    assert.match(result.stdout, /Workspace type: business\./);
+    assert.ok(existsSync(join(named, "Clients", "Read me first.md")) && existsSync(join(named, "AGENTS.md")));
+    assert.deepEqual(state(usual(home)), usualBefore, "the usual workspace was left alone");
+    assert.equal(savedPlace(home), named);
+    // Naming the folder that holds the workspace uses the workspace inside it, not the folder itself.
+    const holder = join(home, "OneDrive - Sample Company", "Sample Company");
+    const inside = setup(home, folderFlag, holder);
+    assert.equal(inside.status, 0, inside.stderr);
+    assert.ok(inside.stdout.includes(`[ok] Your workspace is at: ${named}\n`));
+    assert.deepEqual(readdirSync(holder), ["My AI Workspace"]);
+    // Refused before anything changes: the whole user folder, and a folder that isn't there.
+    const before = state(outer);
+    const whole = setup(home, folderFlag, home);
+    assert.notEqual(whole.status, 0);
+    assert.match(whole.stdout + whole.stderr, /Something went wrong: The folder you chose \(.+\) is your whole (home|user) folder, not your workspace\./);
+    const missing = setup(home, folderFlag, join(home, "Documents", "Not there"));
+    assert.notEqual(missing.status, 0);
+    assert.match(missing.stdout + missing.stderr, /Something went wrong: I couldn't find the folder you chose/);
+    assert.deepEqual(state(outer), before);
+    // The usual place may be named even when it isn't there yet: that is how a new workspace is asked for.
+    const lost = newHome().home;
+    assert.equal(setup(lost).status, 0);
+    moveTo(usual(lost), join(lost, "Elsewhere", "My AI Workspace"));
+    assert.equal(setup(lost).status, 3);
+    const fresh = setup(lost, folderFlag, usual(lost));
+    assert.equal(fresh.status, 0, fresh.stderr);
+    assert.ok(existsSync(join(usual(lost), typeFile)));
+    assert.equal(savedPlace(lost), usual(lost));
+  });
+
+  test(`${system} setup looks only inside the user folder, a few folders down, and never behind a link or in a hidden folder`, { skip }, () => {
+    const { outer, home } = newHome();
+    assert.equal(setup(home).status, 0);
+    moveTo(usual(home), join(outer, "Outside", "My AI Workspace"));
+    rmSync(join(home, ".codex", locationFile));
+    // Look-alikes the setup must not use.
+    lookAlike(join(home, "Documents", "One", "Two", "Three", "Four", "My AI Workspace")); // one folder too deep
+    lookAlike(join(home, "Documents", ".hidden", "My AI Workspace")); // in a hidden folder
+    lookAlike(join(home, "Other place", "My AI Workspace")); // not a cloud-drive folder, Documents or Desktop
+    lookAlike(join(home, "Desktop", "My AI Workspace"), "notes.txt"); // the name, but none of the kit's files
+    lookAlike(join(home, "Desktop", "My AI Workspace", "Inner", "My AI Workspace")); // inside a folder with the name: not looked into
+    symlinkSync(join(outer, "Outside"), join(home, "Documents", "Link out")); // a link out of the user folder
+    symlinkSync(join(outer, "Outside"), join(home, "OneDrive - Linked")); // a cloud-drive name that is a link
+    const before = state(outer);
+    const none = setup(home);
+    assert.equal(none.status, 3, none.stdout + none.stderr);
+    assert.doesNotMatch(none.stdout, /Workspace found|I found your workspace/);
+    assert.deepEqual(state(outer), before);
+    // The deepest place that still counts: four folders down.
+    const deepest = lookAlike(join(home, "Documents", "One", "Two", "Three", "My AI Workspace"));
+    const found = setup(home);
+    assert.equal(found.status, 0, found.stdout + found.stderr);
+    assert.ok(found.stdout.includes(`I found your workspace here: ${deepest}\n`));
+    assert.ok(!existsSync(usual(home)));
+    assert.ok(!existsSync(join(outer, "Outside", "My AI Workspace", "AGENTS.md.backup")), "the one outside was not touched");
+  });
+}
+
+// The answers a person gives. The Mac script's dialogs are stood in for by two small programs on the PATH: an
+// "osascript" that presses each dialog's default button (or picks FAKE_PICK in the folder chooser) and an "open" that does nothing.
+const stubs = mkdtempSync(join(tmpdir(), "gf-client-stubs-"));
+writeFileSync(join(stubs, "osascript"), '#!/bin/bash\nif [ "$1" = "-e" ]; then printf \'%s\\n\' "$FAKE_PICK"; else printf \'%s\\n\' "$4"; fi\n', { mode: 0o755 });
+writeFileSync(join(stubs, "open"), "#!/bin/bash\nexit 0\n", { mode: 0o755 });
+const askMac = (home, input, pick = "") => spawnSync("bash", [join(kit, "Setup-MyAI.sh"), "--home", home, "--type", "personal"], { encoding: "utf8", input, timeout: 60000, env: { ...process.env, PATH: stubs + ":" + process.env.PATH, FAKE_PICK: pick } });
+
+test("Mac setup asks which workspace to use when it finds several, and before it makes a new one when it finds none", () => {
+  const several = () => {
+    const { home } = newHome();
+    assert.equal(runMacWith(home).status, 0);
+    const first = join(home, "Documents", "A", "My AI Workspace");
+    moveTo(usual(home), first);
+    const second = lookAlike(join(home, "Documents", "B", "My AI Workspace"));
+    rmSync(join(home, ".codex", locationFile));
+    return { home, first, second };
+  };
+  // The number picks one.
+  let s = several();
+  let result = askMac(s.home, "2\n");
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /I found more than one workspace:\n\s+1  Workspace found: .+\n\s+2  Workspace found: /);
+  assert.ok(result.stdout.includes(`[ok] Your workspace is at: ${s.second}\n`));
+  assert.equal(savedPlace(s.home), s.second);
+  assert.ok(!existsSync(usual(s.home)) && !existsSync(join(s.first, "AGENTS.md.backup")));
+  // Enter alone, or something that isn't one of the numbers, stops with nothing changed.
+  for (const answer of ["\n", "7\n", "x\n"]) {
+    s = several();
+    const before = state(s.home);
+    result = askMac(s.home, answer);
+    assert.equal(result.status, 0);
+    assert.match(result.stdout, /Setup stopped\. Nothing changed\./);
+    assert.deepEqual(state(s.home), before, JSON.stringify(answer));
+  }
+  // None found: y makes a new one in the usual place, c picks the folder, Enter stops.
+  const lost = () => { const { home } = newHome(); assert.equal(runMacWith(home).status, 0); const moved = join(home, "Elsewhere", "My AI Workspace"); moveTo(usual(home), moved); return { home, moved }; };
+  let l = lost();
+  let before = state(l.home);
+  result = askMac(l.home, "\n");
+  assert.match(result.stdout, /Type c to choose your workspace folder yourself, or y to make a new, empty workspace in |Setup stopped\. Nothing changed\./);
+  assert.match(result.stdout, /Setup stopped\. Nothing changed\./);
+  assert.deepEqual(state(l.home), before);
+  result = askMac(l.home, "y\n");
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.ok(result.stdout.includes(`[ok] Your workspace is at: ${usual(l.home)}\n`));
+  assert.ok(existsSync(join(usual(l.home), typeFile)));
+  l = lost();
+  result = askMac(l.home, "c\n", l.moved + "/");
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.ok(result.stdout.includes(`[ok] Your workspace is at: ${l.moved}\n`));
+  assert.ok(!existsSync(usual(l.home)));
+  assert.equal(savedPlace(l.home), l.moved);
+});
+
+test("Windows setup asks which workspace to use when it finds several, and stops on Enter when it finds none", { skip: !pwsh && "PowerShell not installed" }, () => {
+  // Every question gets the same answer, so the order of the questions doesn't matter to the test.
+  const ask = (home, answer) => spawnSync(pwsh, ["-NoProfile", "-File", join(kit, "Setup-MyAI.ps1"), "-HomeDir", home, "-WorkspaceType", "personal"], { encoding: "utf8", input: (answer + "\n").repeat(30), timeout: 120000 });
+  const { home } = newHome();
+  assert.equal(runWinWith(home).status, 0);
+  moveTo(usual(home), join(home, "Documents", "A", "My AI Workspace"));
+  const second = lookAlike(join(home, "Documents", "B", "My AI Workspace"));
+  rmSync(join(home, ".codex", locationFile));
+  const picked = ask(home, "2");
+  assert.match(picked.stdout, /I found more than one workspace:/);
+  assert.ok(picked.stdout.includes(`[ok] Your workspace is at: ${second}`), picked.stdout + picked.stderr);
+  assert.ok(!existsSync(usual(home)));
+  assert.equal(savedPlace(home), second);
+  const lost = newHome().home;
+  assert.equal(runWinWith(lost).status, 0);
+  moveTo(usual(lost), join(lost, "Elsewhere", "My AI Workspace"));
+  const before = state(lost);
+  const stopped = ask(lost, "");
+  assert.match(stopped.stdout, /Make a new, empty workspace in .+ instead\? \(y\/n\)|Setup stopped\. Nothing changed\./);
+  assert.match(stopped.stdout, /Setup stopped\. Nothing changed\./);
+  assert.deepEqual(state(lost), before);
+});
+
+test("the setup window reads which workspaces were found when the setup stops to ask", { skip: !pwsh && "PowerShell not installed" }, () => {
+  const { home } = newHome();
+  assert.equal(runWinWith(home).status, 0);
+  const first = join(home, "Documents", "A", "My AI Workspace");
+  moveTo(usual(home), first);
+  const second = lookAlike(join(home, "Documents", "B", "My AI Workspace"));
+  rmSync(join(home, ".codex", locationFile));
+  const out = join(home, "several.txt");
+  writeFileSync(out, runWinWith(home).stdout);
+  const several = readRun(out);
+  assert.equal(several.Choice, "several");
+  assert.deepEqual([...several.Found].sort(), [first, second].sort());
+  assert.match(several.Error, /^I found more than one workspace/);
+  rmSync(out);
+  renameSync(second, join(home, "Elsewhere"));
+  moveTo(first, join(home, "Elsewhere", "Moved", "My AI Workspace"));
+  writeFileSync(out, runWinWith(home).stdout);
+  const none = readRun(out);
+  assert.equal(none.Choice, "none");
+  assert.deepEqual(none.Found, []);
+  // An ordinary error is not a question.
+  writeFileSync(out, runWinWith(join(home, "missing")).stdout);
+  assert.equal(readRun(out).Choice, null);
+});
+
+test("both setups, the window and both installers agree on how a workspace is found", () => {
+  const sh = readFileSync(join(kit, "Setup-MyAI.sh"), "utf8");
+  const ps1 = readFileSync(join(kit, "Setup-MyAI.ps1"), "utf8");
+  const window = readFileSync(join(kit, "setup", "Setup-Window.ps1"), "utf8");
+  const output = readFileSync(join(kit, "setup", "SetupOutput.ps1"), "utf8");
+  const iss = readFileSync(join(kit, "installer", "windows", "MyAIKit.iss"), "utf8");
+  const postinstall = readFileSync(join(kit, "installer", "mac", "scripts", "postinstall"), "utf8");
+  // The same file name, the same marker files and the same depth on both systems.
+  for (const [name, text] of [["sh", sh], ["ps1", ps1], ["window", window], ["installer", iss]]) assert.ok(text.includes(locationFile), `${name}: ${locationFile}`);
+  assert.match(sh, /LOCATION_FILE="\$HOME_DIR\/\.codex\/\$LOCATION_NAME"/);
+  assert.match(ps1, /\$LocationFile = Join-Path \$CodexHome \$LocationName/);
+  assert.match(sh, /is_workspace\(\) \{\n  \[ -f "\$1\/\$TYPE_FILE" \] \|\| \[ -f "\$1\/My filing system\.md" \] \|\| \[ -f "\$1\/How my AI helper is set up\.md" \]\n\}/);
+  assert.match(ps1, /\$Markers = @\(\$TypeFile, 'My filing system\.md', 'How my AI helper is set up\.md'\)/);
+  assert.match(sh, /^LOOK_DEPTH=4$/m);
+  assert.match(ps1, /^\$LookDepth = 4$/m);
+  // Looking is by name: the Mac script's one search names no file-reading tool, and the Windows one lists folders only.
+  assert.match(sh, /find "\$root" -mindepth 1 -maxdepth "\$LOOK_DEPTH" \\\( -name '\.\*' -prune \\\) -o \\\( -type d -name "\$WORKSPACE_NAME" -print -prune \\\)/);
+  const finder = ps1.slice(ps1.indexOf("function Find-Workspaces"), ps1.indexOf("# Checks a folder named as the workspace"));
+  assert.match(finder, /Get-ChildItem -LiteralPath \$here\.Path -Directory -Force/);
+  assert.doesNotMatch(finder + ps1.slice(ps1.indexOf("function Test-Workspace"), ps1.indexOf("function Test-Link")), /Get-Content|ReadAll|OpenRead|Select-String/);
+  // Neither setup has a command that moves, renames or removes anything.
+  assert.doesNotMatch(sh, /^\s*(mv|rm|rmdir) /m);
+  assert.doesNotMatch(ps1, /Move-Item|Remove-Item|Rename-Item|\[IO\.Directory\]::(Move|Delete)/);
+  // Each way in can name the folder.
+  assert.match(sh, /--workspace-folder\) FOLDER_CHOICE="\$2" ;;/);
+  assert.match(ps1, /\[string\]\$WorkspaceFolder = '',/);
+  assert.match(window, /<Button x:Name="PlaceButton" Style="\{StaticResource Ghost\}" Content="Choose my workspace folder"\/>/);
+  assert.match(window, /\$options \+= " -WorkspaceFolder '\{0\}'" -f \$state\.Folder\.Replace\("'", "''"\)/);
+  for (const name of ["ChoicePanel", "FoundList", "UseFoundButton", "PickButton", "NewButton"]) assert.ok(window.includes(`x:Name="${name}"`), name);
+  assert.match(iss, /\{param:WORKSPACE\|\}/);
+  assert.match(iss, /' -WorkspaceFolder "' \+ Folder \+ '"'/);
+  // The installer's shortcut, its "Open my workspace folder" box and its type page follow the real place.
+  assert.equal(iss.split('Filename: "{code:WorkspaceDir}"').length - 1, 2);
+  assert.doesNotMatch(iss, /Filename: "\{%USERPROFILE\}\\My AI Workspace"/);
+  assert.match(iss, /LoadStringsFromFile\(WorkspaceDir\(''\) \+ '\\My workspace type\.txt', Lines\)/);
+  assert.match(iss, /CreateShellLink\(ExpandConstant\('\{userprograms\}\\GemsForge\\My AI Workspace\.lnk'\), '', WorkspaceDir\(''\)/);
+  // The words the window and the installer recognise are the words the script prints.
+  for (const words of ["I found more than one workspace", "This computer was set up before"]) {
+    for (const [name, text] of [["sh", sh], ["ps1", ps1], ["installer", iss], ["window's reader", output]]) assert.ok(text.includes(words), `${name}: ${words}`);
+  }
+  // A Mac install that can't ask ends with code 3; a click-through install then opens the setup that asks.
+  assert.match(sh, /so I changed nothing\. Run the setup yourself and pick one, or ask GemsForge\." 3\n/);
+  assert.match(postinstall, /if \[ "\$STATUS" -eq 3 \] && \[ -z "\$\{COMMAND_LINE_INSTALL:-\}" \]; then\n[^]+open "\$KIT\/Start Setup \(Mac\)\.command" \|\| true\n  exit 0\nfi/);
+  // What she reads says the same.
+  const guide = readFileSync(join(codex, setupGuide), "utf8");
+  assert.ok(guide.includes("| `%USERPROFILE%\\.codex\\" + locationFile + "` | `~/.codex/" + locationFile + "` |"));
+  assert.match(guide, /\n- \*\*Workspace place:\*\* Codex reads `My workspace location\.txt`, beside my rules, and says whether the folder open as the project is the one named there\./);
+  assert.match(guide, /\n- \*\*If my workspace was moved:\*\* .+ Its real place is the line in `My workspace location\.txt`, beside my rules\. When I ask where my workspace is, Codex reads that file and tells me that place\.\n/);
+  assert.match(guide, /\n- \*\*One, several or none:\*\* if it finds one, it updates it there and says where\. If it finds more than one, it asks which\. If it finds none, it asks before it makes a new one\./);
+  assert.match(guide, /the setup never moves, copies, renames or deletes a workspace/);
+  const readme = readFileSync(join(kit, "README.md"), "utf8");
+  const moved = readme.slice(readme.indexOf("## If your workspace was moved"), readme.indexOf("## Skills of your own"));
+  for (const words of ["`Setup-MyAI.ps1 -WorkspaceFolder", "`Setup-MyAI.sh --workspace-folder", "`/WORKSPACE=", "`.codex\\" + locationFile + "`", "at most 4 folders down", "never opens a file"]) assert.ok(moved.includes(words), words);
+  assert.doesNotMatch(moved, /\b(she|her)\b|owner decision|platform#/i);
 });

@@ -10,8 +10,9 @@
   up to date are left alone, and any file it replaces is kept as a backup.
 
   What it sets up:
-    - Your workspace folder (default: "My AI Workspace" in your user folder)
-      with the folders for your workspace type:
+    - Your workspace folder ("My AI Workspace" in your user folder, or where
+      it is now if it was moved; see "Where your workspace is" below) with the
+      folders for your workspace type:
         personal  Taxes, Home, Real estate, Shop, Content, Personal
         business  Ownership and compliance, Brand kit, Templates, Business
                   knowledge, Clients, Products and services, Marketing, Tools
@@ -27,6 +28,23 @@
     - Your 9 job skills in %USERPROFILE%\.agents\skills, where Codex finds them.
       Skills you made yourself (folders that start with "my-") are left alone.
 
+  Where your workspace is. The setup never moves, copies, renames or deletes a
+  workspace. It works out where yours is, in this order:
+    1. The folder named with -WorkspaceFolder.
+    2. The place an earlier run remembered, if that folder is still there.
+       Every run writes it, as one line, to "My workspace location.txt" in
+       %USERPROFILE%\.codex.
+    3. The usual place, "My AI Workspace" in your user folder, if it is there.
+    4. Only when this computer was set up before: it looks for a folder named
+       "My AI Workspace" that holds one of the kit's own files, in your
+       cloud-drive folders (OneDrive and the like), Documents and Desktop, at
+       most 4 folders down. It matches names only, never opens a file, stays
+       inside your user folder, follows no links and skips hidden and system
+       folders. One found: it uses it and says where. Several or none: it
+       asks. With -NoPause it can't ask, so it changes nothing, says why and
+       ends with code 3.
+    5. A new computer: the usual place.
+
   Works in Windows PowerShell 5.1 and PowerShell 7.
 
 .PARAMETER HomeDir
@@ -41,6 +59,11 @@
   type an earlier run remembered (personal on a new computer). Folders are only
   ever added, never removed.
 
+.PARAMETER WorkspaceFolder
+  The full path of your workspace folder, for a workspace that was moved. It
+  must be there already; only the usual place may be new. Leave it out and the
+  setup finds the workspace itself.
+
 .PARAMETER NoPause
   Don't stop between steps and don't offer to open the download page. For tests.
 
@@ -52,6 +75,7 @@ param(
   [string]$HomeDir = $env:USERPROFILE,
   [string]$WorkspaceName = 'My AI Workspace',
   [string]$WorkspaceType = '',
+  [string]$WorkspaceFolder = '',
   [switch]$NoPause
 )
 
@@ -76,6 +100,16 @@ $BusinessFolders = @('Ownership and compliance', 'Brand kit', 'Templates', 'Busi
 $SharedFolders = @('Projects', 'To sort', 'To sort/To delete')
 $TypeFile = 'My workspace type.txt'
 $Types = @('personal', 'business', 'both')
+# The kit's own files in the top of a workspace: how the setup tells a
+# workspace from any other folder.
+$Markers = @($TypeFile, 'My filing system.md', 'How my AI helper is set up.md')
+# Where the workspace is, for the next run and for "Check my setup": one line
+# in a file beside the rules.
+$LocationName = 'My workspace location.txt'
+# How many folders down the setup looks for a workspace that was moved, and
+# how many folders it opens at most before it stops looking.
+$LookDepth = 4
+$LookLimit = 4000
 $StoreUrl = 'https://get.microsoft.com/installer/download/9PLM9XGG6VKS?cid=website_cta_psi'
 $Summary = New-Object System.Collections.Generic.List[string]
 
@@ -123,6 +157,109 @@ function Copy-KitFile([string]$From, [string]$To) {
   Copy-Item -LiteralPath $From -Destination $To -Force
 }
 
+# True when a folder holds one of the kit's own files. Names only; no file is opened.
+function Test-Workspace([string]$Path) {
+  foreach ($marker in $Markers) {
+    if (Test-Path -LiteralPath (Join-Path $Path $marker) -PathType Leaf) { return $true }
+  }
+  return $false
+}
+
+# True for a link to another place (a symbolic link or a junction). A cloud
+# drive's own folders are not links, so they are still looked in.
+function Test-Link($Item) {
+  if (-not ($Item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return $false }
+  try { return [bool]$Item.LinkType } catch { return $false }
+}
+
+# True when this computer was set up before: an earlier run left the location
+# file or one of the kit's own skills. The owner's own Codex rules don't count.
+function Test-KitWasHere {
+  if (Test-Path -LiteralPath $LocationFile -PathType Leaf) { return $true }
+  $installed = Join-Path (Join-Path $HomeDir '.agents') 'skills'
+  foreach ($skill in @(Get-ChildItem -LiteralPath (Join-Path (Join-Path $KitDir '.agents') 'skills') -Directory)) {
+    if (Test-Path -LiteralPath (Join-Path (Join-Path $installed $skill.Name) 'SKILL.md') -PathType Leaf) { return $true }
+  }
+  return $false
+}
+
+# The folders the setup looks in for a workspace that was moved: cloud-drive
+# folders, Documents and Desktop. Only real folders inside the user folder.
+function Get-LookRoots {
+  $roots = New-Object System.Collections.Generic.List[string]
+  $names = @($env:OneDrive, $env:OneDriveCommercial, $env:OneDriveConsumer)
+  foreach ($pattern in @('OneDrive*', 'Dropbox*', 'Google Drive*', 'iCloudDrive*')) {
+    $names += @(Get-ChildItem -LiteralPath $HomeFull -Directory -Filter $pattern -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+  }
+  $names += @((Join-Path $HomeFull 'Documents'), (Join-Path $HomeFull 'Desktop'))
+  $inside = $HomeFull.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+  foreach ($name in $names) {
+    if (-not $name -or -not (Test-Path -LiteralPath $name -PathType Container)) { continue }
+    $item = Get-Item -LiteralPath $name -Force
+    if (-not $item.FullName.StartsWith($inside, [StringComparison]::OrdinalIgnoreCase)) { continue }
+    if (Test-Link $item) { continue }
+    if ($roots -notcontains $item.FullName) { $roots.Add($item.FullName) }
+  }
+  return $roots
+}
+
+# Looks for a workspace that was moved and returns each one found. It matches
+# the folder name and the kit's own file names; it never opens a file, follows
+# no links, skips hidden and system folders, goes at most $LookDepth folders
+# down and doesn't look inside a workspace it found.
+function Find-Workspaces {
+  $found = New-Object System.Collections.Generic.List[string]
+  $skip = [IO.FileAttributes]::Hidden -bor [IO.FileAttributes]::System
+  $queue = New-Object System.Collections.Queue
+  foreach ($root in @(Get-LookRoots)) { $queue.Enqueue([pscustomobject]@{ Path = $root; Depth = 0 }) }
+  $opened = 0
+  while ($queue.Count -gt 0 -and $opened -lt $LookLimit) {
+    $here = $queue.Dequeue()
+    $opened++
+    $children = @()
+    try { $children = @(Get-ChildItem -LiteralPath $here.Path -Directory -Force -ErrorAction Stop) } catch { $children = @() }
+    foreach ($child in $children) {
+      if ($child.Name.StartsWith('.') -or ($child.Attributes -band $skip) -or (Test-Link $child)) { continue }
+      if ($child.Name -eq $WorkspaceName) {
+        if ((Test-Workspace $child.FullName) -and ($found -notcontains $child.FullName)) { $found.Add($child.FullName) }
+        continue
+      }
+      if ($here.Depth + 1 -lt $LookDepth) { $queue.Enqueue([pscustomobject]@{ Path = $child.FullName; Depth = $here.Depth + 1 }) }
+    }
+  }
+  return $found
+}
+
+# Checks a folder named as the workspace and returns its full path. It must be
+# there already (only the usual place may be new), and it can't be the whole
+# user folder. When the folder named holds the workspace, the workspace inside
+# it is used.
+function Resolve-NamedFolder([string]$Named) {
+  if (-not (Test-Path -LiteralPath $Named -PathType Container)) {
+    if ($Named -eq $Usual) { return $Usual }
+    throw "I couldn't find the folder you chose ($Named). Check it and run the setup again."
+  }
+  $full = (Resolve-Path -LiteralPath $Named).ProviderPath
+  if ($full.TrimEnd('\', '/') -eq $HomeFull.TrimEnd('\', '/')) {
+    throw "The folder you chose ($full) is your whole user folder, not your workspace. Choose the folder '$WorkspaceName' itself."
+  }
+  $inner = Join-Path $full $WorkspaceName
+  if (-not (Test-Workspace $full) -and (Test-Path -LiteralPath $inner -PathType Container)) {
+    Write-Host '  The folder you chose holds your workspace, so I used the workspace inside it.'
+    return $inner
+  }
+  return $full
+}
+
+# Stops a run that can't ask, before anything changed: says why in the same
+# words as any other error, and ends with code 3.
+function Stop-WithoutAsking([string]$Why) {
+  Write-Host ''
+  Write-Host ("Something went wrong: {0}" -f $Why) -ForegroundColor Red
+  Write-Host 'Nothing was deleted. Take a screenshot of this window and send it to GemsForge.'
+  exit 3
+}
+
 if (-not (Test-Path -LiteralPath (Join-Path $KitDir 'AGENTS.md'))) {
   throw "The kit files are missing. Keep Setup-MyAI.ps1 next to the 'codex' folder it came with."
 }
@@ -133,6 +270,14 @@ $WorkspaceType = "$WorkspaceType".Trim().ToLower()
 if ($WorkspaceType -and ($Types -notcontains $WorkspaceType)) {
   throw "I don't know the workspace type '$WorkspaceType'. Use personal, business or both."
 }
+$HomeFull = (Resolve-Path -LiteralPath $HomeDir).ProviderPath
+$Usual = Join-Path $HomeDir $WorkspaceName
+$CodexHome = Join-Path $HomeDir '.codex'
+$LocationFile = Join-Path $CodexHome $LocationName
+$Workspace = ''
+# A folder named by hand is checked now, before anything is shown or changed.
+$WorkspaceFolder = "$WorkspaceFolder".Trim().Trim('"')
+if ($WorkspaceFolder) { $Workspace = Resolve-NamedFolder $WorkspaceFolder }
 
 Write-Host ''
 Write-Host '  ==========================================================' -ForegroundColor DarkGreen
@@ -153,7 +298,6 @@ Wait-Next
 
 # Step 1: is the ChatGPT app (which includes Codex) installed?
 Show-Step 1 'Check that the ChatGPT app with Codex is installed'
-$CodexHome = Join-Path $HomeDir '.codex'
 $app = $null
 if (Get-Command Get-AppxPackage -ErrorAction SilentlyContinue) {
   # PowerShell 7 can refuse Appx calls outright; treat that as "not found".
@@ -175,7 +319,42 @@ Wait-Next
 
 # Step 2: workspace folders.
 Show-Step 2 "Make your workspace folder, '$WorkspaceName'"
-$Workspace = Join-Path $HomeDir $WorkspaceName
+# Where the workspace is (the order is in the notes at the top of this file).
+# Nothing has been changed yet, so stopping here leaves everything as it was.
+$Saved = ''
+if (Test-Path -LiteralPath $LocationFile -PathType Leaf) {
+  try { $Saved = "$(Get-Content -LiteralPath $LocationFile -TotalCount 1 -Encoding UTF8 -ErrorAction Stop)".Trim() } catch { $Saved = '' }
+}
+$SavedIsThere = $false
+try { $SavedIsThere = [bool]$Saved -and [IO.Path]::IsPathRooted($Saved) -and (Test-Path -LiteralPath $Saved -PathType Container) } catch { $SavedIsThere = $false }
+if (-not $Workspace -and $SavedIsThere) { $Workspace = $Saved }
+if (-not $Workspace -and (Test-Path -LiteralPath $Usual -PathType Container)) { $Workspace = $Usual }
+if (-not $Workspace -and -not (Test-KitWasHere)) { $Workspace = $Usual }
+if (-not $Workspace) {
+  $Found = @(Find-Workspaces)
+  if ($Found.Count -eq 1) {
+    $Workspace = $Found[0]
+    Write-Host "  I found your workspace here: $Workspace"
+  } elseif ($Found.Count -gt 1) {
+    Write-Host '  I found more than one workspace:'
+    for ($i = 0; $i -lt $Found.Count; $i++) { Write-Host ("    {0}  Workspace found: {1}" -f ($i + 1), $Found[$i]) }
+    if ($NoPause) { Stop-WithoutAsking "I found more than one workspace and I can't ask which one to use, so I changed nothing. Run the setup yourself and pick one, or ask GemsForge." }
+    $answer = "$(Read-Host 'Type the number of the one to use, then press Enter (Enter alone stops the setup)')".Trim()
+    if ($answer -match '^[0-9]+$' -and [int]$answer -ge 1 -and [int]$answer -le $Found.Count) { $Workspace = $Found[[int]$answer - 1] }
+  } else {
+    Write-Host "  This computer was set up before, but I couldn't find your workspace folder, '$WorkspaceName'."
+    Write-Host '  I looked in the usual place, your cloud-drive folders, Documents and Desktop.'
+    if ($NoPause) { Stop-WithoutAsking "This computer was set up before, but I couldn't find your workspace folder and I can't ask what to do, so I changed nothing. If you moved it, run the setup yourself and choose the folder, or ask GemsForge." }
+    Write-Host '  If you moved it somewhere else, press Enter to stop, then start the setup again and choose the folder.'
+    $answer = "$(Read-Host "Make a new, empty workspace in $Usual instead? (y/n)")".Trim()
+    if ($answer -match '^(y|yes)$') { $Workspace = $Usual }
+  }
+  if (-not $Workspace) {
+    Write-Host '  Setup stopped. Nothing changed.'
+    if (-not $NoPause) { [void](Read-Host 'Press Enter to close') }
+    exit 0
+  }
+}
 # The workspace type: what was asked for now, else what an earlier run
 # remembered, else personal. Only one of the three words counts as remembered.
 $TypePath = Join-Path $Workspace $TypeFile
@@ -222,9 +401,25 @@ if ($Remembered -ne $WorkspaceType) {
     Write-Host "  I couldn't save your workspace type in '$TypeFile'. Your folders are fine; the next setup will ask again or use personal."
   }
 }
+# Remember the place for the next run and for "Check my setup". One line, so
+# anyone can read it. Written only when it changed. The file starts with a
+# byte order mark so the Windows installer reads a name with accents correctly.
+if ($Saved -ne $Workspace) {
+  try {
+    if (-not (Test-Path -LiteralPath $CodexHome)) { New-Item -ItemType Directory -Path $CodexHome -Force | Out-Null }
+    [IO.File]::WriteAllText($LocationFile, "$Workspace`n", (New-Object Text.UTF8Encoding $true))
+    $Summary.Add("Remembered where your workspace is: $LocationFile")
+  } catch {
+    Write-Host "  I couldn't save where your workspace is in '$LocationName'. Your folders are fine; the next setup will look for it again."
+  }
+}
 Show-Done "Your workspace is at: $Workspace"
 Write-Host "  Workspace type: $WorkspaceType. I only add folders; I never remove one."
-Write-Host '  This is the one folder Codex works in. Find it in File Explorer under your name.'
+if ($Workspace -eq $Usual) {
+  Write-Host '  This is the one folder Codex works in. Find it in File Explorer under your name.'
+} else {
+  Write-Host "  This is the one folder Codex works in. It isn't in the usual place, so I updated it where it is and made no new one."
+}
 Wait-Next
 
 # Step 3: rules.

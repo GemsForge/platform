@@ -40,7 +40,7 @@ flowchart LR
 2. **Unzip the kit:** keep `Setup-MyAI.ps1` next to the `codex` and `setup` folders.
 3. **Run the setup:** double-click `Start Setup (Windows)` in the kit folder. A GemsForge window with the logo opens; pick personal, business or both and press **Start setup**. It runs the 6 steps, makes a starter project in `My AI Workspace\Projects`, and ends with buttons to open your workspace, ChatGPT and the walkthrough page (`Start-Here.html`). If Windows says scripts are blocked, see "If something goes wrong" below.
    - **Classic setup:** if the window can't open, the same setup opens in a PowerShell window instead; press Enter after each step. You can also start it yourself: right-click `Setup-MyAI.ps1` and choose **Run with PowerShell**.
-4. **Open your workspace:** in Codex, open the folder **My AI Workspace** in your user folder. Open that folder itself, not the folder above it: Codex may work in everything in the folder you open.
+4. **Open your workspace:** in Codex, open the folder **My AI Workspace** in your user folder (or where it is now, if it was moved). Open that folder itself, not the folder above it: Codex may work in everything in the folder you open.
 5. **Turn on asking first:** under the message box, choose **Ask for approval**, so Codex checks with you before it changes anything. Look to confirm it; Codex can't check this for you.
 6. **Send your first message:** type "Check my setup". Codex only looks, and tells you what it found. The walkthrough (`Start-Here.html`) shows what a good answer looks like and the rest of the setup steps.
 
@@ -65,12 +65,34 @@ flowchart LR
 | `My AI Workspace\My workspace type.txt` | **Your workspace type:** one word (personal, business or both), so the next setup run and "Check my setup" know it |
 | `My AI Workspace\How my AI helper is set up.md` | **Your setup facts:** where everything lives, how to check your setup and how to run it again. Ask Codex "Check my setup" or "Where are my rules?" |
 | `.codex\AGENTS.md` | **Your rules:** Codex follows them in every chat |
+| `.codex\My workspace location.txt` | **Where your workspace is:** one line with its full place, written on every run, so the next run and "Check my setup" know it |
 | `.agents\skills` | **Your 9 job skills:** Codex picks the right one for each request. Skills you make yourself live here too, in folders that start with `my-` |
 
 - **Which kit version do I have?** Ask Codex "Which kit version do I have?" The number is in the first lines of your rules (`AGENTS.md`). Tell GemsForge that number when you ask for help.
-- **Example:** Codex answers "Your kit is version 1.5.0", the number in `.codex\AGENTS.md`.
+- **Example:** Codex answers "Your kit is version 1.5.1", the number in `.codex\AGENTS.md`.
 
 **Already had rules?** If you had your own Codex rules file, the setup keeps it as `AGENTS.md.backup-<date>` next to the new one.
+
+## If your workspace was moved
+
+**The setup finds it:** a workspace can be moved, for example into a company cloud drive. Running the setup again updates it where it is now and makes no second one in your user folder. The setup never moves, copies, renames or deletes a workspace.
+
+1. **A folder you name:** the folder chosen in the Windows setup window or named by hand (see below) is used first.
+2. **The remembered place:** the line in `.codex\My workspace location.txt`, if that folder is still there.
+3. **The usual place:** `My AI Workspace` in your user folder, if it is there.
+4. **A look, only on a computer that was set up before:** the setup looks for a folder named `My AI Workspace` that holds one of the kit's own files (`My workspace type.txt`, `My filing system.md` or `How my AI helper is set up.md`).
+5. **A new computer:** the usual place, as before.
+
+- **Where it looks:** your cloud-drive folders (OneDrive and the like; on a Mac also iCloud Drive), Documents and Desktop, at most 4 folders down.
+- **How it looks:** it matches folder and file names only. It never opens a file, stays inside your user folder, follows no links and skips hidden folders.
+- **One found:** the setup uses it and says where it is.
+- **Several found:** it lists them and asks which one.
+- **None found:** it says so and asks before it makes a new one.
+- **When it can't ask:** a silent install changes nothing, says why in the setup log and ends without success. On a Mac, the click-through installer opens `Start Setup (Mac)`, which asks.
+- **By hand:** `Setup-MyAI.ps1 -WorkspaceFolder "<folder>"`, `Setup-MyAI.sh --workspace-folder "<folder>"`, or the Windows installer with `/WORKSPACE="<folder>"`. The folder must be there already. This is the one case where the setup may write outside your user folder: the folder you named.
+- **The wrong folder:** naming your whole user folder is refused. Naming the folder that holds your workspace uses the workspace inside it.
+
+**Example:** a workspace was moved to `C:\Users\Sam\OneDrive - Sample Company\Sample Company\My AI Workspace`. The next setup prints "I found your workspace here" with that place, updates it there, and writes the place to `.codex\My workspace location.txt`.
 
 ## Skills of your own
 

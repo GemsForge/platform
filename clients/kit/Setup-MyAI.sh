@@ -8,7 +8,8 @@
 # backup.
 #
 # What it sets up:
-#   - Your workspace folder ("My AI Workspace" in your home folder) with the
+#   - Your workspace folder ("My AI Workspace" in your home folder, or where
+#     it is now if it was moved; see "Where your workspace is" below) with the
 #     folders for your workspace type:
 #       personal  Taxes, Home, Real estate, Shop, Content, Personal
 #       business  Ownership and compliance, Brand kit, Templates, Business
@@ -26,8 +27,24 @@
 #     you made yourself (folders that start with "my-") are left alone.
 #   - A starter project in My AI Workspace/Projects (added only when missing).
 #
+# Where your workspace is. The setup never moves, copies, renames or deletes a
+# workspace. It works out where yours is, in this order:
+#   1. The folder named with --workspace-folder.
+#   2. The place an earlier run remembered, if that folder is still there. Every
+#      run writes it, as one line, to "My workspace location.txt" in ~/.codex.
+#   3. The usual place, "My AI Workspace" in your home folder, if it is there.
+#   4. Only when this computer was set up before: it looks for a folder named
+#      "My AI Workspace" that holds one of the kit's own files, in your
+#      cloud-drive folders, Documents and Desktop, at most 4 folders down. It
+#      matches names only, never opens a file, stays inside your home folder,
+#      follows no links and skips hidden folders. One found: it uses it and
+#      says where. Several or none: it asks. With --no-pause it can't ask, so it
+#      changes nothing, says why and ends with code 3.
+#   5. A new computer: the usual place.
+#
 # Double-click "Start Setup (Mac).command" in the kit folder to run it.
 # Options: --type personal|business|both   (which folders to make)
+#          --workspace-folder <folder>     (your workspace, if it was moved)
 # For tests: --home <folder>  --workspace <name>  --no-pause
 # Works with the bash that comes with macOS (3.2) and newer.
 
@@ -37,6 +54,7 @@ HOME_DIR="$HOME"
 WORKSPACE_NAME="My AI Workspace"
 NO_PAUSE=0
 TYPE_CHOICE=""
+FOLDER_CHOICE=""
 # An option this setup doesn't know, or one that came without its value, stops
 # the setup with a plain message (shown below, once fail is defined) before
 # anything changes.
@@ -44,13 +62,14 @@ ARG_ERROR=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-pause) NO_PAUSE=1; shift; continue ;;
-    --home|--workspace|--type) ;;
+    --home|--workspace|--type|--workspace-folder) ;;
     *) ARG_ERROR="I don't know the option '$1'."; break ;;
   esac
   if [ $# -lt 2 ]; then ARG_ERROR="The option '$1' needs a value after it."; break; fi
   case "$1" in
     --home) HOME_DIR="$2" ;;
     --workspace) WORKSPACE_NAME="$2" ;;
+    --workspace-folder) FOLDER_CHOICE="$2" ;;
     --type) TYPE_CHOICE="$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')" ;;
   esac
   shift 2
@@ -69,14 +88,22 @@ PERSONAL_FOLDERS="Taxes|Home|Real estate|Shop|Content|Personal"
 BUSINESS_FOLDERS="Ownership and compliance|Brand kit|Templates|Business knowledge|Clients|Products and services|Marketing|Tools"
 SHARED_FOLDERS="Projects|To sort|To sort/To delete"
 TYPE_FILE="My workspace type.txt"
+# Where the workspace is, for the next run and for "Check my setup": one line
+# in a file beside your rules.
+LOCATION_NAME="My workspace location.txt"
+# How many folders down the setup looks for a workspace that was moved.
+LOOK_DEPTH=4
+NL="
+"
 
 # Explains an error in plain words and keeps the window open, then stops.
+# A second value is the code to end with (1 when left out).
 fail() {
   echo ""
   echo "Something went wrong: $1"
   echo "Nothing was deleted. Take a screenshot of this window and send it to GemsForge."
   if [ "$NO_PAUSE" -eq 0 ]; then read -r -p "Press Enter to close " _; fi
-  exit 1
+  exit "${2:-1}"
 }
 
 # Remembers one line for the "What changed" list.
@@ -138,6 +165,71 @@ copy_kit_file() {
   cp "$1" "$2" || fail "Couldn't copy $1."
 }
 
+# True when a folder holds one of the kit's own files, which is how the setup
+# tells a workspace from any other folder. Names only; no file is opened.
+is_workspace() {
+  [ -f "$1/$TYPE_FILE" ] || [ -f "$1/My filing system.md" ] || [ -f "$1/How my AI helper is set up.md" ]
+}
+
+# True when this computer was set up before: an earlier run left the location
+# file or one of the kit's own skills. Your own Codex rules don't count.
+kit_was_here() {
+  local skill
+  [ -f "$LOCATION_FILE" ] && return 0
+  for skill in "$KIT_DIR/.agents/skills/"*/; do
+    [ -f "$HOME_DIR/.agents/skills/$(basename "$skill")/SKILL.md" ] && return 0
+  done
+  return 1
+}
+
+# Looks for a workspace that was moved and lists each one found in FOUND, one
+# per line. It looks only in your cloud-drive folders, Documents and Desktop,
+# all inside your home folder, at most LOOK_DEPTH folders down. It matches the
+# folder name and the kit's own file names; it never opens a file, follows no
+# links, skips hidden folders and doesn't look inside a workspace it found.
+look_for_workspaces() {
+  local root dir
+  FOUND=""
+  for root in "$HOME_DIR/Library/CloudStorage"/* "$HOME_DIR/Library/Mobile Documents/com~apple~CloudDocs" \
+              "$HOME_DIR"/OneDrive* "$HOME_DIR"/Dropbox* "$HOME_DIR/Google Drive"* "$HOME_DIR"/iCloudDrive* \
+              "$HOME_DIR/Documents" "$HOME_DIR/Desktop"; do
+    [ -d "$root" ] && [ ! -L "$root" ] || continue
+    while IFS= read -r dir; do
+      [ -n "$dir" ] && is_workspace "$dir" || continue
+      case "$NL$FOUND" in *"$NL$dir$NL"*) ;; *) FOUND="$FOUND$dir$NL" ;; esac
+    done <<EOF
+$(find "$root" -mindepth 1 -maxdepth "$LOOK_DEPTH" \( -name '.*' -prune \) -o \( -type d -name "$WORKSPACE_NAME" -print -prune \) 2>/dev/null)
+EOF
+  done
+}
+
+# Lets you pick a folder in a Finder window (Mac only). Prints the folder, or
+# nothing when you cancel or there is no Finder.
+pick_folder() {
+  command -v osascript >/dev/null 2>&1 || return 0
+  osascript -e 'POSIX path of (choose folder with prompt "Choose your workspace folder (My AI Workspace)")' 2>/dev/null || true
+}
+
+# Checks a folder you named as your workspace and puts its full path in
+# WORKSPACE. It must be there already (only the usual place may be new), and it
+# can't be your whole home folder. If you named the folder that holds your
+# workspace, the workspace inside it is used.
+use_named_folder() {
+  local named="$1" full
+  if [ ! -d "$named" ]; then
+    [ "$named" = "$USUAL" ] || fail "I couldn't find the folder you chose ($named). Check it and run the setup again."
+    WORKSPACE="$USUAL"
+    return 0
+  fi
+  full="$(cd "$named" && pwd)" || fail "I couldn't open the folder you chose ($named)."
+  [ "$full" != "$HOME_FULL" ] || fail "The folder you chose ($full) is your whole home folder, not your workspace. Choose the folder '$WORKSPACE_NAME' itself."
+  if ! is_workspace "$full" && [ -d "$full/$WORKSPACE_NAME" ]; then
+    full="$full/$WORKSPACE_NAME"
+    echo "  The folder you chose holds your workspace, so I used the workspace inside it."
+  fi
+  WORKSPACE="$full"
+}
+
 [ -z "$ARG_ERROR" ] || fail "$ARG_ERROR"
 [ -f "$KIT_DIR/AGENTS.md" ] || fail "The kit files are missing. Keep Setup-MyAI.sh next to the 'codex' folder it came with."
 [ -n "$HOME_DIR" ] && [ -d "$HOME_DIR" ] || fail "Couldn't find your home folder ($HOME_DIR)."
@@ -145,6 +237,12 @@ case "$TYPE_CHOICE" in
   ""|personal|business|both) ;;
   *) fail "I don't know the workspace type '$TYPE_CHOICE'. Use personal, business or both." ;;
 esac
+HOME_FULL="$(cd "$HOME_DIR" && pwd)"
+USUAL="$HOME_DIR/$WORKSPACE_NAME"
+LOCATION_FILE="$HOME_DIR/.codex/$LOCATION_NAME"
+WORKSPACE=""
+# A folder named by hand is checked now, before anything is shown or changed.
+[ -z "$FOLDER_CHOICE" ] || use_named_folder "$FOLDER_CHOICE"
 
 echo ""
 echo "  =========================================================="
@@ -191,7 +289,49 @@ fi
 
 # Step 2: workspace folders.
 show_step 2 "Make your workspace folder, '$WORKSPACE_NAME'"
-WORKSPACE="$HOME_DIR/$WORKSPACE_NAME"
+# Where the workspace is (the order is in the notes at the top of this file).
+# Nothing has been changed yet, so stopping here leaves everything as it was.
+if [ -z "$WORKSPACE" ] && [ -f "$LOCATION_FILE" ]; then
+  SAVED="$(head -n 1 "$LOCATION_FILE" 2>/dev/null | tr -d '\r')"
+  case "$SAVED" in /*) [ -d "$SAVED" ] && WORKSPACE="$SAVED" ;; esac
+fi
+if [ -z "$WORKSPACE" ] && [ -d "$USUAL" ]; then WORKSPACE="$USUAL"; fi
+if [ -z "$WORKSPACE" ] && ! kit_was_here; then WORKSPACE="$USUAL"; fi
+if [ -z "$WORKSPACE" ]; then
+  look_for_workspaces
+  COUNT="$(printf '%s' "$FOUND" | grep -c . || true)"
+  if [ "$COUNT" -eq 1 ]; then
+    WORKSPACE="${FOUND%"$NL"}"
+    echo "  I found your workspace here: $WORKSPACE"
+  elif [ "$COUNT" -gt 1 ]; then
+    echo "  I found more than one workspace:"
+    NUMBER=0
+    while IFS= read -r dir; do
+      [ -n "$dir" ] || continue
+      NUMBER=$((NUMBER + 1))
+      echo "    $NUMBER  Workspace found: $dir"
+    done <<EOF
+$FOUND
+EOF
+    [ "$NO_PAUSE" -eq 0 ] || fail "I found more than one workspace and I can't ask which one to use, so I changed nothing. Run the setup yourself and pick one, or ask GemsForge." 3
+    read -r -p "Type the number of the one to use, or c to choose a folder yourself, then press Enter (Enter alone stops the setup): " answer
+    case "$answer" in
+      c|C) answer="$(pick_folder)"; [ -z "$answer" ] || use_named_folder "$answer" ;;
+      *[!0-9]*|"") ;;
+      *) WORKSPACE="$(printf '%s' "$FOUND" | sed -n "${answer}p" 2>/dev/null)" ;;
+    esac
+  else
+    echo "  This computer was set up before, but I couldn't find your workspace folder, '$WORKSPACE_NAME'."
+    echo "  I looked in the usual place, your cloud-drive folders, Documents and Desktop."
+    [ "$NO_PAUSE" -eq 0 ] || fail "This computer was set up before, but I couldn't find your workspace folder and I can't ask what to do, so I changed nothing. If you moved it, run the setup yourself and choose the folder, or ask GemsForge." 3
+    read -r -p "Type c to choose your workspace folder yourself, or y to make a new, empty workspace in $USUAL, then press Enter (Enter alone stops the setup): " answer
+    case "$answer" in
+      c|C) answer="$(pick_folder)"; [ -z "$answer" ] || use_named_folder "$answer" ;;
+      y|Y|yes|Yes|YES) WORKSPACE="$USUAL" ;;
+    esac
+  fi
+  if [ -z "$WORKSPACE" ]; then echo "  Setup stopped. Nothing changed."; exit 0; fi
+fi
 # The workspace type: what was asked for now, else what an earlier run
 # remembered, else personal. Only one of the three words counts as remembered.
 # Only the letters of the first line count, so a file saved by a text editor
@@ -240,9 +380,22 @@ if [ "$REMEMBERED" != "$WORKSPACE_TYPE" ]; then
     echo "  I couldn't save your workspace type in '$TYPE_FILE'. Your folders are fine; the next setup will ask again or use personal."
   fi
 fi
+# Remember the place for the next run and for "Check my setup". One line, so
+# anyone can read it. Written only when it changed.
+if [ "$(head -n 1 "$LOCATION_FILE" 2>/dev/null)" != "$WORKSPACE" ]; then
+  if mkdir -p "$HOME_DIR/.codex" 2>/dev/null && { printf '%s\n' "$WORKSPACE" > "$LOCATION_FILE"; } 2>/dev/null; then
+    note "Remembered where your workspace is: $LOCATION_FILE"
+  else
+    echo "  I couldn't save where your workspace is in '$LOCATION_NAME'. Your folders are fine; the next setup will look for it again."
+  fi
+fi
 show_done "Your workspace is at: $WORKSPACE"
 echo "  Workspace type: $WORKSPACE_TYPE. I only add folders; I never remove one."
-echo "  This is the one folder Codex works in. Find it in Finder under your name."
+if [ "$WORKSPACE" = "$USUAL" ]; then
+  echo "  This is the one folder Codex works in. Find it in Finder under your name."
+else
+  echo "  This is the one folder Codex works in. It isn't in the usual place, so I updated it where it is and made no new one."
+fi
 
 # Step 3: rules.
 show_step 3 "Give Codex your rules"

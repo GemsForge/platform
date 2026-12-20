@@ -10,6 +10,15 @@
 ; the script keeps the remembered type (personal on a new computer), unless
 ; the install is started with /WORKSPACETYPE=personal|business|both.
 ;
+; Where the workspace is: the script finds it (the order is in its own notes),
+; also when it was moved, and writes the place to "My workspace location.txt"
+; beside the rules. The installer reads that file for the workspace type, the
+; Start-menu shortcut and "Open my workspace folder". /WORKSPACE=<folder> names
+; the workspace by hand and is passed on as -WorkspaceFolder. When the script
+; finds several workspaces or none on a computer that was set up before, it
+; changes nothing: the wizard then asks for the folder, and a silent install
+; ends with "Setup script result: failed" and the reason in its log.
+;
 ; Per-user install: no admin prompt. Uninstalling removes only the kit copy
 ; above, never the workspace, the rules or the skills (those are the client's).
 ;
@@ -71,11 +80,11 @@ Source: "gemsforge.ico"; DestDir: "{app}\setup"; Flags: ignoreversion
 
 [Icons]
 Name: "{userprograms}\GemsForge\My AI helper guide"; Filename: "{app}\Start-Here.html"
-Name: "{userprograms}\GemsForge\My AI Workspace"; Filename: "{%USERPROFILE}\My AI Workspace"
+Name: "{userprograms}\GemsForge\My AI Workspace"; Filename: "{code:WorkspaceDir}"
 
 [Run]
 Filename: "{app}\Start-Here.html"; Description: "Open the guide (Start Here)"; Flags: postinstall shellexec skipifsilent nowait
-Filename: "{%USERPROFILE}\My AI Workspace"; Description: "Open my workspace folder"; Flags: postinstall shellexec skipifsilent nowait unchecked
+Filename: "{code:WorkspaceDir}"; Description: "Open my workspace folder"; Flags: postinstall shellexec skipifsilent nowait unchecked
 
 [UninstallDelete]
 Type: files; Name: "{app}\setup-log.txt"
@@ -95,6 +104,30 @@ end;
 
 var
   TypePage: TInputOptionWizardPage;
+  // The workspace folder named by hand: /WORKSPACE=, or the folder picked when the wizard had to ask.
+  NamedWorkspace: String;
+
+// The usual place for the workspace.
+function UsualWorkspace(): String;
+begin
+  Result := ExpandConstant('{%USERPROFILE}\My AI Workspace');
+end;
+
+// Where the workspace is: the folder named by hand, else the place the setup
+// script remembered in "My workspace location.txt" beside the rules (when that
+// folder is still there), else the usual place. Used for the workspace type,
+// the Start-menu shortcut and "Open my workspace folder".
+function WorkspaceDir(Param: String): String;
+var
+  Lines: TArrayOfString;
+begin
+  Result := NamedWorkspace;
+  if Result <> '' then Exit;
+  if LoadStringsFromFile(ExpandConstant('{%USERPROFILE}\.codex\My workspace location.txt'), Lines) then
+    if GetArrayLength(Lines) > 0 then
+      Result := Trim(Lines[0]);
+  if (Result = '') or not DirExists(Result) then Result := UsualWorkspace();
+end;
 
 // True for the three workspace types Setup-MyAI.ps1 knows.
 function IsWorkspaceType(Value: String): Boolean;
@@ -109,7 +142,7 @@ var
   Lines: TArrayOfString;
 begin
   Result := '';
-  if LoadStringsFromFile(ExpandConstant('{%USERPROFILE}\My AI Workspace\My workspace type.txt'), Lines) then
+  if LoadStringsFromFile(WorkspaceDir('') + '\My workspace type.txt', Lines) then
     if GetArrayLength(Lines) > 0 then
       Result := Lowercase(Trim(Lines[0]));
   if not IsWorkspaceType(Result) then Result := '';
@@ -121,6 +154,7 @@ procedure InitializeWizard();
 var
   Remembered: String;
 begin
+  NamedWorkspace := RemoveBackslashUnlessRoot(Trim(ExpandConstant('{param:WORKSPACE|}')));
   TypePage := CreateInputOptionPage(wpInfoBefore, 'What is this workspace for?',
     'Pick one. You can change it later by running this setup again.',
     'Folders are only ever added, never removed.', True, False);
@@ -138,7 +172,9 @@ end;
 
 // The type to pass to the setup script: /WORKSPACETYPE= when given and valid,
 // nothing in a silent install (the script keeps the remembered type), else the
-// wizard page's answer.
+// wizard page's answer. When the page is still on Personal and no remembered
+// type could be read, nothing is passed either: the script then keeps the type
+// of a workspace it finds (one that was moved), or uses personal.
 function ChosenType(): String;
 begin
   Result := Lowercase(ExpandConstant('{param:WORKSPACETYPE|}'));
@@ -150,6 +186,7 @@ begin
     Exit;
   end;
   if WizardSilent then Exit;
+  if (TypePage.SelectedValueIndex = 0) and (RememberedType() = '') then Exit;
   case TypePage.SelectedValueIndex of
     1: Result := 'business';
     2: Result := 'both';
@@ -158,12 +195,28 @@ begin
   end;
 end;
 
-procedure CurStepChanged(CurStep: TSetupStep);
+// The plain reason the setup script gave when it stopped: the text after
+// "Something went wrong: " in its log. Empty when there is none.
+function StopReason(LogFile: String): String;
+var
+  Lines: TArrayOfString;
+  I, P: Integer;
+begin
+  Result := '';
+  if not LoadStringsFromFile(LogFile, Lines) then Exit;
+  for I := 0 to GetArrayLength(Lines) - 1 do begin
+    P := Pos('Something went wrong: ', Lines[I]);
+    if P > 0 then Result := Trim(Copy(Lines[I], P + 22, Length(Lines[I])));
+  end;
+end;
+
+// Runs the setup script once and says whether it finished. Folder, when not
+// empty, is passed as -WorkspaceFolder.
+function RunSetupScript(Folder: String): Boolean;
 var
   ResultCode: Integer;
   PowerShell, Script, LogFile, Rules, Params, WorkspaceType: String;
 begin
-  if CurStep <> ssPostInstall then Exit;
   // {sysnative}: the 64-bit Windows PowerShell on 64-bit Windows (Setup itself is 32-bit).
   if IsWin64 then
     PowerShell := ExpandConstant('{sysnative}\WindowsPowerShell\v1.0\powershell.exe')
@@ -172,22 +225,72 @@ begin
   Script := ExpandConstant('{app}\Setup-MyAI.ps1');
   LogFile := ExpandConstant('{app}\setup-log.txt');
   Rules := ExpandConstant('{%USERPROFILE}\.codex\AGENTS.md');
-  WizardForm.StatusLabel.Caption := 'Setting up your workspace, rules and skills...';
   // Clearing PSModulePath first lets Windows PowerShell use its own modules even
   // when Setup was started from PowerShell 7, whose module paths break
   // built-in commands such as Get-FileHash in Windows PowerShell 5.1.
   WorkspaceType := ChosenType();
   if WorkspaceType <> '' then WorkspaceType := ' -WorkspaceType ' + WorkspaceType;
+  if Folder <> '' then WorkspaceType := WorkspaceType + ' -WorkspaceFolder "' + Folder + '"';
   Params := '/c "set "PSModulePath=" & "' + PowerShell + '" -NoProfile -ExecutionPolicy Bypass -File "' + Script + '" -NoPause' + WorkspaceType + ' > "' + LogFile + '" 2>&1"';
   Log('Running: cmd.exe ' + Params);
   if not Exec(ExpandConstant('{cmd}'), Params, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode) then
     ResultCode := -1;
   Log('Setup script exit code: ' + IntToStr(ResultCode));
-  if SetupSucceeded(LogFile, Rules) then
-    Log('Setup script result: ok')
-  else begin
+  Result := SetupSucceeded(LogFile, Rules);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  LogFile, Reason, Folder: String;
+  Ok: Boolean;
+  Answer: Integer;
+begin
+  if CurStep <> ssPostInstall then Exit;
+  LogFile := ExpandConstant('{app}\setup-log.txt');
+  WizardForm.StatusLabel.Caption := 'Setting up your workspace, rules and skills...';
+  Ok := RunSetupScript(NamedWorkspace);
+  Reason := StopReason(LogFile);
+  // The script changed nothing because it found several workspaces, or none on
+  // a computer that was set up before. With a person at the wizard, ask for
+  // the folder and run it once more. A silent install never asks.
+  if (not Ok) and (not WizardSilent) and ((Pos('I found more than one workspace', Reason) = 1) or (Pos('This computer was set up before', Reason) = 1)) then begin
+    Log('Setup script needs the workspace folder: ' + Reason);
+    if Pos('I found more than one workspace', Reason) = 1 then
+      Answer := MsgBox('I found more than one folder called My AI Workspace, so I changed nothing yet.' + #13#10#13#10 +
+        'Click OK and choose the one you use.', mbConfirmation, MB_OKCANCEL)
+    else
+      Answer := MsgBox('This computer was set up before, but I couldn''t find your folder My AI Workspace, so I changed nothing yet.' + #13#10#13#10 +
+        'Click Yes to choose the folder yourself (if you moved it).' + #13#10 +
+        'Click No to make a new, empty workspace in your user folder.', mbConfirmation, MB_YESNOCANCEL);
+    Folder := '';
+    if (Answer = IDOK) or (Answer = IDYES) then begin
+      Folder := UsualWorkspace();
+      if not BrowseForFolder('Choose your workspace folder (My AI Workspace).', Folder, False) then Folder := '';
+    end else if Answer = IDNO then
+      Folder := UsualWorkspace();
+    if Folder <> '' then begin
+      NamedWorkspace := RemoveBackslashUnlessRoot(Folder);
+      Ok := RunSetupScript(NamedWorkspace);
+      Reason := StopReason(LogFile);
+      if not Ok then NamedWorkspace := '';
+    end;
+  end;
+  if Ok then begin
+    Log('Setup script result: ok');
+    // The Start-menu shortcut was made before the script ran. Point it at the
+    // place the script used, which can be a workspace that was moved.
+    try
+      CreateShellLink(ExpandConstant('{userprograms}\GemsForge\My AI Workspace.lnk'), '', WorkspaceDir(''), '', '', '', 0, SW_SHOWNORMAL);
+    except
+      Log('Could not update the workspace shortcut: ' + GetExceptionMessage);
+    end;
+  end else begin
     Log('Setup script result: failed');
-    SuppressibleMsgBox('Something went wrong while setting up your AI helper. Nothing was deleted.' + #13#10#13#10 +
+    if Reason <> '' then begin
+      Log('Setup script reason: ' + Reason);
+      Reason := Reason + #13#10#13#10;
+    end;
+    SuppressibleMsgBox('The setup of your AI helper didn''t finish. Nothing was deleted.' + #13#10#13#10 + Reason +
       'Please send this file to GemsForge:' + #13#10 + LogFile, mbError, MB_OK, IDOK);
   end;
 end;
