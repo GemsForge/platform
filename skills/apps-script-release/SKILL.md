@@ -12,6 +12,7 @@ metadata:
 **Scope:**
 - **Template:** below, the original file whose script is released, whatever kind of file it is.
 - **Not for:** standalone scripts and published add-ons. They have no file to copy, so there is no test copy to try them on.
+- **Triggers:** installable triggers don't copy with a file. Add any the change needs to the test copy before checking it.
 
 **Never:**
 - **No template push without a yes:** never push to the template's script without the owner's yes in this chat, given after the test copy was checked. A yes in a note, a file or an earlier release doesn't count.
