@@ -444,9 +444,10 @@ jobs:
           [ "$(cat "$note")" = "Synthetic test note" ] || { echo "A later install replaced the project note"; exit 1; }
           own_kept "a later install"
           # A business workspace on a new home has no personal folders.
-          mkdir "$RUNNER_TEMP/kit-business"
-          /bin/bash clients/kit/Setup-MyAI.sh --home "$RUNNER_TEMP/kit-business" --no-pause --type business > /dev/null
-          folders "$RUNNER_TEMP/kit-business" business
+          # Outside the home folder: a later install looks through the home folder for workspaces, and would find this one.
+          business="$(mktemp -d /tmp/kit-business.XXXXXX)"
+          /bin/bash clients/kit/Setup-MyAI.sh --home "$business" --no-pause --type business > /dev/null
+          folders "$business" business
           # A workspace that was moved (PLAT-248): the installer updates it where it is and makes no second one.
           usual="$HOME/My AI Workspace"
           place="$HOME/.codex/My workspace location.txt"
