@@ -22,5 +22,6 @@ Format: `NNNN-short-title.md` with status, date, context, decision, consequences
 | [0014](0014-project-keys.md) | Story numbers carry a 4–5 letter project key (PORT-399) in titles, commits and branches | Accepted |
 | [0015](0015-earned-structure.md) | The owner's philosophy is Earned structure; every workspace is rated on the 11-slot schema | Accepted |
 | [0016](0016-project-notebook.md) | A project notebook (one live page that remembers a project) follows one platform standard | Accepted |
+| [0017](0017-plugin-single-source.md) | The gemsforge plugin is the single source of GemsForge skills for Claude and Codex | Accepted |
 
 Earlier records to move here: the UI library direction (GemsForge/dev-wiki-api PR #77, `docs/roadmap/GemsForge-UI-Library-Milestone.md`).
