@@ -24,6 +24,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
+          # The rollout authenticates with each owner's own token; keep GITHUB_TOKEN out of git config.
+          persist-credentials: false
       - name: Did the rules version change?
         id: version
         run: |
@@ -41,6 +43,8 @@ jobs:
           node-version: 22
       - name: Open install PRs
         if: steps.version.outputs.changed == 'true'
+        # One fine-grained token per owner (story #266). An owner whose secret is missing is skipped and listed.
         env:
-          GH_TOKEN: ${{ secrets.RULES_ROLLOUT_TOKEN }}
+          RULES_ROLLOUT_TOKEN: ${{ secrets.RULES_ROLLOUT_TOKEN }}
+          RULES_ROLLOUT_TOKEN_GEMSFORGE_LLC: ${{ secrets.RULES_ROLLOUT_TOKEN_GEMSFORGE_LLC }}
         run: node scripts/rollout.mjs ${{ inputs.dry_run && '--dry-run' || '' }}

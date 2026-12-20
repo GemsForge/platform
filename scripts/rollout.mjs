@@ -3,8 +3,11 @@
  * Roll the shared agent rules out to every repository in agents/rollout-targets.json.
  *
  * Usage: node scripts/rollout.mjs [--dry-run] [--only owner/repo]
- * Needs GH_TOKEN with Contents, Issues and Pull requests write on every target (the workflow passes
- * the RULES_ROLLOUT_TOKEN secret), and the gh and git commands.
+ * Needs the gh and git commands and one token per repository owner, each with Contents, Issues and
+ * Pull requests write on that owner's targets: a fine-grained token covers one owner (story #266).
+ * GemsForge uses RULES_ROLLOUT_TOKEN (GH_TOKEN on a local run); any other owner uses
+ * RULES_ROLLOUT_TOKEN_<OWNER>, for example RULES_ROLLOUT_TOKEN_GEMSFORGE_LLC. An owner with no token has
+ * its repositories reported as skipped; the others still roll out.
  *
  * For each repository it clones the `staging` branch (the default branch where there is none), runs
  * scripts/install.mjs, and when files change opens a story and a PR into that branch. The PR then
@@ -34,6 +37,42 @@ export function readTargets(root = platformRoot) {
   }
   if (new Set(repositories).size !== repositories.length) throw new Error("rollout-targets.json lists a repository twice.");
   return repositories;
+}
+
+/** The owner whose token keeps the original secret name. */
+export const DEFAULT_OWNER = "GemsForge";
+
+/** The secret for the default owner's repositories. */
+export const TOKEN_SECRET = "RULES_ROLLOUT_TOKEN";
+
+/** The secret for one owner: `RULES_ROLLOUT_TOKEN_<OWNER>`, upper-case, non-alphanumerics as `_` (as `RELEASE_TOKEN_<OWNER>` in release.mjs). */
+export const ownerTokenName = (owner) => `${TOKEN_SECRET}_${String(owner).toUpperCase().replace(/[^A-Z0-9]/g, "_")}`;
+
+/**
+ * The token for one owner's repositories, as { token, name }: `RULES_ROLLOUT_TOKEN_<OWNER>` when set.
+ * GemsForge then takes `RULES_ROLLOUT_TOKEN`, then `GH_TOKEN` (a local run). Other owners never borrow
+ * GemsForge's token: it can't write to them, so every row would fail. With none, token is "" and name
+ * is the secret to add. Example: `tokenFor("GemsForge-LLC", {})` → `{ token: "", name: "RULES_ROLLOUT_TOKEN_GEMSFORGE_LLC" }`.
+ */
+export function tokenFor(owner, env = {}) {
+  const specific = ownerTokenName(owner);
+  if (env[specific]) return { token: env[specific], name: specific };
+  if (String(owner).toLowerCase() !== DEFAULT_OWNER.toLowerCase()) return { token: "", name: specific };
+  if (env[TOKEN_SECRET]) return { token: env[TOKEN_SECRET], name: TOKEN_SECRET };
+  if (env.GH_TOKEN) return { token: env.GH_TOKEN, name: "GH_TOKEN" };
+  return { token: "", name: TOKEN_SECRET };
+}
+
+/** Groups targets by owner, in list order, each with its token: [{ owner, repos, token, name }]. */
+export function planOwners(targets, env = {}) {
+  const owners = new Map();
+  for (const repo of targets) {
+    const owner = repo.split("/")[0];
+    const key = owner.toLowerCase();
+    if (!owners.has(key)) owners.set(key, { owner, repos: [], ...tokenFor(owner, env) });
+    owners.get(key).repos.push(repo);
+  }
+  return [...owners.values()];
 }
 
 /** The text every rollout PR and story title carries for a version; also how duplicates are found. */
@@ -157,11 +196,32 @@ export function rolloutRepo(repo, { version, host, dryRun = false }) {
   }
 }
 
-/** The real host: gh for the GitHub API, git for the clone and push. */
-export function githubHost() {
-  const gh = (...args) => execFileSync("gh", args, { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }).trim();
+/**
+ * Rolls out to every target, one owner at a time through `hostFor(token)` with that owner's token.
+ * An owner with no token gets a "skipped" row per repository, naming the secret to add, and a warning.
+ * Returns one result per target, in target order.
+ */
+export function rolloutAll(targets, { version, env = {}, hostFor, dryRun = false, warn = (line) => console.warn(line) }) {
+  const results = new Map();
+  for (const { owner, repos, token, name } of planOwners(targets, env)) {
+    if (!token) {
+      warn(`::warning::No ${name} secret, so the rollout skipped ${owner}: ${repos.join(", ")}.`);
+      for (const repo of repos) results.set(repo, { repo, status: "skipped", detail: `no ${name} secret; add it to roll out here` });
+      continue;
+    }
+    const host = hostFor(token);
+    for (const repo of repos) results.set(repo, rolloutRepo(repo, { version, host, dryRun }));
+  }
+  return targets.map((repo) => results.get(repo));
+}
+
+/** The real host: gh for the GitHub API, git for the clone and push, both with `token` (one owner's). */
+export function githubHost(token) {
+  // git pushes through gh's credential helper, which reads GH_TOKEN, so the clone and push use this token too.
+  const env = { ...process.env, GH_TOKEN: token };
+  const gh = (...args) => execFileSync("gh", args, { env, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }).trim();
   const ghJson = (...args) => JSON.parse(gh(...args));
-  const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }).trim();
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }).trim();
   let keys;
   return {
     /** Project keys at GemsForge/.github `v1` (read once per run); {} when unreadable or absent. */
@@ -236,16 +296,22 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const args = process.argv.slice(2);
   const dryRun = args.includes("--dry-run");
   const only = args.includes("--only") ? args[args.indexOf("--only") + 1] : null;
-  if (!process.env.GH_TOKEN) {
-    console.error("GH_TOKEN is not set. In GitHub Actions, save a token as the RULES_ROLLOUT_TOKEN secret (see README). Nothing was changed.");
+  const all = readTargets();
+  if (only && !all.includes(only)) {
+    console.error(`${only} is not in agents/rollout-targets.json (names are case-sensitive). Nothing was changed.`);
     process.exit(2);
   }
-  // git pushes through gh's credentials, so the same token is used for the API and the push.
-  execFileSync("gh", ["auth", "setup-git"], { stdio: "inherit" });
+  const targets = all.filter((repo) => !only || repo === only);
+  // Judged over every target, so `--only` on an owner without a token reports it as skipped, as a full run does.
+  const anyToken = planOwners(all, process.env).find((o) => o.token)?.token;
+  if (!anyToken) {
+    console.error(`No rollout token is set. In GitHub Actions, save RULES_ROLLOUT_TOKEN for GemsForge and RULES_ROLLOUT_TOKEN_<OWNER> for other owners (see README). Nothing was changed.`);
+    process.exit(2);
+  }
+  // Points git at gh's credential helper; each git call then authenticates with its own GH_TOKEN.
+  execFileSync("gh", ["auth", "setup-git"], { env: { ...process.env, GH_TOKEN: anyToken }, stdio: "inherit" });
   const { version } = readBlock(platformRoot);
-  const targets = readTargets().filter((repo) => !only || repo === only);
-  const host = githubHost();
-  const results = targets.map((repo) => rolloutRepo(repo, { version, host, dryRun }));
+  const results = rolloutAll(targets, { version, env: process.env, hostFor: githubHost, dryRun });
   const text = summary(version, results);
   console.log(text);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
