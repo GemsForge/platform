@@ -296,8 +296,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const args = process.argv.slice(2);
   const dryRun = args.includes("--dry-run");
   const only = args.includes("--only") ? args[args.indexOf("--only") + 1] : null;
-  const targets = readTargets().filter((repo) => !only || repo === only);
-  const anyToken = planOwners(targets, process.env).find((o) => o.token)?.token;
+  const all = readTargets();
+  if (only && !all.includes(only)) {
+    console.error(`${only} is not in agents/rollout-targets.json (names are case-sensitive). Nothing was changed.`);
+    process.exit(2);
+  }
+  const targets = all.filter((repo) => !only || repo === only);
+  // Judged over every target, so `--only` on an owner without a token reports it as skipped, as a full run does.
+  const anyToken = planOwners(all, process.env).find((o) => o.token)?.token;
   if (!anyToken) {
     console.error(`No rollout token is set. In GitHub Actions, save RULES_ROLLOUT_TOKEN for GemsForge and RULES_ROLLOUT_TOKEN_<OWNER> for other owners (see README). Nothing was changed.`);
     process.exit(2);
