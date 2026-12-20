@@ -78,7 +78,19 @@ node scripts/workspace-sync.mjs                              # later runs read t
 
 ### Automatic rollout
 
-`scripts/rollout.mjs` (run by `.github/workflows/rollout-agent-rules.yml`) does the install above for every repository in `agents/rollout-targets.json`. It skips a repository that is already current or already has an open PR for this version, and lists each result in the run summary. It needs the `RULES_ROLLOUT_TOKEN` Actions secret: a fine-grained token with Contents, Issues and Pull requests write on every target repository. A fine-grained token covers one owner, so the targets are GemsForge repositories only; GemsForge-LLC repositories such as tax-client-platform are left out until a second token is supported. Without the secret the run stops and changes nothing. To add a repository, add it to the target list through a PR.
+**What it does:** `scripts/rollout.mjs` (run by `.github/workflows/rollout-agent-rules.yml`) does the install above for every repository in `agents/rollout-targets.json`. It skips a repository that is already current or already has an open PR for this version, and lists each result in the run summary.
+
+**Tokens:** a fine-grained token covers one owner, so each owner has its own Actions secret: a token with Contents, Issues and Pull requests write on that owner's target repositories.
+
+| Owner | Secret |
+|---|---|
+| GemsForge | `RULES_ROLLOUT_TOKEN` |
+| GemsForge-LLC (apps-script, tax-client-platform) | `RULES_ROLLOUT_TOKEN_GEMSFORGE_LLC` |
+
+- **Missing secret:** that owner's repositories show as `skipped` in the run summary, naming the secret to add; the other owners still roll out. With no secret at all, the run stops and changes nothing.
+- **New owner:** add `RULES_ROLLOUT_TOKEN_<OWNER>` (upper-case, other characters as `_`) as a secret and pass it in `.github/workflows/rollout-agent-rules.yml`.
+- **New repository:** add it to the target list through a PR, and give its owner's token access to it.
+- **Example:** with only `RULES_ROLLOUT_TOKEN` set, GemsForge/ui gets its install PR and GemsForge-LLC/apps-script shows `skipped` with `no RULES_ROLLOUT_TOKEN_GEMSFORGE_LLC secret`.
 
 ## How changes reach other repositories
 

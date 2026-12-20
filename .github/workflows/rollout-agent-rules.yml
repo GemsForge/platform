@@ -41,6 +41,8 @@ jobs:
           node-version: 22
       - name: Open install PRs
         if: steps.version.outputs.changed == 'true'
+        # One fine-grained token per owner (story #266). An owner whose secret is missing is skipped and listed.
         env:
-          GH_TOKEN: ${{ secrets.RULES_ROLLOUT_TOKEN }}
+          RULES_ROLLOUT_TOKEN: ${{ secrets.RULES_ROLLOUT_TOKEN }}
+          RULES_ROLLOUT_TOKEN_GEMSFORGE_LLC: ${{ secrets.RULES_ROLLOUT_TOKEN_GEMSFORGE_LLC }}
         run: node scripts/rollout.mjs ${{ inputs.dry_run && '--dry-run' || '' }}
