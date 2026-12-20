@@ -17,7 +17,7 @@
  * - GemsForge plugin skills (#222): the skills in PLUGIN_SKILLS come from a GemsForge/gemsforge-plugin checkout, their
  *   single source (`--plugin-root`, saved as `pluginRoot` in ~/.gemsforge/machine.json; by default
  *   ~/.gemsforge/gemsforge-plugin). Each records `gemsforge/<skill>` as its plugin form, so Claude Code keeps the plugin's
- *   copy (`via plugin`) and Codex, which doesn't read the plugin, gets a managed copy. With no checkout, or a skill
+ *   copy (`via plugin`), as does a Codex with the plugin enabled (decision 0017); a Codex without it gets a managed copy. With no checkout, or a skill
  *   missing from it, they're reported and their copies kept (`no source`), never `retired`; a profile that leaves them
  *   out still prunes them. A skill folder holding a link is refused. Platform and local skills win on a name clash.
  * - Copies carry the installer's "managed" note. A same-named skill without the note is the owner's own: it is reported as
