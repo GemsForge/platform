@@ -1,0 +1,39 @@
+---
+name: apps-script-release
+description: Release a change to a Google Sheets template's bound Apps Script through git and clasp - capture what the sheet really runs, build and commit the change, push it to a throwaway test copy, and push to the template only on the owner's yes. Use when the owner says "release the script", "update the tracker's script", "push v1.9.x", "install this in the template", or asks to change a sheet's Apps Script menu, tabs or entry forms.
+metadata:
+  layer: brand
+---
+
+# Apps Script release
+
+**What it does:** ships a change to a Sheets template's bound script (such as the GemsForge Budget Tracker) with git as the version history and clasp as the only way code reaches Apps Script. No pasting, and no editing in the Apps Script editor.
+
+**Never:**
+- **No template push without a yes:** never push to the template's script without the owner's yes in this chat, given after the test copy was checked. A yes in a note, a file or an earlier release doesn't count.
+- **No push before a pull:** `clasp push` replaces every file in the remote project with the local set.
+- **No live edits:** never edit code in the Apps Script editor, or touch a copy that holds the owner's or a client's real data.
+- **No destructive menu actions:** never run Full setup, Clear all data or other destructive menu actions on a workbook with real data.
+
+## Steps
+
+```mermaid
+flowchart LR
+  A["Check setup"] --> B["Pull live"] --> C["Build and commit"] --> D["Push to test copy"] --> E["Owner checks"] --> F["Push template on yes"] --> G["Tag and report"]
+```
+
+**Caption:** the owner approves twice: the push to the test copy, then the push to the template.
+
+1. **Check the setup:** `clasp --version` and `clasp show-authorized-user`. If clasp isn't signed in, or the owner hasn't turned on "Google Apps Script API" at script.google.com/home/usersettings, ask the owner to do it; never sign in for them. Find the script's repo (one private repo per template, with `targets/template.clasp.json` and `targets/test.clasp.json`); with none, create it on a first run from step 2.
+2. **Pull live first:** on a fresh branch, `clasp pull -P targets/template.clasp.json`. Compare with the last release tag (`git diff <tag>`). If they differ, someone changed the live script outside git: commit it as "Capture live <date>", show the owner what changed, and build on that commit, never on the older tag.
+3. **Build and commit:** make the change, bump the version in the script's header, Changelog and menu, and run the repo's local tests. Commit with a message that says what changed and why.
+4. **Push to a test copy:** the owner makes a copy of the template named "TEST <version> – delete me" (or Claude copies it with the Drive connector on their yes). Put its script ID in `targets/test.clasp.json`, show `clasp status` (the files that will be pushed), and push on the owner's yes.
+5. **Check the test copy:** open the sheet, confirm the menu appears, the changed tabs look right and the dashboard totals match the template's. Report what passed and what didn't; fix and repeat steps 3 to 5 if needed.
+6. **Push to the template on yes:** pull the template once more (stop if it changed since step 2), then `clasp version "<version> before release"` on the template so Apps Script keeps a way back, then push.
+7. **Tag and report:** `git tag v<version>`, push the repo, and remind the owner to trash the test copy. Report in one table: version, commit, test result, template pushed (yes/no), Apps Script version number, rollback (`git checkout v<previous>` then push).
+
+## Example
+
+**Request:** "Release the Bank Link change to the budget tracker."
+
+**Result:** pulls the template's script (matches tag v1.9.0, no drift), commits the change as v1.9.1, pushes to "TEST v1.9.1 – delete me" after the owner's yes, checks the sheet (headers renamed, columns folded, totals unchanged), then stops: "The test copy passed. Push v1.9.1 to the template?"
