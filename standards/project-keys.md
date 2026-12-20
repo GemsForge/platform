@@ -19,6 +19,7 @@
 | **CTAX** | GemsForge-LLC/tax-client-platform | Capital Tax Pros |
 | **NOTN** | GemsForge/cs-notion-automations | Notion Template Automation |
 | **CHRMA** | GemsForge/Chromalock | Chromalock (inactive) |
+| **SCRPT** | GemsForge-LLC/apps-script | Apps Script projects (private), such as the budget tracker's script |
 
 **Reserved, no repository yet:** **BUDGT** (Budget Tracker), **HAIR** (Hair Care Log and its Shortcut workflow).
 **Chats with no repository:** **GFOPS** for documentation, dashboard or business work that isn't a story.
