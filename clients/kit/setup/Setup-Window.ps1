@@ -8,6 +8,11 @@
   changed, and buttons to open your workspace, the ChatGPT app and the
   walkthrough page. It changes nothing by itself.
 
+  The setup finds your workspace by itself, also when it was moved. You can
+  choose the folder yourself on the first screen. When the setup finds several
+  workspaces, or none on a computer that was set up before, it changes nothing
+  and the window asks which folder to use.
+
   If the window can't open (for example on an older Windows), the classic
   setup opens in a PowerShell window instead.
 
@@ -115,7 +120,7 @@ try {
           <Border Style="{StaticResource Card}">
             <StackPanel>
               <TextBlock Text="My promises" FontWeight="Bold" Margin="0,0,0,6"/>
-              <TextBlock TextWrapping="Wrap" LineHeight="24">✓  I only add folders and files in your own user folder.<LineBreak/>✓  I never delete anything.<LineBreak/>✓  I never ask for a password.<LineBreak/>✓  I never send anything over the internet.</TextBlock>
+              <TextBlock TextWrapping="Wrap" LineHeight="24">✓  I only add folders and files in your own user folder, or in the workspace folder you choose yourself.<LineBreak/>✓  I never delete anything.<LineBreak/>✓  I never ask for a password.<LineBreak/>✓  I never send anything over the internet.</TextBlock>
             </StackPanel>
           </Border>
           <Border Style="{StaticResource Card}">
@@ -131,6 +136,13 @@ try {
                 <TextBlock TextWrapping="Wrap"><Bold>Both:</Bold> all of them.</TextBlock>
               </RadioButton>
               <TextBlock TextWrapping="Wrap" Foreground="#5F6B66" Margin="0,6,0,0">You can change this later by running the setup again. Folders are only ever added, never removed.</TextBlock>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Card}">
+            <StackPanel>
+              <TextBlock Text="Where is your workspace?" FontWeight="Bold" Margin="0,0,0,6"/>
+              <TextBlock x:Name="PlaceText" TextWrapping="Wrap" Margin="0,0,0,10" Text="The setup finds your workspace by itself, also when it was moved. On a new computer it makes one in your user folder."/>
+              <WrapPanel><Button x:Name="PlaceButton" Style="{StaticResource Ghost}" Content="Choose my workspace folder"/></WrapPanel>
             </StackPanel>
           </Border>
           <TextBlock TextWrapping="Wrap" Foreground="#5F6B66" Margin="0,0,0,14">Safe to run again: it only updates what changed, and keeps a backup of anything it replaces.</TextBlock>
@@ -159,6 +171,19 @@ try {
               <TextBlock x:Name="ErrorText" TextWrapping="Wrap" Margin="0,0,0,6"/>
               <TextBlock TextWrapping="Wrap" Margin="0,0,0,10">Nothing was deleted. Take a screenshot of this window and send it to GemsForge.</TextBlock>
               <WrapPanel><Button x:Name="ClassicButton" Style="{StaticResource Ghost}" Content="Try the classic setup"/></WrapPanel>
+            </StackPanel>
+          </Border>
+          <Border x:Name="ChoicePanel" Style="{StaticResource Card}" Background="#FFF6E3" BorderBrush="#E3A63B" Visibility="Collapsed">
+            <StackPanel>
+              <TextBlock x:Name="ChoiceHeading" FontWeight="Bold" Margin="0,0,0,6"/>
+              <TextBlock x:Name="ChoiceText" TextWrapping="Wrap" Margin="0,0,0,10"/>
+              <ListBox x:Name="FoundList" Margin="0,0,0,10" AutomationProperties.Name="Workspaces found"/>
+              <WrapPanel>
+                <Button x:Name="UseFoundButton" Style="{StaticResource Primary}" Content="Use the selected folder"/>
+                <Button x:Name="PickButton" Style="{StaticResource Ghost}" Content="Choose the folder myself"/>
+                <Button x:Name="NewButton" Style="{StaticResource Ghost}" Content="Make a new workspace"/>
+              </WrapPanel>
+              <TextBlock TextWrapping="Wrap" Foreground="#5F6B66" Margin="0,6,0,0">Nothing has changed yet. The setup never moves, copies or deletes a workspace.</TextBlock>
             </StackPanel>
           </Border>
           <StackPanel x:Name="DonePanel" Visibility="Collapsed">
@@ -207,14 +232,34 @@ if (Test-Path -LiteralPath $Logo) {
   $Window.Icon = $bitmap
 }
 
+# The usual place for the workspace, and where an earlier run said it is now
+# (Setup-MyAI.ps1 keeps that as one line in "My workspace location.txt" beside
+# the rules). The usual place when there is no such line or the folder is gone.
+$UsualWorkspace = Join-Path $env:USERPROFILE 'My AI Workspace'
+function Get-KnownWorkspace {
+  try {
+    $file = Join-Path (Join-Path $env:USERPROFILE '.codex') 'My workspace location.txt'
+    if (Test-Path -LiteralPath $file) {
+      $saved = "$(Get-Content -LiteralPath $file -TotalCount 1 -Encoding UTF8)".Trim()
+      if ($saved -and (Test-Path -LiteralPath $saved -PathType Container)) { return $saved }
+    }
+  } catch { }
+  return $UsualWorkspace
+}
+
 # Start on the workspace type an earlier run remembered (Setup-MyAI.ps1 keeps
 # it as one word in "My workspace type.txt"); personal when there is none.
+# $typeKnown says whether a remembered type was read: when it wasn't and no
+# type is clicked, the window passes no type, so the setup keeps the type of a
+# workspace it finds (personal on a new computer).
+$typeKnown = $false
 try {
-  $typeFile = Join-Path (Join-Path $env:USERPROFILE 'My AI Workspace') 'My workspace type.txt'
+  $typeFile = Join-Path (Get-KnownWorkspace) 'My workspace type.txt'
   if (Test-Path -LiteralPath $typeFile) {
     $remembered = "$(Get-Content -LiteralPath $typeFile -TotalCount 1)".Trim().ToLower()
-    if ($remembered -eq 'business') { $ui.TypeBusiness.IsChecked = $true }
-    elseif ($remembered -eq 'both') { $ui.TypeBoth.IsChecked = $true }
+    if ($remembered -eq 'business') { $ui.TypeBusiness.IsChecked = $true; $typeKnown = $true }
+    elseif ($remembered -eq 'both') { $ui.TypeBoth.IsChecked = $true; $typeKnown = $true }
+    elseif ($remembered -eq 'personal') { $typeKnown = $true }
   }
 } catch { }
 
@@ -225,7 +270,23 @@ function Get-ChosenType {
   return 'personal'
 }
 
-$state = @{ Workspace = $null; Process = $null; Out = $null; Err = $null; Result = $null; Shown = 0 }
+# Folder: the workspace folder chosen in the window; empty lets the setup find it.
+# TypeSet: a type was remembered or clicked, so it is passed to the setup.
+$state = @{ Workspace = $null; Process = $null; Out = $null; Err = $null; Result = $null; Shown = 0; Folder = ''; TypeSet = $typeKnown }
+
+# Opens the Windows folder chooser. Returns the folder, or nothing when closed.
+function Select-WorkspaceFolder {
+  try {
+    Add-Type -AssemblyName System.Windows.Forms
+    $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
+    $dialog.Description = 'Choose your workspace folder (My AI Workspace).'
+    $dialog.ShowNewFolderButton = $false
+    if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { return $dialog.SelectedPath }
+  } catch {
+    [void][Windows.MessageBox]::Show("I couldn't open the folder chooser.", 'GemsForge')
+  }
+  return ''
+}
 
 # Opens a file, folder or web page with Windows, without stopping the window on failure.
 function Open-Item([string]$Target) {
@@ -259,6 +320,44 @@ function Add-StepRow($Step, [bool]$Attention) {
   [void]$ui.StepList.Children.Add($row)
 }
 
+# Asks the question the setup stopped with: which workspace to use when it
+# found several (or one, without having seen every folder), what to do when it
+# found none, or which folder instead of one that isn't a workspace. The setup
+# changed nothing; the answer starts it again.
+function Show-Choice($Result) {
+  $ui.RunHeading.Text = 'One question first'
+  $ui.FoundList.Items.Clear()
+  foreach ($path in $Result.Found) { [void]$ui.FoundList.Items.Add($path) }
+  $listed = $Result.Found.Count -gt 0 -and $Result.Choice -ne 'refused'
+  if ($Result.Choice -eq 'refused') {
+    # The folder chosen in the window was refused, so it is forgotten.
+    $state.Folder = ''
+    $ui.PlaceText.Text = 'The setup finds your workspace by itself, also when it was moved. On a new computer it makes one in your user folder.'
+    $ui.ChoiceHeading.Text = "That folder isn't a workspace"
+    $ui.ChoiceText.Text = 'Choose the folder My AI Workspace itself. If you have no workspace yet, make a new one.'
+  } elseif ($Result.Choice -eq 'several') {
+    $ui.ChoiceHeading.Text = 'I found more than one workspace'
+    $ui.ChoiceText.Text = 'Pick the one you use, then press Use the selected folder.'
+  } elseif ($Result.Choice -eq 'unsure') {
+    $ui.ChoiceHeading.Text = 'Is this your workspace?'
+    $ui.ChoiceText.Text = 'I found one workspace, but I stopped looking before I had seen every folder, so there may be another. If this is the one you use, press Use the selected folder. If not, choose the folder yourself.'
+  } else {
+    $ui.ChoiceHeading.Text = "I couldn't find your workspace"
+    if ($Result.Error -like '*stopped looking*') {
+      $ui.ChoiceText.Text = 'This computer was set up before, but I stopped looking for your folder My AI Workspace before I had seen every folder. If you moved it, choose the folder. If you no longer have one, make a new one.'
+    } else {
+      $ui.ChoiceText.Text = "This computer was set up before, but your folder My AI Workspace isn't in the usual place, your cloud-drive folders, Documents, Desktop or the other folders in your user folder. If you moved it, choose the folder. If you no longer have one, make a new one."
+    }
+  }
+  if ($listed) { $ui.FoundList.SelectedIndex = 0 }
+  $forListed = if ($listed) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
+  $forNone = if ($listed) { [Windows.Visibility]::Collapsed } else { [Windows.Visibility]::Visible }
+  $ui.FoundList.Visibility = $forListed
+  $ui.UseFoundButton.Visibility = $forListed
+  $ui.NewButton.Visibility = $forNone
+  $ui.ChoicePanel.Visibility = [Windows.Visibility]::Visible
+}
+
 # Shows the finished run: steps one by one, then the result panels.
 function Show-Result {
   $r = $state.Result
@@ -273,7 +372,10 @@ function Show-Result {
       return
     }
     $this.Stop()
+    if ($r.Error -and $r.Choice) { Show-Choice $r; return }
     if ($r.Error) {
+      # A folder chosen in the window that the setup refused is forgotten.
+      $state.Folder = ''
       $ui.RunHeading.Text = 'The setup stopped'
       $ui.ErrorText.Text = $r.Error
       $ui.ErrorPanel.Visibility = [Windows.Visibility]::Visible
@@ -295,9 +397,16 @@ function Start-Setup {
   $ui.WelcomePanel.Visibility = [Windows.Visibility]::Collapsed
   $ui.RunPanel.Visibility = [Windows.Visibility]::Visible
   $ui.AppPanel.Visibility = [Windows.Visibility]::Collapsed; $ui.ErrorPanel.Visibility = [Windows.Visibility]::Collapsed; $ui.DonePanel.Visibility = [Windows.Visibility]::Collapsed
+  $ui.ChoicePanel.Visibility = [Windows.Visibility]::Collapsed
   $ui.StepList.Children.Clear(); $state.Shown = 0
   $ui.RunHeading.Text = 'Setting things up...'
-  $command = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; & '{0}' -NoPause -WorkspaceType {1}" -f $SetupScript.Replace("'", "''"), (Get-ChosenType)
+  $options = ' -NoPause'
+  if ($state.TypeSet) { $options += ' -WorkspaceType ' + (Get-ChosenType) }
+  # Both paths go inside single quotes. EscapeSingleQuotedStringContent doubles
+  # every kind of single quote PowerShell reads as one, the curly ones too, so
+  # an apostrophe in a folder name can't end the quoted text early.
+  if ($state.Folder) { $options += " -WorkspaceFolder '{0}'" -f [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($state.Folder) }
+  $command = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; & '{0}'{1}" -f [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($SetupScript), $options
   $info = New-Object Diagnostics.ProcessStartInfo
   $info.FileName = (Get-Process -Id $PID).Path
   $info.Arguments = '-NoProfile -ExecutionPolicy Bypass -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
@@ -338,6 +447,17 @@ function Open-ChatGpt {
   [void][Windows.MessageBox]::Show("I couldn't open ChatGPT for you. Open it from the Start menu, then choose Codex.", 'GemsForge')
 }
 
+foreach ($radio in @($ui.TypePersonal, $ui.TypeBusiness, $ui.TypeBoth)) { $radio.Add_Click({ $state.TypeSet = $true }) }
+$ui.PlaceButton.Add_Click({
+  $folder = Select-WorkspaceFolder
+  if ($folder) { $state.Folder = $folder; $ui.PlaceText.Text = "The setup will use: $folder" }
+})
+$ui.UseFoundButton.Add_Click({ if ($ui.FoundList.SelectedItem) { $state.Folder = [string]$ui.FoundList.SelectedItem; Start-Setup } })
+$ui.PickButton.Add_Click({
+  $folder = Select-WorkspaceFolder
+  if ($folder) { $state.Folder = $folder; Start-Setup }
+})
+$ui.NewButton.Add_Click({ $state.Folder = $UsualWorkspace; Start-Setup })
 $ui.StartButton.Add_Click({ Start-Setup })
 $ui.AgainButton.Add_Click({ Start-Setup })
 $ui.GuideButton.Add_Click({ Open-Item $Walkthrough })

@@ -2,23 +2,25 @@
 
 **What this is:** the facts about my setup. When I ask where my rules, skills, workspace or kit are, how to check my setup or how to run it again, Codex reads this file and answers from it. It comes from my GemsForge kit; a newer kit replaces it and keeps the old copy as a backup.
 
-**Leave it here:** this file, my rules (`AGENTS.md`), my filing map (`My filing system.md`), `My workspace type.txt` and my skills list (`My skills.md`, once I have one) stay in the top of my workspace. Don't move or rename them when organizing.
+**Leave it here:** this file, my rules (`AGENTS.md`), my filing map (`My filing system.md`), `My workspace type.txt` and my skills list (`My skills.md`, once I have one) stay in the top of my workspace. Don't move or rename them when organizing. The setup knows my workspace by these files.
 
 ## What the kit set up
 
 | What | On Windows | On a Mac |
 |---|---|---|
-| **My workspace** (the one folder Codex works in) | `%USERPROFILE%\My AI Workspace` | `~/My AI Workspace` |
+| **My workspace** (the one folder Codex works in), in the usual place | `%USERPROFILE%\My AI Workspace` | `~/My AI Workspace` |
+| **Where my workspace really is**, one line the setup writes on every run | `%USERPROFILE%\.codex\My workspace location.txt` | `~/.codex/My workspace location.txt` |
 | **My rules** | `%USERPROFILE%\.codex\AGENTS.md` | `~/.codex/AGENTS.md` |
 | **My 9 job skills**, and any skills I made myself | `%USERPROFILE%\.agents\skills` | `~/.agents/skills` |
 | **The kit's own copy**, with the picture guide `Start-Here.html` (installer only) | `%LOCALAPPDATA%\GemsForge\My AI Kit` | `~/Library/Application Support/GemsForge/My AI Kit` |
 | **The setup log** (installer only) | `setup-log.txt` in the kit's own copy | `~/Library/Logs/GemsForge-My-AI-Kit.log` |
 
 - **Inside my workspace:** the folders for my workspace type (next section); a copy of my rules (`AGENTS.md`); this file; my filing map (`My filing system.md`); and `My workspace type.txt`.
+- **If my workspace was moved:** the usual place in the table is where the setup makes a new workspace. Mine may be somewhere else, for example in my company's cloud drive. Its real place is the line in `My workspace location.txt`, beside my rules. When I ask where my workspace is, Codex reads that file and tells me that place.
 - **My kit version:** the number in the first lines of my rules.
 - **`%USERPROFILE%` and `~`:** both mean my own user folder, the one with my name on it. `%LOCALAPPDATA%` is a hidden folder inside it that Windows keeps for apps.
 - **Getting to a hidden folder:** on Windows I paste the place into the address bar at the top of File Explorer and press Enter. On a Mac, in Finder, I choose **Go**, then **Go to Folder**, and paste it.
-- **Start menu (Windows installer):** the GemsForge group has "My AI helper guide" and "My AI Workspace".
+- **Start menu (Windows installer):** the GemsForge group has "My AI helper guide" and "My AI Workspace". The second opens my workspace where it is now.
 - **The picture guide:** `Start-Here.html` walks me through ten setup steps and shows which ones I have done. Those marks are kept in my web browser, not in my workspace.
 - **Zip, not the installer:** if I used the zip, the kit is wherever I unzipped it, and there is no kit copy or log in the places above.
 
@@ -69,6 +71,7 @@
 - **My own skills:** the setup copies only the kit's own skill folders. A skill I made (its folder name starts with `my-`) and my list `My skills.md` are never replaced, moved or removed.
 - **My brand file:** `Brand kit/My brand.md` is mine. The kit ships none, and the setup never makes, replaces or removes it.
 - **My own files:** the starter project, accounts list and shop catalog are added only when missing, so my notes and lists are never replaced. The setup never opens, moves or removes anything in my folders, client folders included.
+- **Where my workspace is:** the setup never moves, copies, renames or deletes a workspace. It only works out where mine is and adds what is missing there.
 - **Old copies:** when a newer kit replaces my rules, a skill, this file, my filing map or the Clients note (kept current whenever I have a Clients folder), the old one stays next to it with `.backup-` and the date in its name. The setup never deletes anything.
 
 ## Each time I open Codex
@@ -83,6 +86,7 @@
 
 - **Report:** Codex tells me what it found for each line below.
 - **Open folder:** Codex says which folder is open as the project. It should be My AI Workspace itself, not the folder above it.
+- **Workspace place:** Codex reads `My workspace location.txt`, beside my rules, and says whether the folder open as the project is the one named there. If they differ, or the file is missing, Codex tells me and I run the setup again.
 - **Rules:** my rules file is in my workspace (`AGENTS.md`) and in the rules place in the table above, and both show the same kit version.
 - **Skills:** the skills folder holds these folders, each with a `SKILL.md`: `connect-accounts`, `facebook-merchant`, `home-owner`, `make-a-skill`, `organize-workspace`, `real-estate`, `secure-digital-life`, `tax-paperwork`, `tiktok-content`.
 - **My own skills:** Codex lists, apart from the kit's, each folder in the skills folder whose name starts with `my-`, and says whether each has a `SKILL.md` and a row in `My skills.md`. Having none is fine.
@@ -103,6 +107,9 @@
 - **On Windows:** I double-click the installer GemsForge sent me, `GemsForge-My-AI-Kit-Setup.exe`, and click through.
 - **On a Mac:** I double-click `GemsForge-My-AI-Kit.pkg` and keep **Install for me only**.
 - **From the zip:** I double-click `Start Setup (Windows)` or `Start Setup (Mac)` in the kit folder again.
+- **It finds my workspace:** the setup uses the place it remembered. If it has none, it looks for a folder named My AI Workspace that holds the kit's files: first in my cloud-drive folders, then Documents and Desktop, then the other folders in my user folder, a few folders down and at most 4,000 folders. It matches names only and never opens a file.
+- **One, several or none:** if it finds one, it updates it there and says where. If it finds more than one, it asks which. If it finds none, it asks before it makes a new one. If it stopped looking at 4,000 folders, it says so and asks. An install that can't ask changes nothing and says why in the setup log.
+- **Pointing at it myself:** in the Windows setup window I press **Choose my workspace folder**. GemsForge can also name the folder when starting the setup. It must be my workspace folder itself; any other folder is refused and nothing changes.
 - **Picking my workspace type:** the Windows installer, the Windows setup window and `Start Setup (Mac)` each ask. I pick one and carry on.
 - **The Mac installer doesn't ask:** it keeps my remembered type. To change it, I open the kit's own copy (the table at the top says where), double-click `Start Setup (Mac)` and pick a type.
 - **I do it myself:** Codex never runs the installer or changes a setting for me. It tells me the steps and waits.
