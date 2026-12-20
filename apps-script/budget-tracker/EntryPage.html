@@ -1,0 +1,1020 @@
+
+<!doctype html>
+<html lang="en" data-surface="__ENTRY_SURFACE__"><head><base target="_top"><meta charset="utf-8"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Comfortaa:wght@400;600;700&display=swap"><style>
+__TRACKER_THEME_STYLES__
+  *, *::before, *::after { box-sizing:border-box }
+  html,body { inline-size:100%; min-inline-size:0 }
+  body {
+    margin:0; color:var(--fg); background:var(--bg);
+    font:14px/1.45 var(--face), system-ui, sans-serif; overflow-wrap:anywhere;
+  }
+  .tracker-panel {
+    inline-size:100%; min-inline-size:0; max-inline-size:34rem; margin-inline:auto;
+    padding:12px max(12px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+  p { margin:0 }
+  .hint,.preview { color:var(--muted); font-size:.875rem }
+  .preview:empty,.hint:empty { display:none }
+  form,#fields { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; min-inline-size:0 }
+  .wide { grid-column:1/-1 }
+  label { display:grid; gap:4px; min-inline-size:0; font-weight:600 }
+  input,select,button { font:inherit; color:inherit; min-inline-size:0 }
+  input:not([type=radio]),select {
+    inline-size:100%; max-inline-size:100%; min-block-size:44px;
+    border:1px solid var(--border); border-radius:7px; padding:8px;
+    background:var(--bg); font-size:1rem; font-weight:400;
+  }
+  input[type=date] { display:block }
+  input.amount { font-size:1.75rem; font-weight:700; border-color:var(--focus); font-variant-numeric:tabular-nums }
+  :focus-visible { outline:2px solid var(--focus); outline-offset:2px }
+  button {
+    min-block-size:44px; padding:8px 12px; border-radius:7px; border:1px solid var(--border);
+    background:var(--bg); cursor:pointer;
+  }
+  button[type=submit] { inline-size:100%; background:var(--brand); border-color:var(--brand); color:white; font-weight:700 }
+  button:disabled { opacity:.55; cursor:default }
+  .type-switch { display:flex; gap:6px; flex-wrap:wrap; border:0; padding:0; margin:0; min-inline-size:0 }
+  .type-switch legend { font-weight:600; margin-bottom:4px; padding:0 }
+  .type-switch label {
+    display:flex; flex:1 0 auto; justify-content:center; align-items:center; gap:4px;
+    min-block-size:44px; font-size:.8125rem; border:1px solid var(--border);
+    border-radius:7px; padding:5px 6px; cursor:pointer;
+  }
+  .type-switch label:has(input:checked) { border:2px solid var(--brand); background:var(--panel); font-weight:700; box-shadow:inset 0 0 0 1px var(--brand) }
+  .type-switch label:has(input:focus-visible) { outline:2px solid var(--focus); outline-offset:2px }
+  .type-switch input { margin:0; accent-color:var(--accent); flex-shrink:0 }
+  .money > input,.money > .currency { grid-row:2; grid-column:1 }
+  .money > input { padding-inline-start:1.5em }
+  .money > .currency { align-self:center; justify-self:start; padding-inline-start:.6em; color:var(--muted); font-weight:700; pointer-events:none }
+  .money > input.amount { padding-inline-start:1.1em }
+  .money > input.amount + .currency { font-size:1.75rem; padding-inline-start:.3em }
+  .shortcuts { display:flex; flex-wrap:wrap; gap:6px; margin-top:-6px }
+  .shortcuts button,#undo { font-size:.8125rem }
+  .shortcuts button[aria-pressed="true"] { background:var(--brand); border-color:var(--brand); color:#fff; font-weight:700 }
+  .shortcuts button[aria-pressed="true"]::before { content:"✓ "; }
+  @media (forced-colors:active) { .shortcuts button[aria-pressed="true"],.type-switch label:has(input:checked) { border:3px solid Highlight } }
+  #feedback { display:flex; align-items:center; gap:6px; flex-wrap:wrap }
+  #feedback:has(#message:empty):has(#undo[hidden]) { display:none }
+  #message:empty { display:none }
+  #message { font-weight:600 }
+  .error { color:var(--error) }
+  details { min-inline-size:0 }
+  details summary { cursor:pointer; min-block-size:44px; align-content:center; font-weight:600 }
+  details label + label { margin-top:8px }
+  .logo-preview { display:block; inline-size:28px; block-size:28px; margin:8px 0 }
+  html[data-surface="web"] body { background:var(--panel) }
+  html[data-surface="web"] .tracker-panel {
+    padding: max(14px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+      max(20px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+  html[data-surface="web"] #entry {
+    background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:12px;
+  }
+  #phone-overview { inline-size:100%; min-inline-size:0; max-inline-size:100%; margin-bottom:12px; display:grid; gap:10px }
+  .web-heading { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:center; min-inline-size:0 }
+  .web-heading h1 { min-inline-size:0; margin:0; font:700 2.5rem/1.05 Caveat,cursive; letter-spacing:0; overflow-wrap:break-word }
+  .web-tools { flex-wrap:nowrap }
+  .web-heading .icon-btn { inline-size:44px; block-size:44px; padding:0; flex:none }
+  .icon-btn svg { inline-size:22px; block-size:22px }
+  .web-tools { display:flex; min-inline-size:0; gap:8px; align-items:center; justify-content:flex-end; flex-wrap:wrap }
+  .web-heading a,.web-heading button { min-inline-size:0; min-block-size:44px; max-inline-size:100%; display:inline-flex; align-items:center; justify-content:center; padding:0 10px; color:inherit; white-space:normal; overflow-wrap:anywhere; text-align:center; line-height:1.2; text-decoration:none; border:1px solid var(--border); border-radius:8px }
+  .month-totals {
+    border-radius:10px; padding:12px; color:#fff; background:var(--brand);
+  }
+  .month-totals h2 { font-size:.875rem; font-weight:600; margin:0 0 4px }
+  .month-totals dl { margin:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 12px }
+  .month-totals dt { font-size:.8125rem }
+  .month-totals dd { margin:0; font-size:1.05rem; font-weight:700; font-variant-numeric:tabular-nums }
+  .month-totals .net-worth { grid-column:1/-1 }
+  .month-totals .net-worth dd { font-size:1.75rem; letter-spacing:-.02em }
+  #overview-retry { justify-self:start; text-align:left }
+  .mobile-month { display:flex; align-items:center; justify-content:space-between; gap:10px }
+  .mobile-month label { display:grid; gap:4px; color:var(--muted); font-size:.8125rem; font-weight:600 }
+  .mobile-month input { min-block-size:44px; padding:6px 10px; border:1px solid var(--border); border-radius:8px;
+    color:var(--fg); background:var(--bg); font:inherit }
+  .mobile-actions { display:grid; grid-template-columns:minmax(0,1fr); gap:8px }
+  .mobile-actions button { background:var(--brand); color:#fff; border-color:var(--brand); font-weight:700 }
+  .mobile-actions button:last-child { background:var(--bg); color:var(--fg) }
+  #mobile-pdf-result { min-height:0; margin-top:8px }
+  .pay-actions { grid-column:1 / -1; display:flex; align-items:center; gap:8px; margin-top:6px }
+  .pay-chip { font-size:12px; font-weight:700; padding:3px 9px; border-radius:999px; background:var(--panel); color:var(--muted) }
+  .pay-chip.pay-paid { background:#E8F5E9; color:#2E7D32 }
+  .pay-chip.pay-due { background:#FFF4E0; color:#B26A00 }
+  .pay-chip.pay-overdue { background:#FDECEA; color:#C62828 }
+  .pay-button { margin-left:auto; min-block-size:36px; padding:6px 14px; border-radius:8px; border:1px solid var(--brand); background:var(--brand); color:#fff; font:700 13px var(--face), sans-serif }
+  #mobile-pdf-result a { display:inline-flex; align-items:center; min-block-size:44px; color:var(--accent); font-weight:700 }
+  .mobile-section { inline-size:100%; min-inline-size:0; max-inline-size:100%; margin-top:12px; padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--bg) }
+  .mobile-section h2 { margin:0 0 10px; font-size:1rem }
+  #mobile-settings { display:grid; gap:12px }
+  #mobile-settings button { inline-size:100% }
+  #save-banner { position:fixed; z-index:50; inset-inline:12px; top:max(12px, env(safe-area-inset-top)); display:flex; gap:12px; align-items:center; padding:12px 14px; border-radius:12px; background:var(--brand); color:var(--on-brand,#fff); box-shadow:0 8px 24px rgba(0,0,0,.25) }
+  #save-banner[hidden] { display:none }
+  #save-banner strong { display:block; font-size:1rem }
+  #save-banner small { display:block; font-size:.85rem; opacity:.9 }
+  .save-spin { flex:none; inline-size:22px; block-size:22px; border:3px solid rgba(255,255,255,.35); border-top-color:#fff; border-radius:50%; animation:save-spin 1s linear infinite }
+  @keyframes save-spin { to { transform:rotate(360deg) } }
+  @media (prefers-reduced-motion: reduce) { .save-spin { animation:none } }
+  .settings-refresh { display:flex; align-items:center; justify-content:center; min-block-size:44px; border:1px solid var(--border); border-radius:8px; color:inherit; font-weight:700; text-decoration:none }
+  .settings-refresh[hidden] { display:none }
+  #mobile-settings-save { background:var(--brand); border-color:var(--brand); color:#fff; font-weight:700 }
+  #mobile-settings-feedback { min-height:1.25em; color:var(--muted); font-size:.875rem }
+  .mobile-list { inline-size:100%; min-inline-size:0; display:grid; gap:0; margin:0; padding:0; list-style:none }
+  .mobile-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 10px; padding:10px 0;
+    border-top:1px solid var(--border); align-items:center }
+  .mobile-row:first-child { border-top:0 }
+  .mobile-row strong { min-width:0; overflow-wrap:anywhere }
+  #mobile-budgets .mobile-row { grid-template-columns:minmax(0,1fr); gap:4px; }
+  #mobile-budgets .mobile-row strong { justify-self:start; text-align:left; }
+  #mobile-budgets .mobile-row .row-meta { display:grid; grid-template-columns:minmax(0,1fr); justify-content:stretch; gap:2px; }
+  #mobile-budgets .mobile-row .row-meta span { min-inline-size:0; overflow-wrap:anywhere; }
+  .mobile-row small { color:var(--muted); font-size:.8125rem }
+  .mobile-row .row-meta { grid-column:1/-1; display:flex; justify-content:space-between; gap:8px }
+  .budget-track { grid-column:1/-1; height:7px; border-radius:99px; background:var(--panel); overflow:hidden }
+  .budget-fill { display:block; height:100%; background:var(--accent); border-radius:inherit }
+  .budget-fill.warn { background:var(--warn,#C9A227) }
+  .budget-fill.over { background:var(--error) }
+  #mobile-feedback { min-height:1.25em; color:var(--error); font-size:.875rem }
+  #mobile-nav { position:sticky; bottom:0; z-index:2; display:grid; grid-template-columns:repeat(4,1fr); gap:4px;
+    margin:12px -12px -16px; padding:8px 10px max(8px,env(safe-area-inset-bottom));
+    border-top:1px solid var(--border); background:var(--bg) }
+  #mobile-nav button { border:0; background:transparent; color:var(--muted); font-size:.75rem; font-weight:600 }
+  #mobile-nav button[aria-current="page"] { color:var(--accent); background:var(--panel) }
+  @media (max-width:480px) {
+    .web-heading { grid-template-columns:minmax(0,1fr); }
+    .web-tools { justify-content:flex-start; }
+  }
+  html[data-surface="web"] #entry { margin-bottom:60px }
+  html[data-surface="web"] #entry[hidden] { display:none }
+  html[data-surface="web"] .web-heading a { text-decoration:none; border:1px solid var(--border); border-radius:8px; padding:0 10px }
+  [hidden] { display:none!important }
+</style></head>
+<body>
+<div id="save-banner" role="status" aria-live="polite" hidden><span class="save-spin" aria-hidden="true"></span><span><strong id="save-banner-title">Saving…</strong><small id="save-banner-text"></small></span></div>
+<main class="tracker-panel">
+<section id="phone-overview" aria-label="Tracker overview" hidden>
+  <div class="web-heading">
+    <h1>__TRACKER_BRAND__</h1>
+    <div class="web-tools">
+      <button type="button" id="mobile-settings-open" class="icon-btn" aria-controls="mobile-settings" aria-label="Settings" title="Settings" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+      <a id="open-dashboard" class="icon-btn" target="_blank" rel="noopener noreferrer" aria-label="Open in Sheets" title="Open in Sheets" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg></a>
+      <a class="web-refresh icon-btn" href="__TRACKER_REFRESH__" target="_top" aria-label="Refresh" title="Refresh" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></a>
+    </div>
+  </div>
+  <div class="mobile-month">
+    <label for="mobile-month">Viewing month<input type="month" id="mobile-month" aria-label="Choose viewing month"></label>
+    <button type="button" id="overview-retry" hidden>Refresh</button>
+  </div>
+  <div id="month-totals" class="month-totals" hidden>
+    <h2 id="overview-month"></h2>
+    <dl>
+      <div class="net-worth"><dt>Net worth</dt><dd id="overview-worth"></dd></div>
+      <div><dt id="overview-income-label"></dt><dd id="overview-income"></dd></div>
+      <div><dt id="overview-spend-label"></dt><dd id="overview-spend"></dd></div>
+      <div><dt>Left to spend</dt><dd id="overview-left"></dd></div>
+    </dl>
+  </div>
+  <div class="mobile-actions" aria-label="Monthly report">
+    <button type="button" id="mobile-pdf-action">Monthly overview</button>
+  </div>
+  <div id="mobile-pdf-result" aria-live="polite"><a id="mobile-pdf-link" hidden target="_blank" rel="noopener noreferrer"></a></div>
+  <section class="mobile-section" aria-labelledby="mobile-budget-title">
+    <h2 id="mobile-budget-title">Budget progress</h2><ul id="mobile-budgets" class="mobile-list"></ul>
+  </section>
+  <section class="mobile-section" aria-labelledby="mobile-bills-title">
+    <h2 id="mobile-bills-title">Upcoming bills</h2><ul id="mobile-upcoming" class="mobile-list"></ul>
+  </section>
+  <section class="mobile-section" aria-labelledby="mobile-activity-title">
+    <h2 id="mobile-activity-title">Recent activity</h2><ul id="mobile-activity" class="mobile-list"></ul>
+  </section>
+  <p id="mobile-feedback" role="status"></p>
+</section>
+<section id="mobile-settings" class="mobile-section" aria-labelledby="mobile-settings-title" hidden>
+  <h2 id="mobile-settings-title">Settings</h2>
+  <p class="hint">Choose how the tracker looks and what it counts as spending.</p>
+  <label for="mobile-theme">Color palette<select id="mobile-theme"></select></label>
+  <label for="mobile-appearance">Appearance<select id="mobile-appearance"></select></label>
+  <label for="mobile-spend-mode">Track spending from<select id="mobile-spend-mode"></select></label>
+  <p class="hint">Bills uses planned amounts from your bills list. Transactions uses the entries you log. Changing this updates totals; it does not delete either kind of data.</p>
+  <p id="mobile-settings-feedback" role="status" aria-live="polite"></p>
+  <button type="button" id="mobile-settings-save">Save settings</button>
+  <a class="web-refresh settings-refresh" href="__TRACKER_REFRESH__" target="_top" hidden>Refresh app</a>
+  <button type="button" id="mobile-settings-back">Back to dashboard</button>
+</section>
+<form id="entry" hidden>
+  <label id="action-field">What would you like to do?
+    <select id="formType" disabled>
+      <option value="transaction">Add transaction</option>
+      <option value="payment">Mark a bill paid</option>
+      <option value="balances">Update balances</option>
+      <optgroup label="Setup">
+        <option value="account">Add account</option>
+        <option value="service">Add service or bill</option>
+        <option value="budget">Set budget target</option>
+      </optgroup>
+    </select>
+  </label>
+  <div id="feedback"><p id="message" role="status">Loading options…</p><button type="button" id="undo" hidden>Undo</button></div>
+  <div id="hint" class="hint"></div>
+  <div id="fields"></div>
+  <footer><button id="save" type="submit" disabled>Save</button></footer>
+</form>
+<nav id="mobile-nav" aria-label="Mobile navigation" hidden>
+  <button type="button" data-mobile-home data-mobile-group="overview" aria-current="page">Overview</button>
+  <button type="button" data-mobile-form="transaction" data-mobile-group="add">Add</button>
+  <button type="button" data-mobile-form="service" data-mobile-group="bills" id="mobile-bills-tab">Bills</button>
+  <button type="button" data-mobile-form="balances" data-mobile-group="balances">Balances</button>
+</nav>
+</main>
+<div id="entry-data" hidden>__ENTRY_OPTIONS__</div>
+<script>
+  const form = document.getElementById('entry');
+  const formType = document.getElementById('formType');
+  const fields = document.getElementById('fields');
+  const hint = document.getElementById('hint');
+  const message = document.getElementById('message');
+  const save = document.getElementById('save');
+  const undo = document.getElementById('undo');
+  let undoToken = '';
+  let balanceInputs = [];
+  let formRevision = 0;
+  let options;
+  let busy = false;
+  const inSidebar = document.documentElement.dataset.surface === 'sidebar';
+  const overview = document.getElementById('phone-overview');
+  const mobileSettings = document.getElementById('mobile-settings');
+  const mobileSettingsFeedback = document.getElementById('mobile-settings-feedback');
+  const mobileSettingsSave = document.getElementById('mobile-settings-save');
+  const overviewRetry = document.getElementById('overview-retry');
+  const mobileMonth = document.getElementById('mobile-month');
+  const mobileNav = document.getElementById('mobile-nav');
+  const actionField = document.getElementById('action-field');
+  const mobileFeedback = document.getElementById('mobile-feedback');
+  const mobilePdfAction = document.getElementById('mobile-pdf-action');
+  const mobilePdfLink = document.getElementById('mobile-pdf-link');
+  let overviewRequest = 0;
+  overview.hidden = inSidebar;
+  form.hidden = !inSidebar;
+  mobileNav.hidden = inSidebar;
+  formType.value = '__INITIAL_FORM__';
+  actionField.hidden = !inSidebar;
+  if (inSidebar) document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !busy && !event.defaultPrevented) google.script.host.close();
+  });
+
+  const saveBanner = document.getElementById('save-banner');
+  let saveTimer = null;
+  function showSaveBanner(method) {
+    if (!saveBanner || !/^(save|undo)/.test(method)) return false;
+    const settings = method === 'saveTrackerWebSettings';
+    const start = Date.now();
+    const hint = settings
+      ? 'Hold on, this can take up to 30 seconds while the spreadsheet restyles. Keep this screen open.'
+      : 'Hold on, this usually takes 5 to 15 seconds. Keep this screen open.';
+    document.getElementById('save-banner-title').textContent = settings ? 'Saving your settings…' : 'Saving to your spreadsheet…';
+    const tick = () => { document.getElementById('save-banner-text').textContent = hint + ' (' + Math.round((Date.now() - start) / 1000) + 's)'; };
+    tick(); clearInterval(saveTimer); saveTimer = setInterval(tick, 1000);
+    saveBanner.hidden = false;
+    return true;
+  }
+  function hideSaveBanner() { clearInterval(saveTimer); if (saveBanner) saveBanner.hidden = true; }
+
+  function trackerCall(method, args, success, failure) {
+    if (showSaveBanner(method)) {
+      const done = success, fail = failure;
+      success = value => { hideSaveBanner(); done(value); };
+      failure = error => { hideSaveBanner(); fail(error); };
+    }
+    const reportFailure = error => {
+      const detail = String(error && error.message || error || '');
+      if (/PERMISSION_DENIED|reading from storage/i.test(detail)) {
+        failure(new Error('Google could not open this tracker action. If more than one Google account is signed in, open the sheet in a private window with only the workbook account, then try again. Check the sheet before repeating a payment save.'));
+      } else failure(error);
+    };
+    const runner = google.script.run.withFailureHandler(reportFailure);
+    if (inSidebar) {
+      runner.withSuccessHandler(result => {
+        if (result.error) reportFailure(new Error(result.error));
+        else success(result.value);
+      }).trackerEntryAction(method, args);
+    } else {
+      runner.withSuccessHandler(success).trackerWebAction(method, args);
+    }
+  }
+
+  function showOverview(totals) {
+    if (!totals) return;
+    const link = document.getElementById('open-dashboard');
+    document.getElementById('overview-month').textContent = totals.month;
+    document.getElementById('overview-worth').textContent = totals.netWorth;
+    document.getElementById('overview-income-label').textContent = totals.incomeLabel;
+    document.getElementById('overview-income').textContent = totals.income;
+    document.getElementById('overview-spend-label').textContent = totals.spendingLabel;
+    document.getElementById('overview-spend').textContent = totals.spending;
+    document.getElementById('overview-left').textContent = totals.leftToSpend || '—';
+    if (totals.monthKey) mobileMonth.value = totals.monthKey;
+    link.href = totals.dashboardUrl;
+    link.hidden = false;
+    document.getElementById('month-totals').hidden = false;
+    overviewRetry.hidden = true;
+    renderMobileList('mobile-budgets', (totals.budgets || []).slice(0, 8).map(item => {
+      const percent = Math.max(0, Math.min(150, Number(item.usage) * 100 || 0));
+      const li = document.createElement('li'); li.className = 'mobile-row';
+      const title = document.createElement('strong'); title.textContent = item.category;
+      const value = document.createElement('strong'); value.textContent = item.actualText + ' / ' + item.plannedText;
+      const meta = document.createElement('small'); meta.className = 'row-meta';
+      const usage = document.createElement('span'); usage.textContent = item.usageText ? item.usageText + ' used' : 'Budget progress';
+      const remaining = document.createElement('span'); remaining.textContent = item.remainingText + ' left';
+      meta.append(usage, remaining);
+      const track = document.createElement('span'); track.className = 'budget-track'; track.setAttribute('aria-label', Math.round(percent) + '% used');
+      const fill = document.createElement('span'); fill.className = 'budget-fill' + (percent >= 85 ? ' over' : percent >= 75 ? ' warn' : ''); fill.style.width = Math.min(percent, 100) + '%';
+      track.appendChild(fill); li.append(title, value, meta, track); return li;
+    }), 'No expense budgets yet.');
+    renderMobileList('mobile-upcoming', (totals.upcomingBills || []).map(item => {
+      const li = document.createElement('li'); li.className = 'mobile-row';
+      const title = document.createElement('strong'); title.textContent = item.name;
+      const amount = document.createElement('strong'); amount.textContent = item.amountText;
+      const meta = document.createElement('small'); meta.className = 'row-meta';
+      meta.textContent = item.due + ' · due in ' + item.days + (item.days === 1 ? ' day' : ' days');
+      li.append(title, amount, meta);
+      if (item.payment) {
+        const actions = document.createElement('span'); actions.className = 'pay-actions';
+        const chip = document.createElement('span');
+        chip.className = 'pay-chip pay-' + item.payment.replace(/[^A-Za-z]/g, '').toLowerCase();
+        chip.textContent = item.payment;
+        actions.appendChild(chip);
+        if (!/Paid/.test(item.payment) && totals.mode === 'Bills') {
+          const pay = document.createElement('button'); pay.type = 'button'; pay.className = 'pay-button';
+          pay.textContent = 'Mark paid';
+          pay.onclick = () => {
+            pay.disabled = true; pay.textContent = 'Saving…';
+            trackerCall('saveTrackerEntry', ['payment', { service: item.name, treatment: 'expense', amount: item.amount }], () => {
+              mobileFeedback.textContent = item.name + ' marked paid.'; refreshOverview();
+            }, error => {
+              pay.disabled = false; pay.textContent = 'Mark paid';
+              mobileFeedback.textContent = error.message || 'Could not mark the bill paid.';
+            });
+          };
+          actions.appendChild(pay);
+        }
+        li.appendChild(actions);
+      }
+      return li;
+    }), 'No upcoming bills found.');
+    renderMobileList('mobile-activity', (totals.recentTransactions || []).map(item => {
+      const li = document.createElement('li'); li.className = 'mobile-row';
+      const title = document.createElement('strong'); title.textContent = item.description;
+      const amount = document.createElement('strong'); amount.textContent = (item.kind === 'Expense' ? '−' : '') + item.amountText;
+      const meta = document.createElement('small'); meta.className = 'row-meta';
+      meta.textContent = item.date + ' · ' + item.category;
+      li.append(title, amount, meta); return li;
+    }), 'No transactions recorded for this month.');
+  }
+
+  function renderMobileList(id, items, emptyText) {
+    const list = document.getElementById(id); list.replaceChildren();
+    if (!items.length) {
+      const empty = document.createElement('li'); empty.className = 'mobile-row';
+      const text = document.createElement('small'); text.textContent = emptyText; empty.appendChild(text); list.appendChild(empty);
+    } else items.forEach(item => list.appendChild(item));
+  }
+
+  function showMobileHome() {
+    if (inSidebar) return;
+    mobileSettings.hidden = true;
+    mobileNav.hidden = false;
+    form.hidden = true; overview.hidden = false;
+    setMobileGroup('overview');
+    mobileFeedback.textContent = '';
+    refreshOverview();
+  }
+
+  function populateMobileSettings() {
+    if (!options || !options.systemSettings) return;
+    const prefs = options.systemSettings;
+    const fill = (id, values, selected) => {
+      const select = document.getElementById(id);
+      select.replaceChildren(...values.map(value => new Option(value, value)));
+      select.value = selected;
+    };
+    fill('mobile-theme', prefs.paletteOptions, prefs.palette);
+    fill('mobile-appearance', prefs.appearanceOptions, prefs.appearance);
+    fill('mobile-spend-mode', prefs.spendModeOptions, prefs.spendMode);
+  }
+
+  function openMobileSettings() {
+    if (inSidebar) return;
+    if (!options || !options.systemSettings) return;
+    populateMobileSettings();
+    mobileSettingsFeedback.textContent = '';
+    overview.hidden = true; form.hidden = true; mobileSettings.hidden = false;
+    mobileNav.hidden = true;
+  }
+
+  document.getElementById('mobile-settings-open').onclick = openMobileSettings;
+  document.querySelectorAll('.web-refresh').forEach(link => { if (!inSidebar && link.getAttribute('href')) link.hidden = false; });
+  document.getElementById('mobile-settings-back').onclick = showMobileHome;
+  mobileSettingsSave.onclick = () => {
+    if (busy || !options) return;
+    const data = {
+      palette: document.getElementById('mobile-theme').value,
+      appearance: document.getElementById('mobile-appearance').value,
+      spendMode: document.getElementById('mobile-spend-mode').value
+    };
+    mobileSettingsSave.disabled = true;
+    mobileSettingsFeedback.textContent = 'Saving settings…';
+    trackerCall('saveTrackerWebSettings', [data], updated => {
+      options = updated;
+      configureMobileActions();
+      applyPalette();
+      populateMobileSettings();
+      showOverview(updated.overview);
+      mobileSettingsSave.disabled = false;
+      mobileSettingsFeedback.textContent = 'Settings saved. Tap Refresh app to see the new look.';
+    }, error => {
+      mobileSettingsSave.disabled = false;
+      mobileSettingsFeedback.textContent = error.message || 'Could not save settings. Try again.';
+    });
+  };
+
+  function setMobileGroup(group) {
+    if (inSidebar) return;
+    actionField.hidden = group !== 'add';
+    mobileNav.querySelectorAll('button').forEach(button => {
+      if (button.dataset.mobileGroup === group) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+    });
+  }
+
+  function showMobileForm(type, group) {
+    if (inSidebar) return;
+    const option = formType.querySelector('option[value="' + type + '"]');
+    const actualType = option && (!option.hidden || group !== 'add') ? type : 'transaction';
+    formType.value = actualType;
+    formType.dispatchEvent(new Event('change'));
+    setMobileGroup(group || (actualType === 'payment' ? 'bills' : actualType === 'balances' ? 'balances' : 'add'));
+    overview.hidden = true; form.hidden = false;
+    form.scrollIntoView({ block: 'start' });
+  }
+
+  function refreshOverview() {
+    if (inSidebar) return;
+    const revision = ++overviewRequest;
+    trackerCall('getTrackerWebOverview', [], totals => {
+      if (revision === overviewRequest) showOverview(totals);
+    }, () => {
+      if (revision === overviewRequest) overviewRetry.hidden = false;
+    });
+  }
+
+  overviewRetry.onclick = refreshOverview;
+  mobilePdfAction.onclick = () => {
+    mobilePdfAction.disabled = true;
+    mobilePdfAction.textContent = 'Preparing…';
+    mobilePdfLink.hidden = true;
+    const tab = window.open('', '_blank');
+    trackerCall('getMonthlyOverviewHtml', [], result => {
+      mobilePdfAction.disabled = false; mobilePdfAction.textContent = 'Monthly overview';
+      if (tab) { tab.document.open(); tab.document.write(result.html); tab.document.close(); }
+      else mobileFeedback.textContent = 'Allow pop-ups for this page, then tap Monthly overview again.';
+    }, error => {
+      if (tab) tab.close();
+      mobilePdfAction.disabled = false; mobilePdfAction.textContent = 'Monthly overview';
+      mobileFeedback.textContent = error.message || 'Could not create the PDF. Try again.';
+    });
+  };
+  mobileMonth.onchange = () => {
+    if (!mobileMonth.value) return;
+    mobileFeedback.textContent = 'Updating month…';
+    trackerCall('setTrackerViewingMonth', [mobileMonth.value], totals => {
+      showOverview(totals); mobileFeedback.textContent = '';
+    }, error => { mobileFeedback.textContent = error.message || 'Could not change the viewing month.'; });
+  };
+  document.querySelectorAll('[data-mobile-home]').forEach(button => button.addEventListener('click', showMobileHome));
+  document.querySelectorAll('[data-mobile-form]').forEach(button => button.addEventListener('click', () => {
+    const type = button.id === 'mobile-bills-tab' && options && options.mode === 'Bills'
+      ? 'payment' : button.dataset.mobileForm;
+    showMobileForm(type, button.dataset.mobileGroup);
+  }));
+
+  function notify(text, isError, token = '') {
+    undoToken = token;
+    undo.hidden = !token;
+    message.textContent = text;
+    message.classList.toggle('error', Boolean(isError));
+    if (text && isError) message.scrollIntoView({ block: 'nearest' });
+  }
+
+  function field(name, title, config = {}, parent = fields) {
+    const label = document.createElement('label');
+    if (config.wide) label.className = 'wide';
+    label.textContent = title;
+    const input = document.createElement(config.items ? 'select' : 'input');
+    input.name = name;
+    if (config.items) {
+      input.add(new Option(config.required ? 'Choose…' : 'None', ''));
+      config.items.forEach(item => {
+        const pair = Array.isArray(item) ? item : [item, item];
+        input.add(new Option(pair[1], pair[0]));
+      });
+    } else {
+      input.type = config.type || 'text';
+      if (config.step) input.step = config.step;
+      if (config.min !== undefined) input.min = config.min;
+      if (config.max !== undefined) input.max = config.max;
+      if (config.pattern) input.pattern = config.pattern;
+      if (config.maxLength) input.maxLength = config.maxLength;
+    }
+    if (config.type === 'number' && config.step !== '1') input.inputMode = 'decimal';
+    if (config.large) input.className = 'amount';
+    input.required = Boolean(config.required);
+    input.value = config.value == null ? '' : config.value;
+    label.appendChild(input);
+    if (config.type === 'number' && config.step === '0.01') {
+      // Dollar fields: show a $ inside the box and tidy the value to cents when the user leaves it.
+      label.classList.add('money');
+      const symbol = document.createElement('span');
+      symbol.className = 'currency';
+      symbol.textContent = '$';
+      symbol.setAttribute('aria-hidden', 'true');
+      label.appendChild(symbol);
+      if (!/\(\$\)|dollars/i.test(title)) input.setAttribute('aria-label', title + ', in dollars');
+      input.addEventListener('blur', () => {
+        if (input.value !== '' && Number.isFinite(Number(input.value))) input.value = Number(input.value).toFixed(2);
+      });
+    }
+    parent.appendChild(label);
+    return input;
+  }
+
+  function showField(input, visible, required) {
+    input.parentElement.hidden = !visible;
+    input.disabled = !visible;
+    input.required = visible && required;
+  }
+
+  function optionalDetails(extra) {
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    details.className = 'wide';
+    summary.textContent = 'Optional details';
+    details.appendChild(summary);
+    fields.appendChild(details);
+    const website = field('website', 'Website', {}, details);
+    field('link', 'Login link', { type: 'url' }, details);
+    const logo = field('logo', 'Logo override URL', { type: 'url' }, details);
+    if (extra) extra(details);
+    field('notes', 'Notes', {}, details);
+    return { website, logo };
+  }
+
+  function info(parent = fields) {
+    const line = document.createElement('p');
+    line.className = 'wide preview';
+    line.setAttribute('aria-live', 'polite');
+    parent.appendChild(line);
+    return line;
+  }
+
+  function applyPalette() {
+    // Colors come from trackerThemeCss_ on the server, matching the selected palette and appearance.
+    document.documentElement.classList.toggle('dark', Boolean(options.dark));
+  }
+
+
+  function money(value) {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value);
+  }
+
+  function addDateShortcuts(input) {
+    const shortcuts = document.createElement('div');
+    shortcuts.className = 'shortcuts wide';
+    shortcuts.setAttribute('role', 'group');
+    shortcuts.setAttribute('aria-label', 'Quick dates');
+    const buttons = [['Today', options.today], ['Yesterday', options.yesterday]].map(([label, value]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.dataset.value = value;
+      button.setAttribute('aria-pressed', 'false');
+      button.onclick = () => { input.value = value; input.dispatchEvent(new Event('change', { bubbles: true })); };
+      shortcuts.appendChild(button);
+      return button;
+    });
+    // Highlight the shortcut that matches the date, however the date was set (click, typing, picker or form reset).
+    const sync = () => buttons.forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.value === input.value));
+    });
+    const native = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+    Object.defineProperty(input, 'value', {
+      configurable: true,
+      get() { return native.get.call(this); },
+      set(next) { native.set.call(this, next); sync(); }
+    });
+    input.addEventListener('input', sync);
+    input.addEventListener('change', sync);
+    if (input.form) input.form.addEventListener('reset', () => setTimeout(sync));
+    sync();
+    input.parentElement.after(shortcuts);
+  }
+
+  function billPreview(occurrence, amount, day, anchor, status) {
+    const current = new Date(options.today + 'T00:00:00Z');
+    const anchorDate = anchor ? new Date(anchor + 'T00:00:00Z') : null;
+    const config = options.occurrencesInfo.find(row => row[0] === occurrence);
+    if (!config || amount === '' || !Number.isFinite(Number(amount))) return '';
+    const [, multiplier, unit, step] = config;
+    const cadence = money(Number(amount) * Number(multiplier)) + '/mo equivalent';
+    if (status === '🚫 Closed') return 'Closed · no upcoming payment';
+    if (status === '⏸️ Paused') return 'Paused · excluded from upcoming bills';
+    let due;
+    function monthDate(base, shift, wantedDay) {
+      const year = base.getUTCFullYear(), month = base.getUTCMonth() + shift;
+      const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+      return new Date(Date.UTC(year, month, Math.min(wantedDay, last)));
+    }
+    if (occurrence === 'One-time') {
+      due = anchorDate;
+    } else if (unit === 'D' && step > 0 && anchorDate) {
+      const days = (current - anchorDate) / 86400000;
+      due = new Date(anchorDate.getTime() + 86400000 * step * Math.max(0, Math.ceil(days / step)));
+    } else if (unit !== 'D' && step === 1 && Number(day) >= 1 && Number(day) <= 31) {
+      due = monthDate(current, 0, Number(day));
+      if (due < current) due = monthDate(current, 1, Number(day));
+    } else if (unit !== 'D' && step > 0 && anchorDate) {
+      const difference = Math.max(0, (current.getUTCFullYear() - anchorDate.getUTCFullYear()) * 12 +
+        current.getUTCMonth() - anchorDate.getUTCMonth());
+      const months = Math.ceil(difference / step) * step;
+      due = monthDate(anchorDate, months, anchorDate.getUTCDate());
+      if (due < current) due = monthDate(anchorDate, months + step, anchorDate.getUTCDate());
+    }
+    return due ? 'Next due ' + new Intl.DateTimeFormat('en-US', {
+      weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC'
+    }).format(due) + ' · ' + cadence : cadence;
+  }
+
+  function addLogoPreview(website, override) {
+    const image = document.createElement('img');
+    image.className = 'logo-preview';
+    image.alt = 'Service logo preview';
+    image.referrerPolicy = 'no-referrer';
+    image.hidden = true;
+    image.onerror = () => { image.hidden = true; };
+    override.parentElement.after(image);
+    let timer;
+    function update() {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const site = website.value.trim();
+        const explicit = override.value.trim();
+        image.hidden = true;
+        if (!site && !explicit) return;
+        try {
+          const url = new URL(explicit || (/^https?:/i.test(site) ? site : 'https://' + site));
+          if (url.protocol !== 'https:' || !url.hostname.includes('.')) return;
+          image.src = explicit ? url.href : 'https://www.google.com/s2/favicons?sz=64&domain=' + encodeURIComponent(url.hostname);
+          image.hidden = false;
+        } catch (_) {}
+      }, 350);
+    }
+    website.addEventListener('input', update);
+    override.addEventListener('input', update);
+  }
+
+  function renderBalances() {
+    hint.textContent = 'Review each balance. Save all stamps today’s date on the editable accounts.';
+    save.textContent = 'Save all';
+    save.disabled = true;
+    balanceInputs = [];
+    const revision = formRevision;
+    trackerCall('getTrackerBalanceOptions', [], accounts => {
+      if (formRevision !== revision) return;
+      balanceInputs = accounts.filter(account => account.editable).map(account => ({
+        account, input: field('balance' + account.row, account.name, {
+          required: true, type: 'number', step: '0.01', value: account.balance, wide: true
+        })
+      }));
+      if (accounts.some(account => !account.editable)) info().textContent = 'Balances or dates calculated by a formula are skipped.';
+      if (!accounts.length) info().textContent = 'Add an account first.';
+      save.disabled = !balanceInputs.length;
+    }, error => {
+      if (formRevision === revision) notify(error.message, true);
+    });
+  }
+
+  function renderPayment(date, amount, required) {
+    hint.textContent = 'Record card payments as transfers when purchases are already logged. Use the loan statement for interest and fees.';
+    const bill = field('service', 'Bill', { ...required, items: options.payments.map(item => item.name), wide: true });
+    const treatment = field('treatment', 'How to record it', { ...required, items: [], wide: true });
+    treatment.replaceChildren(new Option('Choose…', ''), new Option('Regular expense', 'expense'),
+      new Option('Credit card payment', 'card'), new Option('Loan payment', 'loan'));
+    const value = field('amount', 'Amount paid', { ...amount, min: 0.01, wide: true, large: true });
+    const paidDate = field('date', 'Date paid', { ...date, wide: true });
+    addDateShortcuts(paidDate);
+    const account = field('account', 'Paid from', { items: options.accounts, wide: true });
+    const destination = field('destination', 'Card or loan paid', { items: [], wide: true });
+    const charges = field('charges', 'Interest and fees (enter 0 if none)', { ...amount, min: 0, wide: true });
+    field('notes', 'Notes (optional)', { wide: true });
+    bill.onchange = () => {
+      const selected = options.payments.find(item => item.name === bill.value);
+      value.value = selected ? selected.amount : '';
+      account.value = selected && options.accounts.includes(selected.account) ? selected.account : options.lastAccount;
+    };
+    treatment.onchange = () => {
+      const card = treatment.value === 'card';
+      const loan = treatment.value === 'loan';
+      destination.replaceChildren(new Option('Choose…', ''));
+      options.debtAccounts.filter(item => card ? item.type === 'Credit Card' : /loan/i.test(item.type) || item.type === 'Mortgage')
+        .forEach(item => destination.add(new Option(item.name, item.name)));
+      account.required = card || loan;
+      showField(destination, card || loan, true);
+      showField(charges, loan, true);
+    };
+    treatment.onchange();
+    save.textContent = 'Record payment';
+  }
+
+  function renderTransaction(previous, date, amount, required) {
+    hint.textContent = 'Enter a positive amount. Refund reduces the original expense category. Transfer is for money moved between your accounts.';
+    const kinds = document.createElement('fieldset');
+    kinds.className = 'type-switch wide';
+    const legend = document.createElement('legend');
+    legend.textContent = 'Transaction type';
+    kinds.appendChild(legend);
+    ['Expense', 'Income', 'Transfer', 'Refund'].forEach(kind => {
+      const label = document.createElement('label');
+      const choice = document.createElement('input');
+      choice.type = 'radio';
+      choice.name = 'kind';
+      choice.value = kind;
+      choice.checked = kind === (previous.kind || 'Expense');
+      label.append(choice, document.createTextNode(kind));
+      kinds.appendChild(label);
+    });
+    fields.appendChild(kinds);
+    const selectedKind = () => kinds.querySelector(':checked').value;
+    const value = field('amount', 'Amount', { ...amount, min: 0.01, wide: true, large: true });
+    const desc = field('desc', 'Merchant or description', { ...required, wide: true });
+    desc.placeholder = 'e.g. Publix';
+    const day = field('date', 'Date', { ...date, value: previous.date || date.value, wide: true });
+    addDateShortcuts(day);
+    const category = field('category', 'Category', { ...required, items: [], wide: true });
+    const account = field('account', 'Account (optional)', {
+      items: options.accounts, value: previous.account || options.lastAccount, wide: true
+    });
+    const service = field('service', 'Service (optional)', { items: options.services, wide: true });
+    field('notes', 'Notes (optional)', { wide: true });
+    const suggestion = info();
+    let timer;
+    let edited = 0;
+    let request = 0;
+    function updateCategories(preferred) {
+      category.replaceChildren(new Option('Choose…', ''));
+      const kind = selectedKind() === 'Refund' ? 'Expense' : selectedKind();
+      options.categories.filter(item => item.kind === kind).forEach(item => category.add(new Option(item.name, item.name)));
+      category.value = preferred || '';
+    }
+    function lookup() {
+      clearTimeout(timer);
+      suggestion.textContent = '';
+      const id = ++request;
+      const name = desc.value.trim();
+      const typeValue = selectedKind();
+      const revision = edited;
+      if (name.length < 2) return;
+      timer = setTimeout(() => trackerCall('findTrackerTransaction', [name, typeValue === 'Refund' ? 'Expense' : typeValue], result => {
+        if (!result || busy || !desc.isConnected || id !== request || edited !== revision ||
+            desc.value.trim() !== name || selectedKind() !== typeValue) return;
+        if (Array.from(category.options).some(item => item.value === result.category)) category.value = result.category;
+        if (options.accounts.includes(result.account)) account.value = result.account;
+        if (options.services.includes(result.service)) service.value = result.service;
+        suggestion.textContent = 'Filled from the last matching transaction.';
+      }, () => {}), 350);
+    }
+    [category, account, service].forEach(input => input.addEventListener('change', () => { edited++; }));
+    kinds.onchange = () => { updateCategories(''); lookup(); };
+    desc.addEventListener('input', lookup);
+    updateCategories(previous.category);
+    value.placeholder = '0.00';
+    save.textContent = 'Save and add another';
+  }
+
+  function render(previous = {}) {
+    formRevision++;
+    fields.replaceChildren();
+    const categories = options.categories.map(category => category.name);
+    const type = formType.value;
+    const required = { required: true };
+    const date = { ...required, type: 'date', value: options.today };
+    const amount = { ...required, type: 'number', step: '0.01' };
+    const category = { ...required, items: categories };
+
+    save.disabled = false;
+    if (type === 'balances') {
+      renderBalances();
+    } else if (type === 'payment') {
+      renderPayment(date, amount, required);
+    } else if (type === 'account') {
+      hint.textContent = 'Use a nickname you’ll recognize. For a card or loan, enter the amount owed as a positive balance.';
+      field('name', 'Account nickname', required);
+      field('institution', 'Institution (optional)');
+      const accountType = field('type', 'Account type', { ...required, items: options.accountTypes });
+      field('last4', 'Last 4 digits (optional)', { pattern: '[0-9]{4}', maxLength: 4 });
+      const balance = field('amount', 'Current balance', amount);
+      const effect = info();
+      field('date', 'Balance as of', date);
+      const debtFields = [
+        field('apr', 'APR % (optional)', { type: 'number', min: 0, step: 'any' }),
+        field('statementInterest', 'Latest statement interest (optional)', { type: 'number', min: 0, step: '0.01' }),
+        field('startingDebt', 'Starting debt balance (optional)', { type: 'number', min: 0, step: '0.01' })
+      ];
+      optionalDetails();
+      function showEffect() {
+        const classification = options.accountClasses.find(row => row[0] === accountType.value);
+        const debt = classification && classification[1] === 'Liability';
+        debtFields.forEach(input => showField(input, Boolean(debt), false));
+        balance.parentElement.firstChild.nodeValue = debt ? 'How much do you owe?' : 'Current balance';
+        effect.textContent = classification && balance.value !== '' && typeof options.netWorth === 'number'
+          ? 'Net worth after saving: ' + money(options.netWorth + (debt ? -Math.abs(Number(balance.value)) : Number(balance.value)))
+          : '';
+      }
+      balance.addEventListener('input', showEffect);
+      accountType.addEventListener('change', showEffect);
+      showEffect();
+      save.textContent = 'Add account';
+    } else if (type === 'service') {
+      hint.textContent = 'Add a bill or subscription to populate Upcoming bills. Use Budget target first if you need a category.';
+      const name = field('name', 'Service name', required);
+      const duplicate = info();
+      field('category', 'Category', category);
+      const billAmount = field('amount', 'Amount per bill', { ...amount, min: 0 });
+      const occurrence = field('occurrence', 'Billing frequency', { ...required, items: options.occurrences, value: 'Monthly' });
+      const day = field('day', 'Day of the month', { ...required, type: 'number', step: '1', min: 1, max: 31 });
+      const anchor = field('date', 'Billing date or recurrence start', { ...date, value: '' });
+      const status = field('status', 'Status', { ...required, items: options.statuses, value: options.activeStatus });
+      field('account', 'Pay from (optional)', { items: options.accounts });
+      const preview = info();
+      const details = optionalDetails(group => field('address', 'Associated address', { items: options.addresses }, group));
+      addLogoPreview(details.website, details.logo);
+      function updatePreview() {
+        preview.textContent = billPreview(occurrence.value, billAmount.value, day.value, anchor.value, status.value);
+      }
+      [billAmount, day, anchor, status].forEach(input => input.addEventListener('input', updatePreview));
+      name.addEventListener('input', () => {
+        const taken = options.services.some(value => value.trim().toLowerCase() === name.value.trim().toLowerCase());
+        duplicate.textContent = taken ? 'That service name already exists.' : '';
+        duplicate.classList.toggle('error', taken);
+        name.setCustomValidity(duplicate.textContent);
+      });
+      occurrence.onchange = () => {
+        showField(day, occurrence.value === 'Monthly', true);
+        showField(anchor, occurrence.value !== 'Monthly', true);
+        updatePreview();
+      };
+      occurrence.onchange();
+      save.textContent = 'Add service';
+    } else if (type === 'budget') {
+      hint.textContent = 'Set a monthly spending limit or income target. You can also add a category for future transactions.';
+      const targets = options.categories.filter(item => item.kind !== 'Transfer');
+      const mode = field('mode', 'Action', {
+        ...required, items: [['existing', 'Update a target'], ['new', 'Add a category']],
+        value: previous.mode || (targets.length ? 'existing' : 'new'), wide: true
+      });
+      const picker = field('category', 'Category', { ...required, items: targets.map(item => item.name), value: previous.category });
+      const name = field('name', 'New category name', required);
+      const kind = field('kind', 'Category kind', { ...required, items: ['Expense', 'Income', 'Transfer'], value: 'Expense' });
+      const target = field('amount', 'Monthly amount', { ...amount, min: 0 });
+      function setTarget() {
+        const selected = targets.find(item => item.name === picker.value);
+        target.value = selected ? selected.amount : '';
+      }
+      mode.onchange = () => {
+        const adding = mode.value === 'new';
+        showField(picker, !adding, true);
+        showField(name, adding, true);
+        showField(kind, adding, true);
+        showField(target, !adding || kind.value !== 'Transfer', true);
+        save.textContent = adding ? 'Add category' : 'Save budget target';
+        if (!adding) setTarget();
+      };
+      kind.onchange = () => showField(target, kind.value !== 'Transfer', true);
+      picker.onchange = setTarget;
+      mode.onchange();
+    } else {
+      renderTransaction(previous, date, amount, required);
+    }
+  }
+
+  function setBusy(value) {
+    busy = value;
+    formType.disabled = value;
+    save.disabled = value;
+    undo.disabled = value;
+  }
+
+  formType.onchange = () => {
+    render();
+    notify('');
+  };
+
+  function refreshEntryOptions(success, failure) {
+    const revision = ++overviewRequest;
+    trackerCall('getTrackerEntryOptions', [], next => {
+      if (revision === overviewRequest) showOverview(next.overview);
+      success(next);
+    }, failure);
+  }
+
+  undo.onclick = () => {
+    if (!undoToken || busy) return;
+    setBusy(true);
+    trackerCall('undoTrackerTransaction', [undoToken], () => {
+      setBusy(false);
+      notify('Entry undone.');
+      refreshOverview();
+    }, error => {
+      setBusy(false);
+      notify(error.message, true);
+    });
+  };
+
+  form.onsubmit = event => {
+    event.preventDefault();
+    if (busy || !options) return;
+    const type = formType.value;
+    const data = Object.fromEntries(new FormData(form));
+    const balances = type === 'balances' ? balanceInputs.map(({ account, input }) => ({
+      row: account.row, name: account.name, type: account.type, previous: account.balance,
+      asOf: account.asOf, amount: input.value
+    })) : null;
+    setBusy(true);
+    notify('Saving…');
+    const success = result => {
+      if (type === 'transaction' || type === 'payment') {
+        if (data.account) options.lastAccount = data.account;
+        setBusy(false);
+        render(type === 'transaction' ? data : {});
+        notify(result.message || (data.kind === 'Refund' ? 'Refunded ' + money(Math.abs(result.amount)) + ' to ' + result.category + '.'
+          : (type === 'transaction' ? 'Added ' : 'Recorded ') + money(result.amount) + ' to ' + result.category + '.'),
+          false, result.undo);
+        const first = form.elements.namedItem(type === 'transaction' ? 'amount' : 'service');
+        if (first && window.matchMedia('(pointer: fine)').matches) first.focus({ preventScroll: true });
+        message.scrollIntoView({ block: 'nearest' });
+        refreshOverview();
+        return;
+      }
+      const messages = { account: 'Account added.', service: 'Service added.', budget: 'Budget saved.',
+        balances: result + ' balances updated.' };
+      const complete = () => {
+        setBusy(false);
+        render(data);
+        notify(messages[type]);
+        message.scrollIntoView({ block: 'nearest' });
+      };
+      if (type === 'balances') {
+        complete();
+        refreshOverview();
+      } else refreshEntryOptions(next => {
+        options = next;
+        complete();
+      }, error => {
+        setBusy(false);
+        notify(messages[type] + ' Reload the tracker to update its options. ' + error.message, true);
+      });
+    };
+    const failure = error => {
+      setBusy(false);
+      notify(error.message || 'Could not save. Try again.', true);
+    };
+    if (type === 'balances') trackerCall('saveTrackerBalances', [balances], success, failure);
+    else trackerCall('saveTrackerEntry', [type, data], success, failure);
+  };
+
+  function configureMobileActions() {
+    formType.querySelector('option[value="payment"]').hidden = !inSidebar;
+    formType.querySelector('option[value="balances"]').hidden = !inSidebar;
+    formType.querySelector('option[value="service"]').hidden = !inSidebar && options.mode !== 'Bills';
+    if (inSidebar && options.mode === 'Bills') {
+      formType.insertBefore(formType.querySelector('option[value="payment"]'), formType.firstChild);
+    } else if (!inSidebar) {
+      ['transaction', 'account', ...(options.mode === 'Bills' ? ['service'] : []), 'budget']
+        .forEach(value => formType.appendChild(formType.querySelector('option[value="' + value + '"]')));
+    }
+    document.getElementById('mobile-bills-tab').dataset.mobileForm = options.mode === 'Bills' ? 'payment' : 'service';
+  }
+
+  function startEntry(result) {
+    options = result;
+    configureMobileActions();
+    applyPalette();
+    document.getElementById('mobile-settings-open').disabled = false;
+    setBusy(false);
+    render();
+    notify('');
+  }
+  const embeddedEntry = JSON.parse(document.getElementById('entry-data').textContent || 'null');
+  if (inSidebar) startEntry(embeddedEntry);
+  else if (embeddedEntry && embeddedEntry.overview) { showOverview(embeddedEntry.overview); startEntry(embeddedEntry); }
+  else refreshEntryOptions(startEntry,
+    error => notify(error.message || 'Could not load the forms. Reload the tracker to try again.', true));
+</script>
+</body></html>
