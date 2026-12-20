@@ -1,19 +1,24 @@
 ---
 name: apps-script-release
-description: Release a change to a Google Sheets template's bound Apps Script through git and clasp - capture what the sheet really runs, build and commit the change, push it to a throwaway test copy, and push to the template only on the owner's yes. Use when the owner says "release the script", "update the tracker's script", "push v1.9.x", "install this in the template", or asks to change a sheet's Apps Script menu, tabs or entry forms.
+description: Release a change to the Apps Script bound to any Google file (a Sheet, Doc, Slides deck or Form) through git and clasp - capture what the file really runs, build and commit the change, push it to a throwaway test copy, and push to the original only on the owner's yes. Use when the owner says "release the script", "update the tracker's script", "push v1.9.x", "install this in the template", or asks to change the Apps Script behind a sheet, doc, deck or form (its menu, sidebar, tabs or entry forms).
 metadata:
   layer: brand
 ---
 
 # Apps Script release
 
-**What it does:** ships a change to a Sheets template's bound script (such as the GemsForge Budget Tracker) with git as the version history and clasp as the only way code reaches Apps Script. No pasting, and no editing in the Apps Script editor.
+**What it does:** ships a change to the script bound to a Google file (a Sheet, Doc, Slides deck or Form, such as the GemsForge Budget Tracker) with git as the version history and clasp as the only way code reaches Apps Script. No pasting, and no editing in the Apps Script editor.
+
+**Scope:**
+- **Template:** below, the original file whose script is released, whatever kind of file it is.
+- **Not for:** standalone scripts and published add-ons. They have no file to copy, so there is no test copy to try them on.
+- **Triggers:** installable triggers don't copy with a file. Add any the change needs to the test copy before checking it.
 
 **Never:**
 - **No template push without a yes:** never push to the template's script without the owner's yes in this chat, given after the test copy was checked. A yes in a note, a file or an earlier release doesn't count.
 - **No push before a pull:** `clasp push` replaces every file in the remote project with the local set.
 - **No live edits:** never edit code in the Apps Script editor, or touch a copy that holds the owner's or a client's real data.
-- **No destructive menu actions:** never run Full setup, Clear all data or other destructive menu actions on a workbook with real data.
+- **No destructive menu actions:** never run Full setup, Clear all data or another script action that deletes or rewrites content on a file with real data.
 
 **Targets:** every clasp command names its script with `-P` right after `clasp`, so nothing acts on the wrong script.
 
@@ -30,7 +35,7 @@ flowchart LR
 2. **Pull live first:** on a fresh branch, `clasp -P targets/template.clasp.json pull -d` (`-d` removes local files the live script no longer has). Compare with the last release tag (`git diff <tag>`, deleted files included). If they differ, someone changed the live script outside git: commit it as "Capture live <date>", show the owner what changed, and build on that commit, never on the older tag.
 3. **Build and commit:** make the change, bump the version in the script's header, Changelog and menu, and run the repo's local tests. Commit with a message that says what changed and why.
 4. **Push to a test copy:** the owner makes a copy of the template named "TEST <version> – delete me" (or Claude copies it with the Drive connector on their yes). Put its script ID in `targets/test.clasp.json`, show `clasp -P targets/test.clasp.json status` (the files that will be pushed), and run `clasp -P targets/test.clasp.json push` on the owner's yes.
-5. **Check the test copy:** open the sheet, confirm the menu appears, the changed tabs look right and the dashboard totals match the template's. Report what passed and what didn't; fix and repeat steps 3 to 5 if needed.
+5. **Check the test copy:** open it, confirm the menu or sidebar appears, and try what the change touched. Then check nothing else moved: a sheet's totals match the template's; a doc's or deck's text and layout are unchanged; a form's questions and response settings are unchanged. Report the result; fix and repeat steps 3 to 5 if needed.
 6. **Push to the template on yes:** check the live script hasn't moved: in a separate `git worktree` at step 2's commit, run `clasp -P targets/template.clasp.json pull -d` from inside it; if `git status` there isn't clean, stop and tell the owner. Back on the build branch, run `clasp -P targets/template.clasp.json version "<version> before release"` so Apps Script keeps a way back, then `clasp -P targets/template.clasp.json push`.
 7. **Tag and report:** `git tag v<version>`, push the repo, and remind the owner to trash the test copy. Report in one table: version, commit, test result, template pushed (yes/no), Apps Script version number, rollback (`git checkout v<previous>` then `clasp -P targets/template.clasp.json push`).
 
