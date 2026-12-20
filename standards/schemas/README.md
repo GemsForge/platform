@@ -22,6 +22,7 @@
 | **Example** | A passing output with synthetic data | Passes every criterion above it |
 | **Never** | What disqualifies it | Short list |
 
+- **Data-model entries:** an entry that describes a workbook's or app's fields (for example the budget tracker) keeps Status, Triggers, Purpose, Example and Never. In place of Required parts, Optional parts, Criteria and Variants it has Sources, Areas, Field tables (Field, Key, Type, Unit, Kind, Req, Notes), Links and allowed values, and a dated Change log.
 - **Schema vs. criteria:** the required parts are the *shape*; the criteria are *what makes it good*. An entry needs both.
 - **Style still applies:** every output also follows [style](../style.md) and [scannability](../scannability.md). A schema only adds what is particular to its output.
 
@@ -39,6 +40,7 @@
 | **Google Doc** | "make a doc", "write up", any plan or reference | [style](../style.md) and the GemsForge Notes template | Approved |
 | **Thread or chat title** | the start of every chat | [project keys](../project-keys.md) and the rename-chat skill | Approved |
 | **Dashboard section** | "add to the dashboard", "status page" | [project status dashboard](../project-status-dashboard.md) and [project notebook](../project-notebook.md) | Approved |
+| **Budget tracker** (data model) | "budget tracker", "budget tracker schema", "finance schema", "map my finance folders" | [budget-tracker.md](budget-tracker.md) | Draft |
 
 ## 3. How an agent uses it
 
