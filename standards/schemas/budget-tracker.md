@@ -13,12 +13,12 @@
 
 | Source | What it gave | Checked | Status |
 |---|---|---|---|
-| **Build scripts** | Headers, dropdown lists and formulas | Not read | The scripts are attached to the tracker template (its `GemsForge` menu), but no copy is in Git. Every field is marked workbook-only until they are read |
+| **Build scripts** | Headers, dropdown lists and formulas | Not read | The scripts are attached to the tracker template (its `GemsForge` menu), but no copy is in Git. Until they are read, every field below counts as workbook-only |
 | **Owner's tracker copy** | Column headers on every tab | 20 Dec 2026 | Headers only; no values recorded |
 | **Tracker template** | Tab names and order | 20 Dec 2026 | Matches the areas below, with Calc hidden |
 | **Finance folders** | Top-level folder layout | 20 Dec 2026 | Observed layout in section 6; proposed folders not created |
 
-- **Kind is inferred:** whether a field is input or calculated is read from its header and layout, not its formula. Confirm it when the build scripts are read.
+- **Kind is inferred:** whether a field is input or calculated, and the formulas in Notes, are read from headers and layout, not from the formulas themselves. Confirm both when the build scripts are read.
 - **Required is proposed:** the Req column is the smallest set a new tracker needs. The workbook itself does not enforce it.
 
 ## 2. Areas
