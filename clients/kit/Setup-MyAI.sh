@@ -187,6 +187,7 @@ kit_was_here() {
 # all inside your home folder, at most LOOK_DEPTH folders down. It matches the
 # folder name and the kit's own file names; it never opens a file, follows no
 # links, skips hidden folders and doesn't look inside a workspace it found.
+# Each folder's finds are sorted, so the list reads the same on every run.
 look_for_workspaces() {
   local root dir
   FOUND=""
@@ -198,7 +199,7 @@ look_for_workspaces() {
       [ -n "$dir" ] && is_workspace "$dir" || continue
       case "$NL$FOUND" in *"$NL$dir$NL"*) ;; *) FOUND="$FOUND$dir$NL" ;; esac
     done <<EOF
-$(find "$root" -mindepth 1 -maxdepth "$LOOK_DEPTH" \( -name '.*' -prune \) -o \( -type d -name "$WORKSPACE_NAME" -print -prune \) 2>/dev/null)
+$(find "$root" -mindepth 1 -maxdepth "$LOOK_DEPTH" \( -name '.*' -prune \) -o \( -type d -name "$WORKSPACE_NAME" -print -prune \) 2>/dev/null | LC_ALL=C sort)
 EOF
   done
 }
