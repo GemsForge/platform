@@ -15,6 +15,8 @@ metadata:
 - **No live edits:** never edit code in the Apps Script editor, or touch a copy that holds the owner's or a client's real data.
 - **No destructive menu actions:** never run Full setup, Clear all data or other destructive menu actions on a workbook with real data.
 
+**Targets:** every clasp command names its script with `-P` right after `clasp`, so nothing acts on the wrong script.
+
 ## Steps
 
 ```mermaid
@@ -24,7 +26,7 @@ flowchart LR
 
 **Caption:** the owner approves twice: the push to the test copy, then the push to the template.
 
-1. **Check the setup:** `clasp --version` and `clasp show-authorized-user`. If clasp isn't signed in, or the owner hasn't turned on "Google Apps Script API" at script.google.com/home/usersettings, ask the owner to do it; never sign in for them. Find the script's repo (one private repo per template, with `targets/template.clasp.json` and `targets/test.clasp.json`, each setting `"rootDir": "../src"` so both point at the same source folder); with none, create it on a first run from step 2. Every clasp command below names its target with `-P` right after `clasp`, so nothing acts on the wrong script.
+1. **Check the setup:** `clasp --version` and `clasp show-authorized-user`. If clasp isn't signed in, or the Apps Script API is off (script.google.com/home/usersettings), ask the owner to fix it; never sign in for them. Find the template's private script repo: `targets/template.clasp.json` and `targets/test.clasp.json`, both with `"rootDir": "../src"` (create it on a first run).
 2. **Pull live first:** on a fresh branch, `clasp -P targets/template.clasp.json pull -d` (`-d` removes local files the live script no longer has). Compare with the last release tag (`git diff <tag>`, deleted files included). If they differ, someone changed the live script outside git: commit it as "Capture live <date>", show the owner what changed, and build on that commit, never on the older tag.
 3. **Build and commit:** make the change, bump the version in the script's header, Changelog and menu, and run the repo's local tests. Commit with a message that says what changed and why.
 4. **Push to a test copy:** the owner makes a copy of the template named "TEST <version> – delete me" (or Claude copies it with the Drive connector on their yes). Put its script ID in `targets/test.clasp.json`, show `clasp -P targets/test.clasp.json status` (the files that will be pushed), and run `clasp -P targets/test.clasp.json push` on the owner's yes.
