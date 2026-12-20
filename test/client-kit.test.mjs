@@ -1494,7 +1494,7 @@ test("both setups, the window and both installers agree on how a workspace is fo
   assert.match(sh, /^LOOK_DEPTH=4$/m);
   assert.match(ps1, /^\$LookDepth = 4$/m);
   // Looking is by name: the Mac script's one search names no file-reading tool, and the Windows one lists folders only.
-  assert.ok(sh.includes(`find "$root" -mindepth 1 -maxdepth "$LOOK_DEPTH" \\( \\( -name '.*' -o -name '*.app' -o -name '*.photoslibrary' \\) -prune \\) -o \\( -type d -name "$WORKSPACE_NAME" -print -prune \\) -o \\( -type d -print \\) 2>/dev/null | head -n "$left" | LC_ALL=C sort`));
+  assert.ok(sh.includes(`find "$root" -mindepth 1 -maxdepth "$LOOK_DEPTH" \\( \\( -name '.*' -o -name '*.app' -o -name '*.photoslibrary' \\) -prune \\) -o \\( -type d -name "$WORKSPACE_NAME" -print -prune \\) -o \\( -type d ! -path "$deep" -print \\) 2>/dev/null | head -n "$((left + 1))" | LC_ALL=C sort`));
   // The same limit on how many folders the look sees, and the same switch for the tests.
   assert.match(sh, /^LOOK_LIMIT=4000$/m);
   assert.match(ps1, /^\$LookLimit = 4000$/m);

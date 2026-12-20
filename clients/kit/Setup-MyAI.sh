@@ -204,10 +204,11 @@ kit_was_here() {
 # folder name and the kit's own file names; it never opens a file, follows no
 # links, skips hidden folders, apps and photo libraries, and doesn't look
 # inside a workspace it found.
-# It sees at most LOOK_LIMIT folders; STOPPED is 1 when it stopped there, so
-# the list may not be complete. Each folder's finds are sorted.
+# It looks in at most LOOK_LIMIT folders (the folders at the deepest level are
+# only seen by name, so they don't count); STOPPED is 1 when it stopped there,
+# so the list may not be complete. Each folder's finds are sorted.
 look_for_workspaces() {
-  local root dir seen left="$LOOK_LIMIT" done_roots="$NL"
+  local root dir seen deep n left="$LOOK_LIMIT" done_roots="$NL"
   FOUND=""
   STOPPED=0
   for root in "$HOME_DIR/Library/CloudStorage"/* "$HOME_DIR/Library/Mobile Documents/com~apple~CloudDocs" \
@@ -217,19 +218,23 @@ look_for_workspaces() {
     case "$root" in "$HOME_DIR/Library"|"$HOME_DIR/AppData"|"$USUAL") continue ;; esac
     case "$done_roots" in *"$NL$root$NL"*) continue ;; esac
     done_roots="$done_roots$root$NL"
-    if [ "$left" -le 0 ]; then STOPPED=1; break; fi
     seen=0
+    # "$deep" matches the folders at the deepest level, LOOK_DEPTH below this one.
+    deep="$(printf '%s' "$root" | sed 's/[][*?\\]/\\&/g')"
+    n=0
+    while [ "$n" -lt "$LOOK_DEPTH" ]; do deep="$deep/*"; n=$((n + 1)); done
     while IFS= read -r dir; do
       [ -n "$dir" ] || continue
       seen=$((seen + 1))
       [ "${dir##*/}" = "$WORKSPACE_NAME" ] && is_workspace "$dir" || continue
       case "$NL$FOUND" in *"$NL$dir$NL"*) ;; *) FOUND="$FOUND$dir$NL" ;; esac
     done <<EOF
-$(find "$root" -mindepth 1 -maxdepth "$LOOK_DEPTH" \( \( -name '.*' -o -name '*.app' -o -name '*.photoslibrary' \) -prune \) -o \( -type d -name "$WORKSPACE_NAME" -print -prune \) -o \( -type d -print \) 2>/dev/null | head -n "$left" | LC_ALL=C sort)
+$(find "$root" -mindepth 1 -maxdepth "$LOOK_DEPTH" \( \( -name '.*' -o -name '*.app' -o -name '*.photoslibrary' \) -prune \) -o \( -type d -name "$WORKSPACE_NAME" -print -prune \) -o \( -type d ! -path "$deep" -print \) 2>/dev/null | head -n "$((left + 1))" | LC_ALL=C sort)
 EOF
+    # One more than it may look in was asked for: getting it means there was more.
     left=$((left - seen))
+    if [ "$left" -lt 0 ]; then STOPPED=1; break; fi
   done
-  if [ "$left" -le 0 ]; then STOPPED=1; fi
 }
 
 # The folder limit as people read it: 4000 is shown as 4,000.

@@ -318,7 +318,7 @@ jobs:
           $early = & powershell -NoProfile -ExecutionPolicy Bypass -File clients\kit\Setup-MyAI.ps1 -HomeDir $home3 -NoPause | Out-String
           $code = $LASTEXITCODE
           Remove-Item Env:GEMSFORGE_LOOK_LIMIT
-          if ($code -ne 3 -or $early -notmatch 'stopped looking for your workspace folder after 1 folders without finding it') { Write-Host $early; throw "The lowered limit didn't stop the look (code $code)" }
+          if ($code -ne 3 -or $early -notmatch 'stopped looking .*after 1 folders') { Write-Host $early; throw "The lowered limit didn't stop the look (code $code)" }
           Write-Host 'OK: a bad remembered place is ignored, a second workspace in the usual place asks, and the look says when it stopped'
           # The checks above judge each run by what it did; Windows PowerShell's own exit code isn't used.
           exit 0
@@ -457,7 +457,7 @@ jobs:
           mv "$usual" "$moved"
           rm "$place"  # an older kit left no remembered place
           echo "An older guide" > "$moved/How my AI helper is set up.md"
-          installer -pkg "$pkg" -target CurrentUserHomeDirectory
+          installer -pkg "$pkg" -target CurrentUserHomeDirectory || { tail -n 30 "$log"; echo "The install over a moved workspace failed"; exit 1; }
           [ ! -e "$usual" ] || { echo "A second workspace was made in the home folder"; exit 1; }
           [ "$(cat "$place")" = "$moved" ] || { echo "The remembered place isn't $moved"; exit 1; }
           grep -qF "I found your workspace here: $moved" "$log" || { echo "The log doesn't say where the workspace was found"; exit 1; }

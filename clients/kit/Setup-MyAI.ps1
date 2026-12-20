@@ -228,16 +228,16 @@ function Get-LookRoots {
 # the folder name and the kit's own file names; it never opens a file, follows
 # no links, skips hidden and system folders, goes at most $LookDepth folders
 # down and doesn't look inside a workspace it found. It finishes one folder
-# from Get-LookRoots before the next, and sees at most $LookLimit folders:
-# $script:LookStopped is true when it stopped there, so the list may not be
-# complete.
+# from Get-LookRoots before the next, and looks in at most $LookLimit folders
+# (the folders at the deepest level are only seen by name, so they don't
+# count): $script:LookStopped is true when it stopped there, so the list may
+# not be complete.
 function Find-Workspaces {
   $found = New-Object System.Collections.Generic.List[string]
   $skip = [IO.FileAttributes]::Hidden -bor [IO.FileAttributes]::System
   $script:LookStopped = $false
   $seen = 0
   foreach ($root in @(Get-LookRoots)) {
-    if ($seen -ge $LookLimit) { $script:LookStopped = $true }
     if ($script:LookStopped) { break }
     $queue = New-Object System.Collections.Queue
     $queue.Enqueue([pscustomobject]@{ Path = $root; Depth = 0 })
@@ -247,13 +247,15 @@ function Find-Workspaces {
       try { $children = @(Get-ChildItem -LiteralPath $here.Path -Directory -Force -ErrorAction Stop | Sort-Object Name) } catch { $children = @() }
       foreach ($child in $children) {
         if ($child.Name.StartsWith('.') -or ($child.Attributes -band $skip) -or (Test-Link $child)) { continue }
-        $seen++
         if ($child.Name -eq $WorkspaceName) {
+          $seen++
           if ((Test-Workspace $child.FullName) -and ($found -notcontains $child.FullName)) { $found.Add($child.FullName) }
         } elseif ($here.Depth + 1 -lt $LookDepth) {
+          $seen++
           $queue.Enqueue([pscustomobject]@{ Path = $child.FullName; Depth = $here.Depth + 1 })
         }
-        if ($seen -ge $LookLimit) { $script:LookStopped = $true; break }
+        # One more than it may look in means there was more.
+        if ($seen -gt $LookLimit) { $script:LookStopped = $true; break }
       }
     }
   }
