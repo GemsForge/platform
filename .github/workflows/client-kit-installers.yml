@@ -445,9 +445,9 @@ jobs:
           own_kept "a later install"
           # A business workspace on a new home has no personal folders.
           # Outside the home folder: a later install looks through the home folder for workspaces, and would find this one.
-          business="$(mktemp -d /tmp/kit-business.XXXXXX)"
-          /bin/bash clients/kit/Setup-MyAI.sh --home "$business" --no-pause --type business > /dev/null
-          folders "$business" business
+          scratch="$(mktemp -d /tmp/kit-business.XXXXXX)"
+          /bin/bash clients/kit/Setup-MyAI.sh --home "$scratch" --no-pause --type business > /dev/null
+          folders "$scratch" business
           # A workspace that was moved (PLAT-248): the installer updates it where it is and makes no second one.
           usual="$HOME/My AI Workspace"
           place="$HOME/.codex/My workspace location.txt"
