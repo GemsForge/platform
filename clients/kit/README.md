@@ -2,7 +2,7 @@
 
 **What this is:** a kit that sets up Codex, the AI helper in the ChatGPT app, to work the way you want. It holds your own rules and 9 job skills: taxes, home, real estate, your Facebook shop, TikTok, organizing your files, staying safe online, connecting your accounts, and making a skill of your own.
 
-**What it never does:** it doesn't delete anything, ask for passwords or send anything over the internet. It only adds folders and files in your own user folder.
+**What it never does:** it doesn't delete anything, ask for passwords or send anything over the internet. It only adds folders and files in your own user folder, or in the workspace folder you choose yourself.
 
 ## Easiest: the installer
 
@@ -77,20 +77,23 @@ flowchart LR
 
 **The setup finds it:** a workspace can be moved, for example into a company cloud drive. Running the setup again updates it where it is now and makes no second one in your user folder. The setup never moves, copies, renames or deletes a workspace.
 
-1. **A folder you name:** the folder chosen in the Windows setup window or named by hand (see below) is used first.
-2. **The remembered place:** the line in `.codex\My workspace location.txt`, if that folder is still there.
-3. **The usual place:** `My AI Workspace` in your user folder, if it is there.
-4. **A look, only on a computer that was set up before:** the setup looks for a folder named `My AI Workspace` that holds one of the kit's own files (`My workspace type.txt`, `My filing system.md` or `How my AI helper is set up.md`).
-5. **A new computer:** the usual place, as before.
+1. **A folder you name:** the folder chosen in the Windows setup window or named by hand (see below) is used first. It must be your workspace; see "The wrong folder".
+2. **The remembered place:** the line in `.codex\My workspace location.txt`, if that folder is still there and still looks like a workspace.
+3. **A new computer:** the usual place, `My AI Workspace` in your user folder.
+4. **A look, on a computer that was set up before and has no remembered place:** the setup looks for a folder named `My AI Workspace` that holds one of the kit's own files (`My workspace type.txt`, `My filing system.md` or `How my AI helper is set up.md`).
 
-- **Where it looks:** your cloud-drive folders (OneDrive and the like; on a Mac also iCloud Drive), Documents and Desktop, at most 4 folders down.
-- **How it looks:** it matches folder and file names only. It never opens a file, stays inside your user folder, follows no links and skips hidden folders.
-- **One found:** the setup uses it and says where it is.
+- **Where it looks:** first your cloud-drive folders (OneDrive and the like; on a Mac also iCloud Drive), then Documents and Desktop, then the other folders in your user folder, at most 4 folders down. A library synced from SharePoint or Teams is one of those other folders.
+- **Where it doesn't look:** hidden folders, `AppData` on Windows and `Library` on a Mac (except the cloud drives in it), and anything outside your user folder.
+- **How it looks:** it matches folder and file names only. It never opens a file, stays inside your user folder and follows no links.
+- **It stops at 4,000 folders:** after 4,000 folders it stops looking and says "I stopped looking after 4,000 folders". It then asks, also when it found one workspace, because there may be another.
+- **Only the usual place:** the setup uses it, as before.
+- **One found, and none in the usual place:** the setup uses it and says where it is.
+- **The usual place and another one:** an older setup may have made a second, empty workspace in the usual place after yours was moved. The setup lists both and asks which one. It remembers the answer and doesn't ask again.
 - **Several found:** it lists them and asks which one.
 - **None found:** it says so and asks before it makes a new one.
-- **When it can't ask:** a silent install changes nothing, says why in the setup log and ends without success. On a Mac, the click-through installer opens `Start Setup (Mac)`, which asks.
-- **By hand:** `Setup-MyAI.ps1 -WorkspaceFolder "<folder>"`, `Setup-MyAI.sh --workspace-folder "<folder>"`, or the Windows installer with `/WORKSPACE="<folder>"`. The folder must be there already. This is the one case where the setup may write outside your user folder: the folder you named.
-- **The wrong folder:** naming your whole user folder is refused. Naming the folder that holds your workspace uses the workspace inside it.
+- **When it can't ask:** a silent install changes nothing. The Windows installer still finishes: it shows the reason, and its log says `Setup script result: failed` with the reason below it. On a Mac, the click-through installer opens `Start Setup (Mac)`, which asks.
+- **By hand:** `Setup-MyAI.ps1 -WorkspaceFolder "<folder>"`, `Setup-MyAI.sh --workspace-folder "<folder>"`, or the Windows installer with `/WORKSPACE="<folder>"`. The folder must be there already. This is the one case where the setup may write outside your user folder: the folder you named. The setup's first promise then names that folder.
+- **The wrong folder:** a folder you name must be your workspace. It holds one of the kit's own files, or it is named `My AI Workspace`, or it holds `My AI Workspace` (then that one is used), or it is empty. Any other folder, your whole user folder and the top of a drive are refused with "That folder isn't a workspace. Choose the folder My AI Workspace itself." Nothing changes; the setup window and the Windows installer then ask again.
 
 **Example:** a workspace was moved to `C:\Users\Sam\OneDrive - Sample Company\Sample Company\My AI Workspace`. The next setup prints "I found your workspace here" with that place, updates it there, and writes the place to `.codex\My workspace location.txt`.
 

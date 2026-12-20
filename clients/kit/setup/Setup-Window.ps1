@@ -120,7 +120,7 @@ try {
           <Border Style="{StaticResource Card}">
             <StackPanel>
               <TextBlock Text="My promises" FontWeight="Bold" Margin="0,0,0,6"/>
-              <TextBlock TextWrapping="Wrap" LineHeight="24">✓  I only add folders and files in your own user folder.<LineBreak/>✓  I never delete anything.<LineBreak/>✓  I never ask for a password.<LineBreak/>✓  I never send anything over the internet.</TextBlock>
+              <TextBlock TextWrapping="Wrap" LineHeight="24">✓  I only add folders and files in your own user folder, or in the workspace folder you choose yourself.<LineBreak/>✓  I never delete anything.<LineBreak/>✓  I never ask for a password.<LineBreak/>✓  I never send anything over the internet.</TextBlock>
             </StackPanel>
           </Border>
           <Border Style="{StaticResource Card}">
@@ -320,25 +320,40 @@ function Add-StepRow($Step, [bool]$Attention) {
   [void]$ui.StepList.Children.Add($row)
 }
 
-# Asks which workspace to use when the setup found several, or what to do when
-# it found none. The setup changed nothing; the answer starts it again.
+# Asks the question the setup stopped with: which workspace to use when it
+# found several (or one, without having seen every folder), what to do when it
+# found none, or which folder instead of one that isn't a workspace. The setup
+# changed nothing; the answer starts it again.
 function Show-Choice($Result) {
   $ui.RunHeading.Text = 'One question first'
   $ui.FoundList.Items.Clear()
   foreach ($path in $Result.Found) { [void]$ui.FoundList.Items.Add($path) }
-  $several = $Result.Choice -eq 'several'
-  if ($several) {
+  $listed = $Result.Found.Count -gt 0 -and $Result.Choice -ne 'refused'
+  if ($Result.Choice -eq 'refused') {
+    # The folder chosen in the window was refused, so it is forgotten.
+    $state.Folder = ''
+    $ui.PlaceText.Text = 'The setup finds your workspace by itself, also when it was moved. On a new computer it makes one in your user folder.'
+    $ui.ChoiceHeading.Text = "That folder isn't a workspace"
+    $ui.ChoiceText.Text = 'Choose the folder My AI Workspace itself. If you have no workspace yet, make a new one.'
+  } elseif ($Result.Choice -eq 'several') {
     $ui.ChoiceHeading.Text = 'I found more than one workspace'
     $ui.ChoiceText.Text = 'Pick the one you use, then press Use the selected folder.'
-    $ui.FoundList.SelectedIndex = 0
+  } elseif ($Result.Choice -eq 'unsure') {
+    $ui.ChoiceHeading.Text = 'Is this your workspace?'
+    $ui.ChoiceText.Text = 'I found one workspace, but I stopped looking before I had seen every folder, so there may be another. If this is the one you use, press Use the selected folder. If not, choose the folder yourself.'
   } else {
     $ui.ChoiceHeading.Text = "I couldn't find your workspace"
-    $ui.ChoiceText.Text = "This computer was set up before, but your folder My AI Workspace isn't in the usual place, your cloud-drive folders, Documents or Desktop. If you moved it, choose the folder. If you no longer have one, make a new one."
+    if ($Result.Error -like '*stopped looking*') {
+      $ui.ChoiceText.Text = 'This computer was set up before, but I stopped looking for your folder My AI Workspace before I had seen every folder. If you moved it, choose the folder. If you no longer have one, make a new one.'
+    } else {
+      $ui.ChoiceText.Text = "This computer was set up before, but your folder My AI Workspace isn't in the usual place, your cloud-drive folders, Documents, Desktop or the other folders in your user folder. If you moved it, choose the folder. If you no longer have one, make a new one."
+    }
   }
-  $forSeveral = if ($several) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
-  $forNone = if ($several) { [Windows.Visibility]::Collapsed } else { [Windows.Visibility]::Visible }
-  $ui.FoundList.Visibility = $forSeveral
-  $ui.UseFoundButton.Visibility = $forSeveral
+  if ($listed) { $ui.FoundList.SelectedIndex = 0 }
+  $forListed = if ($listed) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
+  $forNone = if ($listed) { [Windows.Visibility]::Collapsed } else { [Windows.Visibility]::Visible }
+  $ui.FoundList.Visibility = $forListed
+  $ui.UseFoundButton.Visibility = $forListed
   $ui.NewButton.Visibility = $forNone
   $ui.ChoicePanel.Visibility = [Windows.Visibility]::Visible
 }
@@ -387,8 +402,11 @@ function Start-Setup {
   $ui.RunHeading.Text = 'Setting things up...'
   $options = ' -NoPause'
   if ($state.TypeSet) { $options += ' -WorkspaceType ' + (Get-ChosenType) }
-  if ($state.Folder) { $options += " -WorkspaceFolder '{0}'" -f $state.Folder.Replace("'", "''") }
-  $command = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; & '{0}'{1}" -f $SetupScript.Replace("'", "''"), $options
+  # Both paths go inside single quotes. EscapeSingleQuotedStringContent doubles
+  # every kind of single quote PowerShell reads as one, the curly ones too, so
+  # an apostrophe in a folder name can't end the quoted text early.
+  if ($state.Folder) { $options += " -WorkspaceFolder '{0}'" -f [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($state.Folder) }
+  $command = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; & '{0}'{1}" -f [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($SetupScript), $options
   $info = New-Object Diagnostics.ProcessStartInfo
   $info.FileName = (Get-Process -Id $PID).Path
   $info.Arguments = '-NoProfile -ExecutionPolicy Bypass -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))

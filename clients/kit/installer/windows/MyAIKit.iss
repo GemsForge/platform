@@ -15,9 +15,11 @@
 ; beside the rules. The installer reads that file for the workspace type, the
 ; Start-menu shortcut and "Open my workspace folder". /WORKSPACE=<folder> names
 ; the workspace by hand and is passed on as -WorkspaceFolder. When the script
-; finds several workspaces or none on a computer that was set up before, it
-; changes nothing: the wizard then asks for the folder, and a silent install
-; ends with "Setup script result: failed" and the reason in its log.
+; finds several workspaces or none on a computer that was set up before, stops
+; looking before it has seen every folder, or is given a folder that isn't a
+; workspace, it changes nothing: the wizard then asks for the folder (again,
+; when the folder picked isn't a workspace), and a silent install finishes
+; with "Setup script result: failed" and the reason in its log.
 ;
 ; Per-user install: no admin prompt. Uninstalling removes only the kit copy
 ; above, never the workspace, the rules or the skills (those are the client's).
@@ -65,7 +67,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
 WelcomeLabel1=Welcome! Let's set up your AI helper.
-WelcomeLabel2=This sets up Codex, the AI helper in the ChatGPT app, with your own rules and 9 job skills.%n%nIt takes about a minute. It only adds folders and files in your own user folder. It never deletes anything, never asks for a password and never sends anything over the internet.
+WelcomeLabel2=This sets up Codex, the AI helper in the ChatGPT app, with your own rules and 9 job skills.%n%nIt takes about a minute. It only adds folders and files in your own user folder, or in the workspace folder you choose yourself. It never deletes anything, never asks for a password and never sends anything over the internet.
 FinishedHeadingLabel=All done! Your AI helper is set up.
 FinishedLabel=Next: open the ChatGPT app, choose Codex, and open your folder "My AI Workspace" itself as the project. Under the message box, choose "Ask for approval". Then send your first message: "Check my setup".%n%nThe guide below walks you through setting up your workspace, one step at a time.
 ClickFinish=Click Finish to close.
@@ -230,7 +232,12 @@ begin
   // built-in commands such as Get-FileHash in Windows PowerShell 5.1.
   WorkspaceType := ChosenType();
   if WorkspaceType <> '' then WorkspaceType := ' -WorkspaceType ' + WorkspaceType;
-  if Folder <> '' then WorkspaceType := WorkspaceType + ' -WorkspaceFolder "' + Folder + '"';
+  if Folder <> '' then begin
+    // A folder that ends in a backslash (the top of a drive, which the script
+    // refuses) gets a second one, so the backslash can't swallow the closing quote.
+    if Copy(Folder, Length(Folder), 1) = '\' then Folder := Folder + '\';
+    WorkspaceType := WorkspaceType + ' -WorkspaceFolder "' + Folder + '"';
+  end;
   Params := '/c "set "PSModulePath=" & "' + PowerShell + '" -NoProfile -ExecutionPolicy Bypass -File "' + Script + '" -NoPause' + WorkspaceType + ' > "' + LogFile + '" 2>&1"';
   Log('Running: cmd.exe ' + Params);
   if not Exec(ExpandConstant('{cmd}'), Params, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode) then
@@ -239,24 +246,40 @@ begin
   Result := SetupSucceeded(LogFile, Rules);
 end;
 
+// True when the script stopped with a question the wizard can ask: which
+// workspace, whether to make a new one, or another folder than the one given.
+function NeedsFolder(Reason: String): Boolean;
+begin
+  Result := (Pos('I found more than one workspace', Reason) = 1) or (Pos('I stopped looking after', Reason) = 1)
+    or (Pos('This computer was set up before', Reason) = 1) or (Pos('That folder isn''t a workspace', Reason) = 1);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   LogFile, Reason, Folder: String;
   Ok: Boolean;
-  Answer: Integer;
+  Answer, Tries: Integer;
 begin
   if CurStep <> ssPostInstall then Exit;
   LogFile := ExpandConstant('{app}\setup-log.txt');
   WizardForm.StatusLabel.Caption := 'Setting up your workspace, rules and skills...';
   Ok := RunSetupScript(NamedWorkspace);
   Reason := StopReason(LogFile);
-  // The script changed nothing because it found several workspaces, or none on
-  // a computer that was set up before. With a person at the wizard, ask for
-  // the folder and run it once more. A silent install never asks.
-  if (not Ok) and (not WizardSilent) and ((Pos('I found more than one workspace', Reason) = 1) or (Pos('This computer was set up before', Reason) = 1)) then begin
+  // The script changed nothing because it needs an answer (see NeedsFolder).
+  // With a person at the wizard, ask for the folder and run it once more; a
+  // folder that isn't a workspace is asked for again. A silent install never asks.
+  Tries := 0;
+  while (not Ok) and (not WizardSilent) and NeedsFolder(Reason) and (Tries < 5) do begin
+    Tries := Tries + 1;
     Log('Setup script needs the workspace folder: ' + Reason);
-    if Pos('I found more than one workspace', Reason) = 1 then
+    if Pos('That folder isn''t a workspace', Reason) = 1 then
+      Answer := MsgBox('That folder isn''t a workspace, so I changed nothing yet.' + #13#10#13#10 +
+        'Click OK and choose the folder My AI Workspace itself.', mbConfirmation, MB_OKCANCEL)
+    else if Pos('I found more than one workspace', Reason) = 1 then
       Answer := MsgBox('I found more than one folder called My AI Workspace, so I changed nothing yet.' + #13#10#13#10 +
+        'Click OK and choose the one you use.', mbConfirmation, MB_OKCANCEL)
+    else if Pos('I stopped looking after', Reason) = 1 then
+      Answer := MsgBox('I found a folder called My AI Workspace, but I stopped looking before I had seen every folder, so I changed nothing yet.' + #13#10#13#10 +
         'Click OK and choose the one you use.', mbConfirmation, MB_OKCANCEL)
     else
       Answer := MsgBox('This computer was set up before, but I couldn''t find your folder My AI Workspace, so I changed nothing yet.' + #13#10#13#10 +
@@ -268,12 +291,11 @@ begin
       if not BrowseForFolder('Choose your workspace folder (My AI Workspace).', Folder, False) then Folder := '';
     end else if Answer = IDNO then
       Folder := UsualWorkspace();
-    if Folder <> '' then begin
-      NamedWorkspace := RemoveBackslashUnlessRoot(Folder);
-      Ok := RunSetupScript(NamedWorkspace);
-      Reason := StopReason(LogFile);
-      if not Ok then NamedWorkspace := '';
-    end;
+    if Folder = '' then Break;
+    NamedWorkspace := RemoveBackslashUnlessRoot(Folder);
+    Ok := RunSetupScript(NamedWorkspace);
+    Reason := StopReason(LogFile);
+    if not Ok then NamedWorkspace := '';
   end;
   if Ok then begin
     Log('Setup script result: ok');

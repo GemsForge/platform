@@ -30,20 +30,29 @@
 
   Where your workspace is. The setup never moves, copies, renames or deletes a
   workspace. It works out where yours is, in this order:
-    1. The folder named with -WorkspaceFolder.
-    2. The place an earlier run remembered, if that folder is still there.
-       Every run writes it, as one line, to "My workspace location.txt" in
-       %USERPROFILE%\.codex.
-    3. The usual place, "My AI Workspace" in your user folder, if it is there.
-    4. Only when this computer was set up before: it looks for a folder named
-       "My AI Workspace" that holds one of the kit's own files, in your
-       cloud-drive folders (OneDrive and the like), Documents and Desktop, at
-       most 4 folders down. It matches names only, never opens a file, stays
-       inside your user folder, follows no links and skips hidden and system
-       folders. One found: it uses it and says where. Several or none: it
-       asks. With -NoPause it can't ask, so it changes nothing, says why and
-       ends with code 3.
-    5. A new computer: the usual place.
+    1. The folder named with -WorkspaceFolder. It must be a workspace: it
+       holds one of the kit's own files, or holds "My AI Workspace" (that one
+       is used), or is itself named "My AI Workspace", or is empty. Any other
+       folder, your whole user folder and the top of a drive are refused
+       before anything changes. This is the one folder that may be outside
+       your user folder.
+    2. The place an earlier run remembered, if that folder is still there and
+       still looks like a workspace. Every run writes it, as one line, to
+       "My workspace location.txt" in %USERPROFILE%\.codex.
+    3. A new computer: the usual place, "My AI Workspace" in your user folder.
+    4. A computer that was set up before, with no remembered place: it looks
+       for a folder named "My AI Workspace" that holds one of the kit's own
+       files. First in your cloud-drive folders (OneDrive and the like), then
+       Documents and Desktop, then the other folders in your user folder (not
+       AppData, not hidden or system ones), at most 4 folders down and at most
+       4,000 folders in all. It matches names only, never opens a file, stays
+       inside your user folder and follows no links.
+         - The usual place is there and nothing else was found: the usual place.
+         - Exactly one found and the usual place isn't there: it uses the one
+           found and says where.
+         - More than one (the usual place counts), none, or it stopped at
+           4,000 folders: it asks. With -NoPause it can't ask, so it changes
+           nothing, says why and ends with code 3.
 
   Works in Windows PowerShell 5.1 and PowerShell 7.
 
@@ -61,11 +70,14 @@
 
 .PARAMETER WorkspaceFolder
   The full path of your workspace folder, for a workspace that was moved. It
-  must be there already; only the usual place may be new. Leave it out and the
-  setup finds the workspace itself.
+  must be there already (only the usual place may be new) and it must be a
+  workspace; see "Where your workspace is". Leave it out and the setup finds
+  the workspace itself.
 
 .PARAMETER NoPause
   Don't stop between steps and don't offer to open the download page. For tests.
+  Tests also set the GEMSFORGE_LOOK_LIMIT variable: how many folders the look
+  may see.
 
 .EXAMPLE
   Right-click Setup-MyAI.ps1 and choose "Run with PowerShell".
@@ -107,9 +119,11 @@ $Markers = @($TypeFile, 'My filing system.md', 'How my AI helper is set up.md')
 # in a file beside the rules.
 $LocationName = 'My workspace location.txt'
 # How many folders down the setup looks for a workspace that was moved, and
-# how many folders it opens at most before it stops looking.
+# how many folders it sees at most before it stops looking. Tests lower the
+# second number with GEMSFORGE_LOOK_LIMIT; it is not an option for people.
 $LookDepth = 4
 $LookLimit = 4000
+if ("$env:GEMSFORGE_LOOK_LIMIT" -match '^[0-9]+$') { $LookLimit = [int]$env:GEMSFORGE_LOOK_LIMIT }
 $StoreUrl = 'https://get.microsoft.com/installer/download/9PLM9XGG6VKS?cid=website_cta_psi'
 $Summary = New-Object System.Collections.Generic.List[string]
 
@@ -183,15 +197,22 @@ function Test-KitWasHere {
   return $false
 }
 
-# The folders the setup looks in for a workspace that was moved: cloud-drive
-# folders, Documents and Desktop. Only real folders inside the user folder.
+# The folders the setup looks in for a workspace that was moved, in the order
+# it looks: cloud-drive folders first, then Documents and Desktop, then the
+# other folders in the user folder (a library synced from SharePoint or Teams
+# is one of those). Only real folders inside the user folder; not hidden or
+# system ones, not AppData, and not the usual place.
 function Get-LookRoots {
   $roots = New-Object System.Collections.Generic.List[string]
+  $skip = [IO.FileAttributes]::Hidden -bor [IO.FileAttributes]::System
   $names = @($env:OneDrive, $env:OneDriveCommercial, $env:OneDriveConsumer)
   foreach ($pattern in @('OneDrive*', 'Dropbox*', 'Google Drive*', 'iCloudDrive*')) {
     $names += @(Get-ChildItem -LiteralPath $HomeFull -Directory -Filter $pattern -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
   }
   $names += @((Join-Path $HomeFull 'Documents'), (Join-Path $HomeFull 'Desktop'))
+  $names += @(Get-ChildItem -LiteralPath $HomeFull -Directory -Force -ErrorAction SilentlyContinue | Where-Object {
+      -not $_.Name.StartsWith('.') -and -not ($_.Attributes -band $skip) -and (@('AppData', 'Library', $WorkspaceName) -notcontains $_.Name)
+    } | ForEach-Object { $_.FullName })
   $inside = $HomeFull.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
   foreach ($name in $names) {
     if (-not $name -or -not (Test-Path -LiteralPath $name -PathType Container)) { continue }
@@ -206,57 +227,151 @@ function Get-LookRoots {
 # Looks for a workspace that was moved and returns each one found. It matches
 # the folder name and the kit's own file names; it never opens a file, follows
 # no links, skips hidden and system folders, goes at most $LookDepth folders
-# down and doesn't look inside a workspace it found.
+# down and doesn't look inside a workspace it found. It finishes one folder
+# from Get-LookRoots before the next, and sees at most $LookLimit folders:
+# $script:LookStopped is true when it stopped there, so the list may not be
+# complete.
 function Find-Workspaces {
   $found = New-Object System.Collections.Generic.List[string]
   $skip = [IO.FileAttributes]::Hidden -bor [IO.FileAttributes]::System
-  $queue = New-Object System.Collections.Queue
-  foreach ($root in @(Get-LookRoots)) { $queue.Enqueue([pscustomobject]@{ Path = $root; Depth = 0 }) }
-  $opened = 0
-  while ($queue.Count -gt 0 -and $opened -lt $LookLimit) {
-    $here = $queue.Dequeue()
-    $opened++
-    $children = @()
-    try { $children = @(Get-ChildItem -LiteralPath $here.Path -Directory -Force -ErrorAction Stop) } catch { $children = @() }
-    foreach ($child in $children) {
-      if ($child.Name.StartsWith('.') -or ($child.Attributes -band $skip) -or (Test-Link $child)) { continue }
-      if ($child.Name -eq $WorkspaceName) {
-        if ((Test-Workspace $child.FullName) -and ($found -notcontains $child.FullName)) { $found.Add($child.FullName) }
-        continue
+  $script:LookStopped = $false
+  $seen = 0
+  foreach ($root in @(Get-LookRoots)) {
+    if ($seen -ge $LookLimit) { $script:LookStopped = $true }
+    if ($script:LookStopped) { break }
+    $queue = New-Object System.Collections.Queue
+    $queue.Enqueue([pscustomobject]@{ Path = $root; Depth = 0 })
+    while ($queue.Count -gt 0 -and -not $script:LookStopped) {
+      $here = $queue.Dequeue()
+      $children = @()
+      try { $children = @(Get-ChildItem -LiteralPath $here.Path -Directory -Force -ErrorAction Stop | Sort-Object Name) } catch { $children = @() }
+      foreach ($child in $children) {
+        if ($child.Name.StartsWith('.') -or ($child.Attributes -band $skip) -or (Test-Link $child)) { continue }
+        $seen++
+        if ($child.Name -eq $WorkspaceName) {
+          if ((Test-Workspace $child.FullName) -and ($found -notcontains $child.FullName)) { $found.Add($child.FullName) }
+        } elseif ($here.Depth + 1 -lt $LookDepth) {
+          $queue.Enqueue([pscustomobject]@{ Path = $child.FullName; Depth = $here.Depth + 1 })
+        }
+        if ($seen -ge $LookLimit) { $script:LookStopped = $true; break }
       }
-      if ($here.Depth + 1 -lt $LookDepth) { $queue.Enqueue([pscustomobject]@{ Path = $child.FullName; Depth = $here.Depth + 1 }) }
     }
   }
   return $found
 }
 
+# The real place of a folder, with every link and junction followed and a
+# substituted drive letter (subst) replaced by the folder it stands for.
+function Get-RealPath([string]$Path) {
+  $full = [IO.Path]::GetFullPath($Path)
+  if ($env:OS -eq 'Windows_NT') {
+    try {
+      foreach ($line in @(& subst.exe 2>$null)) {
+        if ("$line" -match '^([A-Za-z]:)\\: => (.+)$' -and $full.StartsWith($Matches[1], [StringComparison]::OrdinalIgnoreCase)) {
+          $full = [IO.Path]::GetFullPath((Join-Path $Matches[2] $full.Substring(2).TrimStart('\')))
+          break
+        }
+      }
+    } catch { }
+  }
+  for ($round = 0; $round -lt 40; $round++) {
+    $root = [IO.Path]::GetPathRoot($full)
+    $parts = @($full.Substring($root.Length).Split([char[]]@('\', '/'), [StringSplitOptions]::RemoveEmptyEntries))
+    $here = $root
+    $next = ''
+    for ($i = 0; $i -lt $parts.Count; $i++) {
+      $here = Join-Path $here $parts[$i]
+      $item = $null
+      try { $item = Get-Item -LiteralPath $here -Force -ErrorAction Stop } catch { $item = $null }
+      if (-not $item -or -not (Test-Link $item)) { continue }
+      $target = "$(@($item.Target)[0])" -replace '^\\\?\?\\', ''
+      if (-not $target) { continue }
+      if (-not [IO.Path]::IsPathRooted($target)) { $target = Join-Path (Split-Path -Parent $here) $target }
+      for ($j = $i + 1; $j -lt $parts.Count; $j++) { $target = Join-Path $target $parts[$j] }
+      $next = [IO.Path]::GetFullPath($target)
+      break
+    }
+    if (-not $next) { break }
+    $full = $next
+  }
+  $root = [IO.Path]::GetPathRoot($full)
+  if ($full.Length -gt $root.Length) { $full = $full.TrimEnd('\', '/') }
+  return $full
+}
+
+# True when a folder is the whole user folder or the top of a drive, by its
+# real place, so a link, a junction or a substituted drive letter that leads
+# to either one counts too.
+function Test-HomeOrTop([string]$Path) {
+  $real = Get-RealPath $Path
+  if ($real -eq [IO.Path]::GetPathRoot($real)) { return $true }
+  return [string]::Equals($real, $HomeReal, $PathCompare)
+}
+
+# True when a remembered place can still be used: it looks like a workspace
+# (one of the kit's own files, or the workspace's name) and isn't the whole
+# user folder. Anything else in the location file is ignored.
+function Test-Remembered([string]$Path) {
+  try {
+    if (-not $Path -or -not [IO.Path]::IsPathRooted($Path) -or -not (Test-Path -LiteralPath $Path -PathType Container)) { return $false }
+    if (Test-HomeOrTop $Path) { return $false }
+    return (Test-Workspace $Path) -or ((Split-Path -Leaf $Path.TrimEnd('\', '/')) -eq $WorkspaceName)
+  } catch { return $false }
+}
+
 # Checks a folder named as the workspace and returns its full path. It must be
-# there already (only the usual place may be new), and it can't be the whole
-# user folder. When the folder named holds the workspace, the workspace inside
-# it is used.
+# there already (only the usual place may be new) and it must be a workspace:
+# it holds one of the kit's own files, or it holds the workspace (then the
+# workspace inside it is used), or it is named like the workspace, or it is
+# empty. Any other folder is refused before anything changes, and so are the
+# whole user folder and the top of a drive.
 function Resolve-NamedFolder([string]$Named) {
   if (-not (Test-Path -LiteralPath $Named -PathType Container)) {
     if ($Named -eq $Usual) { return $Usual }
     throw "I couldn't find the folder you chose ($Named). Check it and run the setup again."
   }
   $full = (Resolve-Path -LiteralPath $Named).ProviderPath
-  if ($full.TrimEnd('\', '/') -eq $HomeFull.TrimEnd('\', '/')) {
-    throw "The folder you chose ($full) is your whole user folder, not your workspace. Choose the folder '$WorkspaceName' itself."
-  }
+  if ($full.Length -gt [IO.Path]::GetPathRoot($full).Length) { $full = $full.TrimEnd('\', '/') }
+  $refused = "That folder isn't a workspace. Choose the folder $WorkspaceName itself. You chose: $full"
+  if (Test-HomeOrTop $full) { Stop-WithoutAsking $refused }
+  if (Test-Workspace $full) { return $full }
   $inner = Join-Path $full $WorkspaceName
-  if (-not (Test-Workspace $full) -and (Test-Path -LiteralPath $inner -PathType Container)) {
+  if (Test-Path -LiteralPath $inner -PathType Container) {
+    if (Test-HomeOrTop $inner) { Stop-WithoutAsking $refused }
     Write-Host '  The folder you chose holds your workspace, so I used the workspace inside it.'
     return $inner
   }
-  return $full
+  if ((Split-Path -Leaf $full) -eq $WorkspaceName) { return $full }
+  $empty = $false
+  try { $empty = @(Get-ChildItem -LiteralPath $full -Force -ErrorAction Stop | Select-Object -First 1).Count -eq 0 } catch { $empty = $false }
+  if ($empty) { return $full }
+  Stop-WithoutAsking $refused
 }
 
-# Stops a run that can't ask, before anything changed: says why in the same
-# words as any other error, and ends with code 3.
+# Lets you choose a folder: the Windows folder chooser, or, where there is
+# none, the folder's full path typed in. Returns nothing when you cancel.
+function Select-Folder {
+  if ($env:OS -eq 'Windows_NT') {
+    try {
+      Add-Type -AssemblyName System.Windows.Forms
+      $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
+      $dialog.Description = "Choose your workspace folder ($WorkspaceName)."
+      $dialog.ShowNewFolderButton = $false
+      if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { return $dialog.SelectedPath }
+      return ''
+    } catch { }
+  }
+  return "$(Read-Host 'Type or paste the full path of your workspace folder, then press Enter')".Trim().Trim('"')
+}
+
+# Stops a run before anything changed, when it can't ask or was given a folder
+# that isn't a workspace: says why in the same words as any other error, and
+# ends with code 3.
 function Stop-WithoutAsking([string]$Why) {
   Write-Host ''
   Write-Host ("Something went wrong: {0}" -f $Why) -ForegroundColor Red
   Write-Host 'Nothing was deleted. Take a screenshot of this window and send it to GemsForge.'
+  if (-not $NoPause) { [void](Read-Host 'Press Enter to close') }
   exit 3
 }
 
@@ -271,6 +386,9 @@ if ($WorkspaceType -and ($Types -notcontains $WorkspaceType)) {
   throw "I don't know the workspace type '$WorkspaceType'. Use personal, business or both."
 }
 $HomeFull = (Resolve-Path -LiteralPath $HomeDir).ProviderPath
+$PathCompare = [StringComparison]::Ordinal
+if ($env:OS -eq 'Windows_NT') { $PathCompare = [StringComparison]::OrdinalIgnoreCase }
+$HomeReal = Get-RealPath $HomeFull
 $Usual = Join-Path $HomeDir $WorkspaceName
 $CodexHome = Join-Path $HomeDir '.codex'
 $LocationFile = Join-Path $CodexHome $LocationName
@@ -278,6 +396,21 @@ $Workspace = ''
 # A folder named by hand is checked now, before anything is shown or changed.
 $WorkspaceFolder = "$WorkspaceFolder".Trim().Trim('"')
 if ($WorkspaceFolder) { $Workspace = Resolve-NamedFolder $WorkspaceFolder }
+# Then the place an earlier run remembered, if it can still be used.
+$Saved = ''
+if (Test-Path -LiteralPath $LocationFile -PathType Leaf) {
+  try { $Saved = "$(Get-Content -LiteralPath $LocationFile -TotalCount 1 -Encoding UTF8 -ErrorAction Stop)".Trim() } catch { $Saved = '' }
+}
+if (-not $Workspace -and (Test-Remembered $Saved)) { $Workspace = $Saved }
+# The first promise. A workspace folder that was named, now or in an earlier
+# run, can be outside the user folder; then the promise names it.
+$Promise = 'I only add folders and files in your own user folder.'
+if ($Workspace -and (Test-Path -LiteralPath $Workspace -PathType Container)) {
+  $inside = $HomeReal.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+  if (-not ((Get-RealPath $Workspace) + [IO.Path]::DirectorySeparatorChar).StartsWith($inside, $PathCompare)) {
+    $Promise = "I only add folders and files in your own user folder and in the workspace folder you chose: $Workspace."
+  }
+}
 
 Write-Host ''
 Write-Host '  ==========================================================' -ForegroundColor DarkGreen
@@ -289,7 +422,7 @@ Write-Host '  Hi! I will set up your AI helper in 6 short steps.' -ForegroundCol
 Write-Host '  I explain each step, then wait for you. You only press Enter.'
 Write-Host ''
 Write-Host '  My promises:' -ForegroundColor Yellow
-Write-Host '    * I only add folders and files in your own user folder.'
+Write-Host "    * $Promise"
 Write-Host '    * I never delete anything.'
 Write-Host '    * I never ask for a password.'
 Write-Host '    * I never send anything over the internet.'
@@ -320,34 +453,64 @@ Wait-Next
 # Step 2: workspace folders.
 Show-Step 2 "Make your workspace folder, '$WorkspaceName'"
 # Where the workspace is (the order is in the notes at the top of this file).
-# Nothing has been changed yet, so stopping here leaves everything as it was.
-$Saved = ''
-if (Test-Path -LiteralPath $LocationFile -PathType Leaf) {
-  try { $Saved = "$(Get-Content -LiteralPath $LocationFile -TotalCount 1 -Encoding UTF8 -ErrorAction Stop)".Trim() } catch { $Saved = '' }
-}
-$SavedIsThere = $false
-try { $SavedIsThere = [bool]$Saved -and [IO.Path]::IsPathRooted($Saved) -and (Test-Path -LiteralPath $Saved -PathType Container) } catch { $SavedIsThere = $false }
-if (-not $Workspace -and $SavedIsThere) { $Workspace = $Saved }
-if (-not $Workspace -and (Test-Path -LiteralPath $Usual -PathType Container)) { $Workspace = $Usual }
+# A named or remembered place is already known. Nothing has been changed yet,
+# so stopping here leaves everything as it was.
 if (-not $Workspace -and -not (Test-KitWasHere)) { $Workspace = $Usual }
 if (-not $Workspace) {
+  # Set up before, and no place remembered: look once, also when the usual
+  # place is there, because an older setup may have made a second, empty
+  # workspace there after the real one was moved.
   $Found = @(Find-Workspaces)
-  if ($Found.Count -eq 1) {
+  $Stopped = $script:LookStopped
+  $LimitWords = $LookLimit.ToString('N0', [Globalization.CultureInfo]::InvariantCulture)
+  $UsualIsThere = Test-Path -LiteralPath $Usual -PathType Container
+  $List = @()
+  if ($UsualIsThere -and $Found.Count -eq 0) {
+    $Workspace = $Usual
+    if ($Stopped) { Write-Host "  I stopped looking after $LimitWords folders and found no other workspace, so I used the usual place." }
+  } elseif ($UsualIsThere) {
+    $List = @($Usual) + $Found
+  } elseif ($Found.Count -eq 1 -and -not $Stopped) {
     $Workspace = $Found[0]
     Write-Host "  I found your workspace here: $Workspace"
-  } elseif ($Found.Count -gt 1) {
-    Write-Host '  I found more than one workspace:'
-    for ($i = 0; $i -lt $Found.Count; $i++) { Write-Host ("    {0}  Workspace found: {1}" -f ($i + 1), $Found[$i]) }
-    if ($NoPause) { Stop-WithoutAsking "I found more than one workspace and I can't ask which one to use, so I changed nothing. Run the setup yourself and pick one, or ask GemsForge." }
-    $answer = "$(Read-Host 'Type the number of the one to use, then press Enter (Enter alone stops the setup)')".Trim()
-    if ($answer -match '^[0-9]+$' -and [int]$answer -ge 1 -and [int]$answer -le $Found.Count) { $Workspace = $Found[[int]$answer - 1] }
-  } else {
-    Write-Host "  This computer was set up before, but I couldn't find your workspace folder, '$WorkspaceName'."
-    Write-Host '  I looked in the usual place, your cloud-drive folders, Documents and Desktop.'
-    if ($NoPause) { Stop-WithoutAsking "This computer was set up before, but I couldn't find your workspace folder and I can't ask what to do, so I changed nothing. If you moved it, run the setup yourself and choose the folder, or ask GemsForge." }
-    Write-Host '  If you moved it somewhere else, press Enter to stop, then start the setup again and choose the folder.'
-    $answer = "$(Read-Host "Make a new, empty workspace in $Usual instead? (y/n)")".Trim()
-    if ($answer -match '^(y|yes)$') { $Workspace = $Usual }
+  } elseif ($Found.Count -ge 1) {
+    $List = $Found
+  }
+  if ($List.Count -gt 0) {
+    if ($List.Count -gt 1) {
+      Write-Host '  I found more than one workspace:'
+      $Why = "I found more than one workspace and I can't ask which one to use, so I changed nothing. Run the setup yourself and pick one, or ask GemsForge."
+    } else {
+      Write-Host "  I found one workspace, but I stopped looking after $LimitWords folders, so there may be another:"
+      $Why = "I stopped looking after $LimitWords folders, so I can't be sure I found the right workspace, and I can't ask, so I changed nothing. Run the setup yourself and pick one, or ask GemsForge."
+    }
+    for ($i = 0; $i -lt $List.Count; $i++) { Write-Host ("    {0}  Workspace found: {1}" -f ($i + 1), $List[$i]) }
+    if ($List.Count -gt 1 -and $Stopped) { Write-Host "  I stopped looking after $LimitWords folders, so there may be more." }
+    if ($NoPause) { Stop-WithoutAsking $Why }
+    $answer = "$(Read-Host 'Type the number of the one to use, or c to choose a folder yourself, then press Enter (Enter alone stops the setup)')".Trim()
+    if ($answer -match '^[cC]$') {
+      $picked = Select-Folder
+      if ($picked) { $Workspace = Resolve-NamedFolder $picked }
+    } elseif ($answer -match '^[0-9]+$' -and [int]$answer -ge 1 -and [int]$answer -le $List.Count) {
+      $Workspace = $List[[int]$answer - 1]
+    }
+  } elseif (-not $Workspace) {
+    if (-not $Stopped) {
+      Write-Host "  This computer was set up before, but I couldn't find your workspace folder, '$WorkspaceName'."
+      Write-Host "  I looked in the usual place, your cloud-drive folders, Documents, Desktop and the other folders in your user folder, $LookDepth folders down."
+      $Why = "This computer was set up before, but I couldn't find your workspace folder and I can't ask what to do, so I changed nothing. If you moved it, run the setup yourself and choose the folder, or ask GemsForge."
+    } else {
+      Write-Host "  This computer was set up before, but I stopped looking for your workspace folder, '$WorkspaceName', after $LimitWords folders without finding it."
+      $Why = "This computer was set up before, but I stopped looking for your workspace folder after $LimitWords folders without finding it, and I can't ask what to do, so I changed nothing. If you moved it, run the setup yourself and choose the folder, or ask GemsForge."
+    }
+    if ($NoPause) { Stop-WithoutAsking $Why }
+    $answer = "$(Read-Host "Type c to choose your workspace folder yourself, or y to make a new, empty workspace in $Usual, then press Enter (Enter alone stops the setup)")".Trim()
+    if ($answer -match '^[cC]$') {
+      $picked = Select-Folder
+      if ($picked) { $Workspace = Resolve-NamedFolder $picked }
+    } elseif ($answer -match '^(y|yes)$') {
+      $Workspace = $Usual
+    }
   }
   if (-not $Workspace) {
     Write-Host '  Setup stopped. Nothing changed.'

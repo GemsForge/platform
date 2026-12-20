@@ -177,9 +177,25 @@ jobs:
           if (-not (Install-Kit 5 "/WORKSPACE=`"$moved`"")) { throw 'The install with /WORKSPACE= failed' }
           if ((Saved) -ne $moved -or (Shortcut) -ne $moved -or (Test-Path -LiteralPath $usual)) { throw '/WORKSPACE= was not used' }
           Write-Host 'OK: /WORKSPACE= names the workspace'
-          # Moved somewhere the setup doesn't look: nothing found, nothing changed, no new workspace.
+          # A named folder that isn't a workspace is refused and nothing changes: a folder with other files, and the top of a drive
+          # (its closing backslash must not break the setup script's options).
+          $notes = Join-Path $env:USERPROFILE 'Documents\Synthetic notes'
+          New-Item -ItemType Directory -Path $notes -Force | Out-Null
+          Set-Content -LiteralPath (Join-Path $notes 'note.txt') -Value 'synthetic'
+          $n = 20
+          foreach ($bad in @($notes, 'C:\')) {
+            $n++
+            $option = "/WORKSPACE=$bad"
+            if ($bad -match ' ') { $option = "/WORKSPACE=`"$bad`"" }
+            if (Install-Kit $n $option) { throw "The install with /WORKSPACE=$bad should not finish" }
+            if (-not (Select-String -Path "$env:RUNNER_TEMP\moved-$n.log" -SimpleMatch -Pattern "Setup script reason: That folder isn't a workspace" -Quiet)) { throw "The log does not say that $bad isn't a workspace" }
+          }
+          if ((Saved) -ne $moved -or (@(Get-ChildItem -LiteralPath $notes -Force).Count -ne 1) -or (Test-Path -LiteralPath 'C:\AGENTS.md')) { throw 'A refused folder was changed' }
+          Remove-Item -LiteralPath $notes -Recurse
+          Write-Host 'OK: a named folder that is not a workspace is refused, the top of a drive too'
+          # Moved deeper than the setup looks: nothing found, nothing changed, no new workspace.
           Remove-Item -LiteralPath (Join-Path $env:USERPROFILE 'Documents\Old') -Recurse
-          $lost = Join-Path $env:USERPROFILE 'Elsewhere\My AI Workspace'
+          $lost = Join-Path $env:USERPROFILE 'Elsewhere\One\Two\Three\Four\My AI Workspace'
           New-Item -ItemType Directory -Path (Split-Path $lost) -Force | Out-Null
           Move-Item -LiteralPath $moved -Destination $lost
           if (Install-Kit 6) { throw 'A silent install that finds no workspace should not finish' }
@@ -267,6 +283,43 @@ jobs:
           $named = & powershell -NoProfile -ExecutionPolicy Bypass -File clients\kit\Setup-MyAI.ps1 -HomeDir $home3 -NoPause -WorkspaceFolder $moved | Out-String
           if ($named -notmatch 'All done!' -or $named -notmatch [regex]::Escape("Your workspace is at: $moved")) { Write-Host $named; throw "-WorkspaceFolder wasn't used" }
           Write-Host 'OK: a moved workspace is found, two stop the setup, and -WorkspaceFolder names one'
+          # A named folder that isn't a workspace is refused with code 3 before anything changes: Documents with a file in it, the
+          # top of a drive, the whole user folder, and a junction and a substituted drive letter that lead to the whole user folder.
+          function Count-All { @(Get-ChildItem -LiteralPath $home3 -Recurse -Force).Count }
+          Set-Content -LiteralPath (Join-Path $home3 'Documents\synthetic.txt') -Value 'mine'
+          $links = Join-Path $env:RUNNER_TEMP 'kit-links'
+          New-Item -ItemType Directory -Path $links | Out-Null
+          cmd /c mklink /J "$links\My AI Workspace" "$home3" | Out-Null
+          subst Q: "$env:RUNNER_TEMP"
+          $count = Count-All
+          foreach ($bad in @((Join-Path $home3 'Documents'), 'C:\', $home3, "$links\My AI Workspace", 'Q:\kit-moved')) {
+            $refused = & powershell -NoProfile -ExecutionPolicy Bypass -File clients\kit\Setup-MyAI.ps1 -HomeDir $home3 -NoPause -WorkspaceFolder $bad | Out-String
+            $code = $LASTEXITCODE
+            if ($refused -notmatch "Something went wrong: That folder isn't a workspace\. Choose the folder My AI Workspace itself\." -or $refused -match 'Step 1 of 6' -or $code -ne 3) { Write-Host $refused; throw "'$bad' wasn't refused (code $code)" }
+          }
+          subst Q: /D
+          if ((Count-All) -ne $count) { throw 'A refused folder was changed' }
+          Write-Host 'OK: a folder that is not a workspace is refused, also behind a junction or a substituted drive letter'
+          # A remembered place that isn't a workspace is ignored: the place that was named above is still found by looking.
+          [IO.File]::WriteAllText($place, "$(Join-Path $home3 'Documents')`n")
+          $ignored = & powershell -NoProfile -ExecutionPolicy Bypass -File clients\kit\Setup-MyAI.ps1 -HomeDir $home3 -NoPause | Out-String
+          if ($ignored -notmatch 'Something went wrong: I found more than one workspace' -or (Test-Path -LiteralPath (Join-Path $home3 'Documents\AGENTS.md'))) { Write-Host $ignored; throw 'A remembered place that is not a workspace was used' }
+          # A second, empty workspace in the usual place beside the one that was moved: it asks, so -NoPause stops with code 3.
+          Remove-Item -LiteralPath $other -Recurse
+          Remove-Item -LiteralPath $place
+          New-Item -ItemType Directory -Path $usual | Out-Null
+          $twice = & powershell -NoProfile -ExecutionPolicy Bypass -File clients\kit\Setup-MyAI.ps1 -HomeDir $home3 -NoPause | Out-String
+          $code = $LASTEXITCODE
+          if ($code -ne 3 -or $twice -notmatch [regex]::Escape("1  Workspace found: $usual") -or $twice -notmatch [regex]::Escape("2  Workspace found: $moved")) { Write-Host $twice; throw "A second workspace in the usual place didn't stop the setup (code $code)" }
+          if (@(Get-ChildItem -LiteralPath $usual -Force).Count -ne 0) { throw 'The second workspace in the usual place was filled' }
+          # The look says when it stopped early. The limit is lowered the way the tests do it.
+          Remove-Item -LiteralPath $usual
+          $env:GEMSFORGE_LOOK_LIMIT = '1'
+          $early = & powershell -NoProfile -ExecutionPolicy Bypass -File clients\kit\Setup-MyAI.ps1 -HomeDir $home3 -NoPause | Out-String
+          $code = $LASTEXITCODE
+          Remove-Item Env:GEMSFORGE_LOOK_LIMIT
+          if ($code -ne 3 -or $early -notmatch 'stopped looking for your workspace folder after 1 folders without finding it') { Write-Host $early; throw "The lowered limit didn't stop the look (code $code)" }
+          Write-Host 'OK: a bad remembered place is ignored, a second workspace in the usual place asks, and the look says when it stopped'
           # The checks above judge each run by what it did; Windows PowerShell's own exit code isn't used.
           exit 0
       - name: Click through the wizard and take screenshots
@@ -430,6 +483,12 @@ jobs:
           installer -pkg "$pkg" -target CurrentUserHomeDirectory
           [ ! -e "$usual" ] && [ ! -e "$other/AGENTS.md" ] || { echo "The install after naming the folder used another place"; exit 1; }
           echo "OK: --workspace-folder names the workspace"
+          # A named folder that isn't a workspace is refused with code 3 and nothing changes.
+          mkdir -p "$HOME/Documents/Synthetic notes"; echo synthetic > "$HOME/Documents/Synthetic notes/note.txt"
+          code=0; /bin/bash "$app/Setup-MyAI.sh" --no-pause --workspace-folder "$HOME/Documents/Synthetic notes" > "$RUNNER_TEMP/refused.log" 2>&1 || code=$?
+          [ "$code" -eq 3 ] && grep -qF "That folder isn't a workspace. Choose the folder My AI Workspace itself." "$RUNNER_TEMP/refused.log" || { cat "$RUNNER_TEMP/refused.log"; echo "A folder that isn't a workspace wasn't refused (code $code)"; exit 1; }
+          [ "$(ls -A "$HOME/Documents/Synthetic notes")" = "note.txt" ] && [ "$(cat "$place")" = "$moved" ] || { echo "The refused folder was changed"; exit 1; }
+          echo "OK: a folder that is not a workspace is refused"
       - name: Open the wizard and take screenshots
         continue-on-error: true
         run: |

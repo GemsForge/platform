@@ -9,7 +9,7 @@ What this setup does
 4. Adds a first project with a short guide called "How projects work", and a file called "My filing system" that says what goes in which folder.
 
 My promises
-- I only add folders and files in your own user folder.
+- I only add folders and files in your own user folder, or in the workspace folder you choose yourself.
 - I never delete anything. If a file is already there, I keep the old copy as a backup.
 - I never ask for a password.
 - I never send anything over the internet.

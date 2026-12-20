@@ -107,9 +107,9 @@
 - **On Windows:** I double-click the installer GemsForge sent me, `GemsForge-My-AI-Kit-Setup.exe`, and click through.
 - **On a Mac:** I double-click `GemsForge-My-AI-Kit.pkg` and keep **Install for me only**.
 - **From the zip:** I double-click `Start Setup (Windows)` or `Start Setup (Mac)` in the kit folder again.
-- **It finds my workspace:** the setup uses the place it remembered. If my workspace isn't there or in the usual place, it looks for a folder named My AI Workspace that holds the kit's files, in my cloud-drive folders, Documents and Desktop, a few folders down. It matches names only and never opens a file.
-- **One, several or none:** if it finds one, it updates it there and says where. If it finds more than one, it asks which. If it finds none, it asks before it makes a new one. An install that can't ask changes nothing and says why in the setup log.
-- **Pointing at it myself:** in the Windows setup window I press **Choose my workspace folder**. GemsForge can also name the folder when starting the setup.
+- **It finds my workspace:** the setup uses the place it remembered. If it has none, it looks for a folder named My AI Workspace that holds the kit's files: first in my cloud-drive folders, then Documents and Desktop, then the other folders in my user folder, a few folders down and at most 4,000 folders. It matches names only and never opens a file.
+- **One, several or none:** if it finds one, it updates it there and says where. If it finds more than one, it asks which. If it finds none, it asks before it makes a new one. If it stopped looking at 4,000 folders, it says so and asks. An install that can't ask changes nothing and says why in the setup log.
+- **Pointing at it myself:** in the Windows setup window I press **Choose my workspace folder**. GemsForge can also name the folder when starting the setup. It must be my workspace folder itself; any other folder is refused and nothing changes.
 - **Picking my workspace type:** the Windows installer, the Windows setup window and `Start Setup (Mac)` each ask. I pick one and carry on.
 - **The Mac installer doesn't ask:** it keeps my remembered type. To change it, I open the kit's own copy (the table at the top says where), double-click `Start Setup (Mac)` and pick a type.
 - **I do it myself:** Codex never runs the installer or changes a setting for me. It tells me the steps and waits.
