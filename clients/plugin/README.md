@@ -22,18 +22,19 @@
 %% title: Adding My AI Kit extras
 %% caption: Four steps, about 2 minutes, once. Updates come through the same plugin.
 flowchart LR
-  A[<b>Open Plugins</b><br/>ChatGPT app, Codex]:::key --> B[<b>Add the marketplace</b><br/>GemsForge/platform]
+  A[<b>Open Plugins</b><br/>ChatGPT app, Settings]:::key --> B[<b>Add the marketplace</b><br/>GemsForge/platform]
   B --> C[<b>Install the extras</b><br/>My AI Kit extras]
   C --> D[<b>Ask for a template</b><br/>in a new chat]:::done
   classDef key fill:#365e3c,stroke:#365e3c,color:#ffffff,font-weight:bold
   classDef done fill:#e3ede4,stroke:#365e3c,color:#1f2a22
 ```
 
-1. **Open Plugins:** open the ChatGPT app, choose **Codex**, then **Plugins**. Some screens say **Apps**.
-2. **Add the marketplace:** choose **Add plugin marketplace** and fill in:
+1. **Open Plugins:** in the ChatGPT app, choose **ChatGPT › Settings…** in the menu bar, then **Plugins** under **Integrations**.
+2. **Add the marketplace:** choose **Add**, then **Add plugin marketplace**, and fill in:
    - **Source:** `GemsForge/platform`
    - **Git ref:** `master`
    - **Sparse paths:** leave it empty
+   - **Then:** choose **Add marketplace**.
 3. **Install the extras:** find **My AI Kit extras** in the list and choose **Install**.
 4. **Start a new chat:** open your workspace folder as usual and ask "Make me a template for thank-you letters." Codex sees a new skill only in a new chat.
 
@@ -43,7 +44,7 @@ flowchart LR
 
 ## Get updates
 
-**After a GemsForge email:** when GemsForge emails you about a new skill, open **Codex › Plugins**, find the **My AI Kit extras** marketplace and choose **Update** (or **Refresh**). Then start a new chat.
+**After a GemsForge email:** when GemsForge emails you about a new skill, open **Settings › Plugins**, find the **My AI Kit extras** marketplace and choose **Update** (or **Refresh**). Then start a new chat.
 
 - **If it updates itself:** there is nothing to do; the new skill is there in your next new chat.
 - **To check:** ask Codex "Which kit extras do I have?" It lists the skills the plugin gave it.
@@ -52,7 +53,7 @@ flowchart LR
 
 **What an update never touches:** the plugin holds only skills. Updating or removing it never changes your workspace, your templates, your `Templates/My templates.md` list, your brand file or your rules.
 
-- **Removing it:** in **Codex › Plugins**, choose **Uninstall** on **My AI Kit extras**. Your templates stay where they are.
+- **Removing it:** in **Settings › Plugins**, choose **Uninstall** on **My AI Kit extras**. Your templates stay where they are.
 - **Your own skills:** skills you made with `make-a-skill` (names starting with `my-`) are separate and stay as they are.
 
 ## For GemsForge
