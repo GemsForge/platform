@@ -9,6 +9,10 @@
  *   `gh`, `wrangler` or a git-ignored `.env` on stdin or in a file, and never into arguments, output, logs or
  *   `~/.gemsforge/tokens.json`. The index holds names, dates and where each token was applied.
  * - **Never:** prints a value. Child output is not passed on; child errors are passed on with the value redacted.
+ * - **Run with (#269):** `exec` passes tokens to a command as environment variables and redacts them in its output.
+ * - **Create and delete (#269):** `create` makes a new key at Resend or Cloudflare with an admin token already in the
+ *   Keychain and stores it without showing it; `delete` removes a token, and `--revoke` revokes a created key first.
+ *   Both ask in a terminal, or need `--yes`, which an agent passes only after the owner said yes in chat.
  *
  * Usage:
  *   token.mjs save NAME (--from-clipboard | --stdin | --from-file PATH [--key VAR])   (or a hidden prompt in a terminal)
@@ -19,10 +23,15 @@
  *   token.mjs apply NAME --to lookup
  *   token.mjs track NAME        (add an item already in the Keychain to the index, without reading it)
  *   token.mjs list
+ *   token.mjs exec --env VAR=NAME [--env VAR=NAME ...] -- COMMAND [ARGS...]
+ *   token.mjs create resend/PURPOSE --using ADMIN_NAME [--permission full_access|sending_access] [--domain ID] [--yes]
+ *   token.mjs create cloudflare/PURPOSE --using ADMIN_NAME --account ID --permission "GROUP NAME" [...] [--zone ID]
+ *                                       [--expires YYYY-MM-DD] [--yes]
+ *   token.mjs delete NAME [--revoke] [--yes]
  */
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { constants, homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -61,6 +70,9 @@ export function checkValue(value) {
 
 /** Replaces the value wherever it appears, so a child's error can be shown. */
 export const redact = (text, value) => (value ? String(text ?? "").split(value).join("[redacted]") : String(text ?? ""));
+
+/** Redacts every value in the list, longest first, so one value inside another can't leave a piece behind. */
+export const redactAll = (text, values) => [...values].filter(Boolean).sort((a, b) => b.length - a.length).reduce((s, v) => redact(s, v), String(text ?? ""));
 
 export const day = (date = new Date()) => `${date.getDate()} ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
 
@@ -116,6 +128,15 @@ export function readItem(t, env = process.env) {
   if (r.status === NOT_FOUND) throw new TokenError(`No Keychain item for ${t.name} (service ${t.service}). Save it first.`);
   if (r.status !== 0) throw new TokenError(`Keychain didn't give ${t.name} (service ${t.service}); macOS may be asking you to allow it.`);
   return r.stdout.replace(/\r?\n$/, "");
+}
+
+/** Removes the item. `security delete-generic-password` never reads or prints the value. False when there was none. */
+export function deleteItem(t, env = process.env) {
+  const r = spawnSync(sysBin(env, "security"), ["delete-generic-password", "-s", t.service, "-a", t.account], { stdio: "ignore", env });
+  if (r.error) throw new TokenError(`Couldn't run security: ${r.error.message}`);
+  if (r.status === NOT_FOUND) return false;
+  if (r.status !== 0) throw new TokenError(`Keychain didn't delete ${t.name} (service ${t.service}); macOS may be asking you to allow it.`);
+  return true;
 }
 
 // ---- sources -----------------------------------------------------------------------------------------------------
@@ -294,6 +315,175 @@ function applyTo(t, target, env) {
   return { said: `${how === "added" ? "Added" : "Replaced"} ${target.variable} in ${path} (${why}, owner-only).` };
 }
 
+// ---- run with tokens (#269) --------------------------------------------------------------------------------------
+
+/** "--env CF_API_TOKEN=cloudflare/workers deploy" → { variable, name }. */
+export function parseEnvPair(pair) {
+  const m = /^([A-Za-z_][A-Za-z0-9_]*)=(.+)$/.exec(String(pair ?? ""));
+  if (!m) throw new TokenError("--env is VAR=<service>/<purpose>, such as CF_API_TOKEN=cloudflare/workers deploy.");
+  return { variable: m[1], token: parseName(m[2]) };
+}
+
+/**
+ * Copies a stream with every value redacted, as it arrives, so a prompt with no line break still shows. Only a tail
+ * that could be the start of a value is held back until the next chunk shows whether it is one.
+ */
+export function redactedPipe(from, to, values) {
+  let rest = "";
+  const held = (text) => {
+    for (let k = Math.min(text.length, Math.max(0, ...values.map((v) => v.length - 1))); k > 0; k--) {
+      const tail = text.slice(-k);
+      if (values.some((v) => v.length > k && v.startsWith(tail))) return k;
+    }
+    return 0;
+  };
+  from.setEncoding("utf8");
+  from.on("data", (chunk) => {
+    const text = redactAll(rest + chunk, values);
+    const k = held(text);
+    rest = k ? text.slice(-k) : "";
+    const ready = k ? text.slice(0, -k) : text;
+    if (ready) to.write(ready);
+  });
+  return new Promise((done) => from.on("end", () => (rest && to.write(redactAll(rest, values)), done())));
+}
+
+/** Runs the command with the tokens in its environment and returns its exit code. Its output is redacted. */
+export async function execWith(pairs, command, env = process.env, streams = { stdout: process.stdout, stderr: process.stderr }) {
+  if (!pairs.length) throw new TokenError("exec needs at least one --env VAR=<service>/<purpose>.");
+  if (!command.length) throw new TokenError("exec needs the command after --, such as: exec --env CF_API_TOKEN=cloudflare/deploy -- wrangler deploy");
+  const values = [];
+  const childEnv = { ...env };
+  for (const { variable, token } of pairs) {
+    const value = readItem(token, env);
+    values.push(value);
+    childEnv[variable] = value;
+  }
+  const child = spawn(command[0], command.slice(1), { env: childEnv, stdio: ["inherit", "pipe", "pipe"] });
+  const piped = [redactedPipe(child.stdout, streams.stdout, values), redactedPipe(child.stderr, streams.stderr, values)];
+  const code = await new Promise((done, fail) => {
+    child.on("error", (e) => fail(new TokenError(`Couldn't run ${command[0]}: ${redactAll(e.message, values)}`)));
+    child.on("close", (status, signal) => done(status ?? 128 + (constants.signals[signal] ?? 0)));
+  });
+  await Promise.all(piped);
+  return code;
+}
+
+// ---- create at the provider (#269) -------------------------------------------------------------------------------
+
+/** Calls a provider's API with the admin token in the Authorization header only. Errors never hold a value. */
+async function callApi(fetchFn, method, url, admin, body, secrets) {
+  const host = new URL(url).host;
+  let res;
+  try {
+    res = await fetchFn(url, {
+      method,
+      headers: { Authorization: `Bearer ${admin}`, Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch (error) {
+    throw new TokenError(`Couldn't reach ${host}: ${redactAll(error?.message, secrets)}`);
+  }
+  const text = await res.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    data = null;
+  }
+  if (!res.ok || data?.success === false || data === null) {
+    const said = data?.errors?.map((e) => e?.message).filter(Boolean).join("; ") || data?.message || text.slice(0, 300) || "no details";
+    throw new TokenError(`${host} refused ${method} (HTTP ${res.status}): ${redactAll(said, secrets)}`);
+  }
+  return data;
+}
+
+const CF_ACCOUNT = "com.cloudflare.api.account";
+const CF_ZONE = "com.cloudflare.api.account.zone";
+const ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/**
+ * Providers `create` can make keys at. Each: `options` it takes, `describe` for the confirmation, `create` returning
+ * `{ id, value, record }` (record holds what revoke needs, never a value) and `revoke`. GitHub personal access tokens
+ * have no API, so GitHub is not here; neither are providers not added yet.
+ */
+export const PROVIDERS = {
+  resend: {
+    url: (env) => (env.GEMSFORGE_TOKEN_RESEND_API || "https://api.resend.com").replace(/\/$/, ""),
+    options: ["permission", "domain"],
+    check(opts) {
+      const permission = opts.permission.length ? opts.permission : ["sending_access"];
+      if (permission.length !== 1 || !["full_access", "sending_access"].includes(permission[0])) throw new TokenError("Resend --permission is full_access or sending_access (the default).");
+      if (opts.domain && permission[0] !== "sending_access") throw new TokenError("Resend limits a key to one domain only with sending_access.");
+      if (opts.domain && !ID.test(opts.domain)) throw new TokenError("--domain is a Resend domain ID.");
+      return { permission: permission[0], domain: opts.domain };
+    },
+    describe: (c) => `${c.permission}${c.domain ? ` for domain ${c.domain}` : ""}`,
+    async create({ t, c, admin, env, fetch }) {
+      const body = { name: t.name.slice(0, 50), permission: c.permission, ...(c.domain ? { domain_id: c.domain } : {}) };
+      const data = await callApi(fetch, "POST", `${this.url(env)}/api-keys`, admin, body, [admin]);
+      return { id: data?.id, value: data?.token, record: {} };
+    },
+    async revoke({ created, admin, env, fetch }) {
+      await callApi(fetch, "DELETE", `${this.url(env)}/api-keys/${encodeURIComponent(created.id)}`, admin, null, [admin]);
+    },
+  },
+  cloudflare: {
+    url: (env) => (env.GEMSFORGE_TOKEN_CLOUDFLARE_API || "https://api.cloudflare.com/client/v4").replace(/\/$/, ""),
+    options: ["permission", "account", "zone", "expires"],
+    check(opts) {
+      if (!opts.account || !ID.test(opts.account)) throw new TokenError("Cloudflare needs --account <account ID>; the token belongs to that account.");
+      if (!opts.permission.length) throw new TokenError('Cloudflare needs at least one --permission "<permission group name>", such as "Workers Scripts Write".');
+      if (opts.zone && !ID.test(opts.zone)) throw new TokenError("--zone is a Cloudflare zone ID.");
+      let expires;
+      if (opts.expires) {
+        const when = new Date(opts.expires);
+        if (Number.isNaN(when.getTime()) || when <= new Date()) throw new TokenError("--expires is a future date, such as 2027-06-30.");
+        expires = when.toISOString().replace(/\.\d{3}Z$/, "Z");
+      }
+      return { account: opts.account, permissions: [...new Set(opts.permission)], zone: opts.zone, expires };
+    },
+    describe: (c) => `${c.permissions.join(", ")} on account ${c.account}${c.zone ? `, zone ${c.zone}` : ""}${c.expires ? `, expiring ${c.expires}` : ""}`,
+    async create({ t, c, admin, env, fetch }) {
+      const base = `${this.url(env)}/accounts/${encodeURIComponent(c.account)}/tokens`;
+      const accountGroups = [];
+      const zoneGroups = [];
+      for (const wanted of c.permissions) {
+        const found = await callApi(fetch, "GET", `${base}/permission_groups?name=${encodeURIComponent(wanted)}`, admin, null, [admin]);
+        const matches = (found?.result ?? []).filter((g) => String(g?.name).toLowerCase() === wanted.toLowerCase() && g?.is_selectable !== false);
+        if (matches.length !== 1) throw new TokenError(`Cloudflare has ${matches.length ? "more than one" : "no"} permission group you can pick named "${wanted}". Use the name as the dashboard shows it, such as "Workers Scripts Write".`);
+        const [group] = matches;
+        if (group.scopes?.includes(CF_ACCOUNT)) accountGroups.push({ id: group.id });
+        else if (group.scopes?.includes(CF_ZONE)) zoneGroups.push({ id: group.id });
+        else throw new TokenError(`"${wanted}" applies to ${group.scopes?.join(", ") || "an unknown scope"}; create that token in the dashboard and save it from the clipboard.`);
+      }
+      if (c.zone && !zoneGroups.length) throw new TokenError("--zone applies to zone permissions only, and none of these is one.");
+      const policies = [];
+      if (accountGroups.length) policies.push({ effect: "allow", resources: { [`${CF_ACCOUNT}.${c.account}`]: "*" }, permission_groups: accountGroups });
+      if (zoneGroups.length) {
+        const resources = c.zone ? { [`${CF_ZONE}.${c.zone}`]: "*" } : { [`${CF_ACCOUNT}.${c.account}`]: { [`${CF_ZONE}.*`]: "*" } };
+        policies.push({ effect: "allow", resources, permission_groups: zoneGroups });
+      }
+      const data = await callApi(fetch, "POST", base, admin, { name: t.name.slice(0, 120), policies, ...(c.expires ? { expires_on: c.expires } : {}) }, [admin]);
+      return { id: data?.result?.id, value: data?.result?.value, record: { account: c.account } };
+    },
+    async revoke({ created, admin, env, fetch }) {
+      await callApi(fetch, "DELETE", `${this.url(env)}/accounts/${encodeURIComponent(created.account)}/tokens/${encodeURIComponent(created.id)}`, admin, null, [admin]);
+    },
+  },
+};
+
+/** What to say for a service `create` can't make keys for. */
+const BY_HAND = {
+  github: "GitHub has no API to create personal access tokens. Make one at github.com/settings/tokens, copy it, then run save --from-clipboard.",
+};
+
+async function confirm(io, opts, question, refusal) {
+  if (opts.yes) return;
+  if (!io.tty) throw new TokenError(refusal);
+  if (!(await io.yes(question))) throw new TokenError("Stopped; nothing changed.");
+}
+
 // ---- commands ----------------------------------------------------------------------------------------------------
 
 function table(index, env) {
@@ -312,34 +502,111 @@ function table(index, env) {
   return out.join("\n");
 }
 
-export async function run(argv, { env = process.env, home = env.HOME || homedir(), out = (s) => process.stdout.write(`${s}\n`), io } = {}) {
+/** Options that take a value; the ones that may repeat collect into a list. */
+const VALUE_OPTIONS = { "--from-file": "fromFile", "--key": "key", "--using": "using", "--domain": "domain", "--account": "account", "--zone": "zone", "--expires": "expires" };
+const LIST_OPTIONS = { "--to": "to", "--env": "env", "--permission": "permission" };
+const FLAGS = { "--from-clipboard": "fromClipboard", "--stdin": "stdin", "--keep-clipboard": "keepClipboard", "--reapply": "reapply", "--yes": "yes", "--revoke": "revoke" };
+
+export async function run(argv, { env = process.env, home = env.HOME || homedir(), out = (s) => process.stdout.write(`${s}\n`), io, fetch = globalThis.fetch, streams } = {}) {
   io ??= { tty: Boolean(process.stdin.isTTY), hidden: readHidden, yes: askYes };
-  const [command, name, ...rest] = argv;
-  const opts = { to: [] };
+  const [command, ...after] = argv;
+  const name = command === "exec" ? undefined : after.shift();
+  const split = after.indexOf("--");
+  const rest = split === -1 ? after : after.slice(0, split);
+  const tail = split === -1 ? [] : after.slice(split + 1);
+  const opts = { to: [], env: [], permission: [] };
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
-    if (a === "--from-clipboard") opts.fromClipboard = true;
-    else if (a === "--stdin") opts.stdin = true;
-    else if (a === "--keep-clipboard") opts.keepClipboard = true;
-    else if (a === "--reapply") opts.reapply = true;
-    else if (a === "--from-file" || a === "--key" || a === "--to") {
+    if (FLAGS[a]) opts[FLAGS[a]] = true;
+    else if (VALUE_OPTIONS[a] || LIST_OPTIONS[a]) {
       if (rest[i + 1] === undefined) throw new TokenError(`${a} needs a value.`);
-      if (a === "--to") opts.to.push(rest[++i]);
-      else opts[a === "--key" ? "key" : "fromFile"] = rest[++i];
+      if (LIST_OPTIONS[a]) opts[LIST_OPTIONS[a]].push(rest[++i]);
+      else opts[VALUE_OPTIONS[a]] = rest[++i];
     } else throw new TokenError(`Unknown option ${a}.`);
   }
   if (opts.to.length && command !== "apply") throw new TokenError("--to goes with apply; after save or rotate, run apply.");
+  if ((opts.env.length || split !== -1) && command !== "exec") throw new TokenError("--env and -- go with exec.");
+  if (opts.yes && !["create", "delete"].includes(command)) throw new TokenError("--yes goes with create or delete.");
+  if (opts.revoke && command !== "delete") throw new TokenError("--revoke goes with delete.");
+  const createOnly = ["using", "domain", "account", "zone", "expires"].filter((k) => opts[k]).concat(opts.permission.length ? ["permission"] : []);
+  if (createOnly.length && command !== "create") throw new TokenError(`--${createOnly[0]} goes with create.`);
 
   if (command === "list") {
     out(table(readIndex(home), env));
     return 0;
   }
-  if (!["save", "rotate", "apply", "track"].includes(command)) {
-    throw new TokenError("Commands: save, rotate, apply, track, list. See the header of token.mjs.");
+  if (command === "exec") return execWith(opts.env.map(parseEnvPair), tail, env, streams);
+  if (!["save", "rotate", "apply", "track", "create", "delete"].includes(command)) {
+    throw new TokenError("Commands: save, rotate, apply, track, list, exec, create, delete. See the header of token.mjs.");
   }
   const t = parseName(name);
   const index = readIndex(home);
   const entry = index.tokens[t.name];
+
+  if (command === "create") {
+    const service = t.service.slice(SERVICE_PREFIX.length);
+    const provider = Object.hasOwn(PROVIDERS, service) ? PROVIDERS[service] : null;
+    if (!provider) {
+      throw new TokenError((Object.hasOwn(BY_HAND, service) && BY_HAND[service]) || `create can make keys at ${Object.keys(PROVIDERS).join(" and ")} only. Make the ${service} key in its dashboard, copy it, then run save --from-clipboard.`);
+    }
+    const providerName = service;
+    for (const k of ["domain", "account", "zone", "expires"]) if (opts[k] && !provider.options.includes(k)) throw new TokenError(`--${k} doesn't apply to ${providerName}.`);
+    if (!opts.using) throw new TokenError(`create needs --using <name of a ${providerName} admin token already saved here>, which makes the new key.`);
+    const adminName = parseName(opts.using);
+    if (adminName.name === t.name) throw new TokenError("--using names the admin token that makes the key, not the new key.");
+    if (entry || hasItem(t, env)) throw new TokenError(`${t.name} is already saved; pick another purpose, or rotate it.`);
+    const c = provider.check(opts);
+    const what = `a ${providerName} key "${t.name}" (${provider.describe(c)}) with ${adminName.name}`;
+    await confirm(io, opts, `Create ${what}? [y/N] `, `create makes a real key at ${providerName}: ${what}. Ask the owner, then run again with --yes.`);
+    const admin = readItem(adminName, env);
+    const made = await provider.create({ t, c, admin, env, fetch });
+    if (!made?.id || !made?.value) throw new TokenError(`${providerName} answered without a key; check its dashboard for a key named ${t.name}.`);
+    try {
+      checkValue(made.value);
+      storeItem(t, made.value, env);
+    } catch (error) {
+      let undone = "";
+      try {
+        await provider.revoke({ created: { id: made.id, ...made.record }, admin, env, fetch });
+        undone = " The new key was revoked, so nothing is left behind.";
+      } catch {
+        undone = ` Revoke key ${made.id} in the ${providerName} dashboard.`;
+      }
+      throw new TokenError(`${redactAll(error.message, [made.value, admin])}${undone}`);
+    }
+    index.tokens[t.name] = { service: t.service, account: t.account, saved: day(), rotated: null, applied: [], created: { provider: providerName, id: made.id, using: adminName.name, ...made.record } };
+    writeIndex(home, index);
+    out(`Created ${t.name} at ${providerName} (key ID ${made.id}) and saved it in the Keychain (service ${t.service}, account ${t.account}). The value wasn't shown.`);
+    return 0;
+  }
+
+  if (command === "delete") {
+    const present = hasItem(t, env);
+    if (!entry && !present) throw new TokenError(`No token ${t.name} in the Keychain or the list.`);
+    const created = entry?.created;
+    const revoke = opts.revoke && !created?.revoked;
+    if (opts.revoke && !created) throw new TokenError(`${t.name} wasn't made by create, so its provider key ID isn't known; revoke it in the provider's dashboard, then delete without --revoke.`);
+    const what = `${t.name} from the Keychain${revoke ? ` and revoke key ${created.id} at ${created.provider}` : ""}`;
+    await confirm(io, opts, `Delete ${what}? This can't be undone. [y/N] `, `delete removes ${what}, which can't be undone. Ask the owner, then run again with --yes.`);
+    if (revoke) {
+      const provider = Object.hasOwn(PROVIDERS, created.provider) ? PROVIDERS[created.provider] : null;
+      if (!provider) throw new TokenError(`This helper can't revoke ${created.provider} keys; revoke key ${created.id} in its dashboard.`);
+      const admin = readItem(parseName(created.using), env);
+      await provider.revoke({ created, admin, env, fetch });
+      // Recorded before the Keychain delete, so a delete macOS refuses doesn't lead to a second revoke.
+      created.revoked = day();
+      writeIndex(home, index);
+      out(`Revoked key ${created.id} at ${created.provider}.`);
+    }
+    if (present) deleteItem(t, env);
+    delete index.tokens[t.name];
+    writeIndex(home, index);
+    out(`Deleted ${t.name} from the Keychain${present ? "" : " list (it was already gone from the Keychain)"}.`);
+    const applied = entry?.applied ?? [];
+    if (applied.length) out(`These still hold it: ${applied.join(", ")}. Remove or replace it there.`);
+    if (created && !created.revoked) out(`Key ${created.id} is still active at ${created.provider}; revoke it in its dashboard if no one needs it.`);
+    return 0;
+  }
 
   if (command === "track") {
     if (!hasItem(t, env)) throw new TokenError(`No Keychain item for ${t.name} (service ${t.service}, account ${t.account}).`);
@@ -381,6 +648,7 @@ export async function run(argv, { env = process.env, home = env.HOME || homedir(
   };
   writeIndex(home, index);
   out(`${command === "rotate" ? "Rotated" : "Saved"} ${t.name} in the Keychain (service ${t.service}, account ${t.account}). The value wasn't shown.`);
+  if (entry?.created) out(`Key ${entry.created.id} that create made at ${entry.created.provider} is still active; revoke it in its dashboard if no one needs it.`);
 
   if (source.from === "clipboard" && !opts.keepClipboard) {
     const cleared = spawnSync(sysBin(env, "pbcopy"), [], { input: "", stdio: ["pipe", "ignore", "ignore"], env });
@@ -421,10 +689,11 @@ const isEntry = (() => {
 })();
 if (isEntry) {
   run(process.argv.slice(2)).then(
-    (code) => process.exit(code),
+    // Exit once stdout and stderr are flushed: on macOS a pipe is written asynchronously, and exec's output is piped.
+    (code) => process.stdout.write("", () => process.stderr.write("", () => process.exit(code))),
     (err) => {
-      process.stderr.write(`${err instanceof TokenError ? err.message : `Unexpected error: ${err?.message ?? err}`}\n`);
-      process.exit(err instanceof TokenError ? 1 : 2);
+      const code = err instanceof TokenError ? 1 : 2;
+      process.stderr.write(`${err instanceof TokenError ? err.message : `Unexpected error: ${err?.message ?? err}`}\n`, () => process.stdout.write("", () => process.exit(code)));
     },
   );
 }
