@@ -20,6 +20,12 @@
  *   value), `security dump-keychain`, and interactive `security` given either, also inside `$( )`, `<( )`, backticks
  *   or `eval` (#220). The keychain-tokens helper runs `security` itself and pipes values inside its own process, so its
  *   commands still work.
+ * - **Token exec leaks:** the keychain-tokens helper's `exec … -- <command>` when the command, after wrappers and
+ *   runners (`env`, `sudo`, `xargs`, `timeout`, `npx`, `npm exec`, `uv run`, `find -exec`, …), is a shell or `awk`,
+ *   inline code (`node -e`, `python -c`, `perl -ne`, an interpreter reading its code from stdin, …), `jq` reading
+ *   `$ENV`, or an environment dump (`env` alone, `printenv`, `set`, `export`, `eval`, `source`). Those can print or
+ *   scramble a token so exec's redaction misses it (#273). Running a tool or a script file (`npx wrangler deploy`,
+ *   `node deploy.mjs -e production`) is allowed. It narrows the risk; it can't list every tool that reads a variable.
  *
  * It asks first (Claude Code only; Codex hooks can only deny, so in Codex these print nothing):
  * - **Publishing:** `gh repo create --public`, `gh repo edit --visibility public`, `gh gist create --public`, and a Drive
@@ -637,6 +643,8 @@ export function check(command, cwd = process.cwd(), options = {}) {
     }
     const keychain = keychainRead(words, command);
     if (keychain) return keychainDeny(keychain);
+    const leak = tokenExecLeak(words);
+    if (leak) return deny(`Blocked: token.mjs exec would run ${leak}, which can print or change a token so redaction misses it. Run the tool or a script file itself, such as exec --env CLOUDFLARE_API_TOKEN=<name> -- npx wrangler deploy.`);
     // `eval` runs its words as a command.
     const evalKey = `${known ? dir : cwd}\n${words.slice(1).join(" ")}`;
     if (words[0] === "eval" && words.length > 1 && !evals.has(evalKey)) {
@@ -860,6 +868,147 @@ export function keychainRead(words, whole = "") {
     }
   }
   return null;
+}
+
+/** Shells and shell-like tools: whatever they run, from -c, a file or stdin, can print or change a token. */
+const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "mksh", "fish", "csh", "tcsh", "pwsh", "busybox", "awk", "gawk", "mawk", "nawk"]);
+/**
+ * Interpreters: the short option letters and long options that run inline code, and the letters and long options whose
+ * value follows (so it isn't taken for the script). With no script file an interpreter reads code from stdin.
+ */
+const INTERPRETERS = {
+  node: { inline: "ep", long: ["--eval", "--print"], value: "rC", longValue: ["--require", "--import", "--conditions", "--loader", "--experimental-loader", "--env-file", "--input-type", "--title", "--inspect-port", "--redirect-warnings"] },
+  bun: { inline: "ep", long: ["--eval", "--print"], value: "r", longValue: ["--preload", "--env-file", "--cwd", "--tsconfig-override"] },
+  tsx: { inline: "ep", long: ["--eval", "--print"], value: "r", longValue: ["--require", "--import", "--tsconfig", "--env-file"] },
+  "ts-node": { inline: "ep", long: ["--eval", "--print"], value: "rP", longValue: ["--require", "--project", "--compiler"] },
+  python: { inline: "c", long: [], value: "WXQ", longValue: [], module: true },
+  perl: { inline: "eE", long: [], value: "IMmx", longValue: [] },
+  ruby: { inline: "e", long: [], value: "IrCE", longValue: ["--encoding"] },
+  php: { inline: "rR", long: [], value: "cdz", longValue: [] },
+  lua: { inline: "e", long: [], value: "l", longValue: [] },
+  rscript: { inline: "e", long: [], value: "", longValue: [] },
+  osascript: { inline: "e", long: [], value: "l", longValue: [] },
+};
+/** Commands that print the environment, or run text as shell code. */
+const DUMPS = new Set(["env", "printenv", "set", "declare", "typeset", "export", "eval", "source", "."]);
+/** Runners that start another command, and their options whose value follows. */
+const RUNNERS = {
+  npx: ["-p", "--package", "--cache", "--userconfig"],
+  bunx: ["-p", "--package"],
+  pnpx: [],
+  uvx: ["--from", "--with", "-p", "--python"],
+  timeout: ["-s", "--signal", "-k", "--kill-after"],
+  gtimeout: ["-s", "--signal", "-k", "--kill-after"],
+  caffeinate: ["-w", "-t"],
+  watch: ["-n", "--interval", "-d"],
+  nice: ["-n", "--adjustment"],
+  arch: [],
+};
+/** `<tool> <subcommand>` pairs that run the command after them. */
+const SUBRUNNERS = { npm: ["exec", "x"], pnpm: ["exec", "dlx"], yarn: ["exec", "dlx"], bun: ["x", "run"], uv: ["run"], poetry: ["run"], pipx: ["run"], deno: ["run", "task"] };
+
+/** Strips wrappers and runners in front of the command that really runs. */
+function peel(words) {
+  let w = [...words];
+  for (let n = 0; n < 20 && w.length; n++) {
+    const tool = basename(w[0]);
+    let rest = null;
+    if (Object.hasOwn(RUNNERS, tool)) {
+      rest = w.slice(1);
+      const takes = RUNNERS[tool];
+      while (rest.length && rest[0].startsWith("-") && rest[0] !== "--") rest = rest.slice(takes.includes(rest[0]) ? 2 : 1);
+      if (rest[0] === "--") rest = rest.slice(1);
+      if (tool === "timeout" || tool === "gtimeout") rest = rest.slice(1); // the duration
+    } else if (Object.hasOwn(SUBRUNNERS, tool) && SUBRUNNERS[tool].includes(w[1]) && !(tool === "deno" && w[1] === "run") && !(tool === "bun" && w[1] === "run")) {
+      rest = w.slice(2);
+      while (rest.length && rest[0].startsWith("-") && rest[0] !== "--") rest = rest.slice(1);
+      if (rest[0] === "--") rest = rest.slice(1);
+    } else if ((tool === "yarn" || tool === "pnpm") && w[1] === "node") {
+      rest = w.slice(1); // `yarn node …` runs node with the rest
+    } else if (tool === "script") {
+      rest = w.slice(1);
+      while (rest[0]?.startsWith("-")) rest = rest.slice(["-F", "-t", "-T"].includes(rest[0]) ? 2 : 1);
+      rest = rest.slice(1); // the typescript file
+    } else if (tool === "find") {
+      const at = w.findIndex((x) => ["-exec", "-execdir", "-ok", "-okdir"].includes(x));
+      if (at !== -1) rest = w.slice(at + 1);
+    }
+    if (rest === null) {
+      // Runners are read first, so `timeout -s KILL 5 x` keeps its signal's value; then the shared wrappers.
+      const u = unwrap(w);
+      if (u.length === w.length && u.every((x, i) => x === w[i])) break;
+      w = u;
+    } else w = rest;
+  }
+  return w;
+}
+
+/** The inline-code option an interpreter's arguments use, "stdin" when no script file is given, or null. */
+function interpreterLeak(spec, args) {
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === "-") return "stdin";
+    if (a === "--") return args[i + 1] === undefined || args[i + 1] === "-" ? "stdin" : null;
+    if (!a.startsWith("-")) return null; // the script: what follows is its own arguments
+    if (a.startsWith("--")) {
+      const name = a.split("=")[0];
+      if (spec.long.includes(name)) return name;
+      if (spec.longValue.includes(name) && !a.includes("=")) i++;
+      continue;
+    }
+    for (let k = 1; k < a.length; k++) {
+      if (spec.inline.includes(a[k])) return `-${a[k]}`;
+      if (spec.module && a[k] === "m") {
+        const module = a.slice(k + 1) || args[i + 1];
+        return ["code", "pdb", "idlelib"].includes(module) ? `-m ${module}` : null;
+      }
+      if (spec.value.includes(a[k])) {
+        if (k === a.length - 1) i++;
+        break;
+      }
+    }
+  }
+  return "stdin";
+}
+
+/**
+ * What a keychain-tokens `exec … -- <command>` would run that could leak a token past its redaction (#273), as text
+ * for the reason, or null. `words` is one simple command; a pipe after it gets already-redacted output.
+ */
+export function tokenExecLeak(words) {
+  const w = unwrap(words);
+  const at = w.findIndex((x, i) => basename(x) === "token.mjs" && w[i + 1] === "exec");
+  if (at === -1) return null;
+  const sep = w.indexOf("--", at + 2);
+  if (sep === -1 || sep === w.length - 1) return null;
+  const inner = w.slice(sep + 1);
+  if (basename(inner[0]) === "env" && inner.some((x) => x === "-S" || x.startsWith("--split-string"))) return "env -S (a command built from a string)";
+  const runs = peel(inner);
+  if (!runs.length) return `${basename(inner[0])} with no command (it prints every variable)`;
+  const tool = basename(runs[0]);
+  const args = runs.slice(1);
+  // A second exec inside the first: check what it runs.
+  if (runs.some((x, i) => basename(x) === "token.mjs" && runs[i + 1] === "exec")) return tokenExecLeak(runs);
+  if (DUMPS.has(tool)) return tool;
+  if (["npm", "yarn", "pnpm", "bun"].includes(tool) && ["run", "run-script"].includes(args[0]) && args[1] === "env") return `${tool} run env (it prints every variable)`;
+  if (SHELLS.has(tool)) return /awk$/.test(tool) ? `awk (${tool})` : `a shell (${tool})`;
+  if (tool === "jq" || tool === "gojq") return args.some((a) => /\$ENV|\benv\b/.test(a)) ? `${tool} reading the environment` : null;
+  if (tool === "deno") {
+    const sub = args.find((a) => !a.startsWith("-"));
+    if (sub === undefined || ["eval", "repl"].includes(sub)) return `deno ${sub ?? "(a REPL)"}`;
+    if (sub === "run") {
+      const leak = interpreterLeak({ inline: "", long: [], value: "", longValue: ["--config", "--import-map", "--env-file", "--lock", "--cert"] }, args.slice(args.indexOf("run") + 1));
+      return leak === "stdin" ? "deno run reading its code from stdin" : null;
+    }
+    return null;
+  }
+  // Versioned and alternative names: node22, nodejs, python3.12, pypy3, lua5.4, luajit.
+  const bare = tool.toLowerCase().replace(/[\d.]+$/, "");
+  const key = { nodejs: "node", pypy: "python", luajit: "lua" }[bare] ?? bare;
+  if (!Object.hasOwn(INTERPRETERS, key)) return null;
+  const leak = interpreterLeak(INTERPRETERS[key], args);
+  if (!leak) return null;
+  return leak === "stdin" ? `${tool} reading its code from stdin` : `inline code (${tool} ${leak})`;
 }
 
 /** `gh` commands that make something public: they ask first. */
