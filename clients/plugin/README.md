@@ -61,5 +61,5 @@ flowchart LR
 
 - **Adding a skill:** add `skills/<name>/SKILL.md` in the kit's skill layout (frontmatter, What I can ask for, How you work, Never, Example), add a row to "What's in it today" above, then email clients once it reaches `master`.
 - **Names:** never a kit skill's name and never starting with `my-`, which is kept for the client's own skills. Keep the marketplace and plugin `name` as `gemsforge-kit`, or installed copies stop matching.
-- **One copy:** a skill lives either in the kit or here, never in both (GemsForge/platform#245).
+- **One copy:** a skill lives either in the kit or here, never in both.
 - **Versions:** `plugin.json` has no `version`, so each released commit on `master` counts as a new version.
