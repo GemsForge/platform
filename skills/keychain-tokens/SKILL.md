@@ -76,12 +76,13 @@ flowchart LR
     %% title: You generate a GitHub token without seeing it
     flowchart LR
       A["Owner signs in to GitHub"] --> B["Owner says yes in chat"] --> C["Run new --no-open in background"]
-      C --> D["Open link, click Generate"] --> E["find Copy, click its ref"] --> F["Helper saves and applies"]
+      C --> D["Open link, click Generate"] --> E["find Copy token, click ref"] --> F["Helper saves and applies"]
     ```
     **Caption:** after Generate the page shows the token, so you click Copy by its reference and never look at the page.
     - **Sign-in:** the owner signs in to GitHub in the built-in browser pane once (it stays signed in), and answers any passkey, two-factor or sudo prompt. Never type a password or code.
-    - **Run and open:** run `new … --no-open` in the background, read its first line for the link, and open it in the pane. Set the expiry, the repository access and anything else you agreed with the owner, then click Generate token.
-    - **After Generate:** take no screenshot, zoom, `read_page` or `get_page_text` of that page; the token is on it. Use `find` with "Copy" and click the copy button by its `ref`; the helper sees the token on the clipboard, saves it and applies it. Then leave the page.
+    - **Run and open:** run `new … --no-open` in the background; the line starting `Open GitHub's new` has the link. Open it in the pane, and set the expiry, the repository access and anything else you agreed with the owner.
+    - **Click Generate:** one click, with no screenshot in the same batch. From then on use only `find` and clicks by `ref`: `find "Generate token"` for a confirmation dialog.
+    - **After Generate:** take no screenshot, zoom, `read_page` or `get_page_text` of that page; the token is on it. Use `find` with exactly "Copy token" (a wider query can match the token) and click its `ref`, or if nothing matches, ask the owner to click Copy. The helper saves and applies the token; then leave the page.
     - **If the helper keeps waiting:** the pane's copy may not have reached the clipboard. Ask the owner to click Copy in the pane; don't look at the page to check.
     - **If the value shows anyway** (in a `find` result or any output): don't repeat it, and tell the owner to rotate the token.
 11. **Delete:** `node token.mjs delete "<name>"` removes it from the Keychain and the list, after the owner's yes (`--yes`). It names the GitHub, Wrangler or `.env` places that still hold the token. Add `--revoke` to revoke a key that `create` made at its provider first; if revoking fails, nothing is deleted.

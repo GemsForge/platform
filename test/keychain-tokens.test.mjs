@@ -734,6 +734,9 @@ test("new times out without saving, prints the link with --no-open, and refuses 
   writeFileSync(s.env.FAKE_KEYCHAIN, JSON.stringify({ "gemsforge-github|x": GH_OLD }));
   assert.match(s.cli(["new", "github/x"], { extra }).err, /already saved; use rotate/);
   assert.equal(opens(), 1, "nothing opens for a token that's already saved");
+  const before = s.calls().length;
+  assert.match(s.cli(["new", "github/x", "--to", "gh:GemsForge/*:S"], { extra }).err, /already saved; use rotate/);
+  assert.ok(!s.calls().slice(before).some((c) => c.tool === "gh"), "no owner-wide lookup for a refused new");
 });
 
 test("new --classic opens the classic page with scopes and the note, and refuses fine-grained options", () => {

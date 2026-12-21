@@ -589,7 +589,8 @@ export const GITHUB_NEW_CLASSIC = "https://github.com/settings/tokens/new";
 
 /** Checks a classic token's options: one --scope each (such as repo, project or admin:org), no fine-grained options. */
 export function classicOptions(t, opts) {
-  for (const [k, flag] of [["owner", "--owner"], ["expires", "--expires"]]) if (opts[k] !== undefined) throw new TokenError(`${flag} goes with fine-grained tokens; for --classic pick the expiry in the page.`);
+  if (opts.owner !== undefined) throw new TokenError("--owner goes with fine-grained tokens; a classic token covers every repository you can reach.");
+  if (opts.expires !== undefined) throw new TokenError("--expires goes with fine-grained tokens; for --classic pick the expiry in the page.");
   if (opts.permission.length) throw new TokenError("--permission goes with fine-grained tokens; --classic takes --scope, such as --scope repo.");
   if (!opts.scope.length) throw new TokenError("--classic needs at least one --scope, such as --scope repo --scope project.");
   for (const x of opts.scope) if (!/^[a-z][a-z0-9_]{0,30}(:[a-z_]{1,30})?$/.test(x)) throw new TokenError("--scope is a classic token scope, such as repo, project or admin:org.");
@@ -719,8 +720,10 @@ export async function run(argv, { env = process.env, home = env.HOME || homedir(
   const t = parseName(name);
   const index = readIndex(home);
   const entry = index.tokens[t.name];
-  // gh:<owner>/*:<SECRET> is looked up only once the command can go ahead: for create, after the owner's yes.
-  let targets = command === "create" ? parsedTargets : expandTargets(parsedTargets, env, out);
+  // gh:<owner>/*:<SECRET> is looked up only once the command can go ahead: after the cheap refusals, and for create
+  // after the owner's yes.
+  let targets = parsedTargets;
+  const expand = () => (targets = expandTargets(parsedTargets, env, out));
 
   if (command === "create") {
     const service = t.service.slice(SERVICE_PREFIX.length);
@@ -737,7 +740,7 @@ export async function run(argv, { env = process.env, home = env.HOME || homedir(
     const c = provider.check(opts);
     const what = `a ${providerName} key "${t.name}" (${provider.describe(c)}) with ${adminName.name}`;
     await confirm(io, opts, `Create ${what}? [y/N] `, `create makes a real key at ${providerName}: ${what}. Ask the owner, then run again with --yes.`);
-    targets = expandTargets(parsedTargets, env, out);
+    expand();
     const admin = readItem(adminName, env);
     const made = await provider.create({ t, c, admin, env, fetch });
     if (!made?.id || !made?.value) throw new TokenError(`${providerName} answered without a key; check its dashboard for a key named ${t.name}.`);
@@ -799,6 +802,7 @@ export async function run(argv, { env = process.env, home = env.HOME || homedir(
 
   if (command === "apply") {
     if (!opts.to.length) throw new TokenError("apply needs --to.");
+    expand();
     for (const target of targets) {
       const { said, record = true } = applyTo(t, target, env);
       out(said);
@@ -821,6 +825,7 @@ export async function run(argv, { env = process.env, home = env.HOME || homedir(
       throw new TokenError("new is for GitHub, which has no API to create tokens. For resend or cloudflare use create --to; for other services make the key in its dashboard, copy it, then run save --from-clipboard --to.");
     }
     if (["fromClipboard", "stdin", "fromFile"].some((k) => opts[k])) throw new TokenError("new reads the token from the clipboard itself; for a token you already have, use save.");
+    expand();
     const g = opts.classic ? classicOptions(t, opts) : githubOptions(t, opts, targets);
     const url = opts.classic ? classicTokenUrl(g) : githubTokenUrl(g);
     const opened = !opts.noOpen && spawnSync(sysBin(env, "open"), [url], { stdio: "ignore", env }).status === 0;
@@ -832,7 +837,10 @@ export async function run(argv, { env = process.env, home = env.HOME || homedir(
     else out(`In the page: ${repos.length ? `under Repository access pick Only select repositories and choose ${repos.join(", ")}; ` : ""}${g.permissions.length ? "check the permissions" : "add the permissions it needs"}, click Generate token, then Copy.`);
     out(`Waiting up to ${g.wait} minute${g.wait === 1 ? "" : "s"} for the token on the clipboard. It won't be shown.`);
     source = { value: await waitForGithubToken(env, g.wait), from: "clipboard" };
-  } else source = await readSource(opts, env, io);
+  } else {
+    expand();
+    source = await readSource(opts, env, io);
+  }
   checkValue(source.value);
   storeItem(t, source.value, env);
   const today = day();
