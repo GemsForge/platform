@@ -94,4 +94,4 @@ flowchart TB
 - **Adding a skill:** add `skills/<name>/SKILL.md` in the kit's skill layout (frontmatter, What I can ask for, How you work, Never, Example), add a row to "What's in it today" above, then email clients once it reaches `master`.
 - **Names:** a skill is never named like a kit skill and never starts with `my-`, which is kept for the client's own skills (the plugin's own name, `my-ai-kit-extras`, isn't a skill). Keep the marketplace and plugin `name` as `my-ai-kit-extras`, or installed copies stop matching.
 - **One copy:** a skill lives either in the kit or here, never in both.
-- **Versions:** `plugin.json` has no `version`, so each released commit on `master` counts as a new version. Clients get it with **Upgrade** or a restart of the app (tested in PLAT-279), so the update email links to "Get updates" above.
+- **Versions:** `plugin.json` has no `version`, so each released commit on `master` counts as a new version. Clients get it with **Upgrade** or a restart of the app (tested in PLAT-279), so link the update email to "Get updates" above.
