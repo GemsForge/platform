@@ -831,7 +831,7 @@ test("the walkthrough's setup path has ten steps in order, each with its number 
   // Every in-page link goes to a section that exists.
   for (const [, key] of walkthrough.matchAll(/data-jump="([^"]+)"/g)) assert.ok(sectionOf(key), `link to ${key}`);
   // The sections from before this story are all still there, after the setup path.
-  assert.deepEqual(pageSections.slice(11).map((s) => s.key), ["habits", "asks", "codex", "project", "admin", "safe", "wrap", "before", "install"]);
+  assert.deepEqual(pageSections.slice(11).map((s) => s.key), ["brand", "habits", "asks", "codex", "project", "admin", "safe", "wrap", "before", "install"]);
   assert.equal([...sectionOf("asks").html.matchAll(/<span class="a">Skill: ([a-z-]+)<\/span>/g)].map((m) => m[1]).sort().join(), expected.join());
   // A picture shown twice is stored once: the copy points at the original by id.
   for (const [, id] of walkthrough.matchAll(/<img data-from="([^"]+)"/g)) assert.ok(walkthrough.includes(`<img id="${id}" src="data:image/`), id);
@@ -957,6 +957,51 @@ test("no setup step asks for a password, a code or a client's details, and the p
   assert.doesNotMatch(text, /\b\d{3}-\d{2}-\d{4}\b/, "SSN-like number");
   assert.doesNotMatch(text, /\(?\d{3}\)?[ .-]\d{3}-\d{4}/, "phone number");
   assert.doesNotMatch(text, /staging|QA-PP|pull request|decisions\/0|Rules used/i, "GemsForge-internal rule");
+});
+
+// PLAT-270: after the ten steps, the guide tracks three more parts: her brand, her skills and her safety checks.
+test("the walkthrough tracks the brand, skills and safety parts after setup, in the kit's own words", () => {
+  // The first screen lists the parts under the setup steps, each a button to its section with a count beside it.
+  const rows = [...pageSections[0].html.matchAll(/<li><span class="num"><svg[^>]*>.*?<\/svg><\/span><div><button type="button" class="steplink" data-jump="([a-z]+)">([^<]+)<\/button> <span class="lp sn" data-count="([a-z]+)">([^<]+)<\/span><\/div><\/li>/gs)];
+  assert.deepEqual(rows.map((m) => m.slice(1)), [["brand", "Finish your brand", "brand", "0 of 7 done"], ["asks", "Try your skills", "skills", "0 of 9 tried"], ["safe", "Stay safe", "safe", "0 of 3 done"]]);
+  assert.ok(pageSections[0].html.indexOf('id="after"') > pageSections[0].html.indexOf('id="checklist"'), "after the ten setup steps");
+  const boxesOf = (html, part) => [...html.matchAll(new RegExp(`<label><input type="checkbox" data-done="([a-z-]+)" data-part="${part}" data-title="([^"]+)"><span class="bx">.*?<\\/span>([^<]+)<span class="vh">: ([^<]+)<\\/span><\\/label>`, "gs"))].map((m) => ({ key: m[1], title: m[2], text: m[3], hidden: m[4] }));
+  // Brand: the seven fields, each named as My filing system.md names it, and a box to skip the part without a Brand kit folder.
+  const brand = sectionOf("brand");
+  assert.deepEqual([brand.group, brand.title], ["more", "Finish your brand"]);
+  const fields = [...readFileSync(join(codex, filingMap), "utf8").split("\n## ").find((part) => part.startsWith("My brand file\n")).matchAll(/^\| \*\*([^*]+)\*\* \|/gm)].map((m) => m[1]);
+  const brandBoxes = boxesOf(brand.html, "brand");
+  assert.deepEqual(brandBoxes.map((b) => b.title), ["Business name", "Logo", "Photos and images", "Colours", "Fonts", "Contact details", "Email signature"]);
+  for (const b of brandBoxes) assert.ok(fields.includes(b.title) && b.hidden === b.title && brand.html.includes(`<b>${b.title}</b>`), b.title);
+  assert.match(brand.html, /<label><input type="checkbox" data-done="brand-none" data-skip="brand">.*?I have no Brand kit folder<\/label>/s);
+  assert.match(visible(brand.html), /In Codex, type "Add my \[field\] to my brand file\." Codex asks what it needs, shows you the draft and saves it only after your yes\./);
+  assert.match(visible(brand.html), /Codex writes "Not decided yet" and asks again when a job needs it\./);
+  // Skills: one box on each skill card, for every skill the kit ships.
+  const skillBoxes = boxesOf(sectionOf("asks").html, "skills");
+  assert.deepEqual(skillBoxes.map((b) => b.key.replace("skill-", "")).sort(), [...expected].sort());
+  for (const b of skillBoxes) assert.ok(sectionOf("asks").html.includes(`${b.title}</h3>`) && b.text === "I tried this skill", b.key);
+  // Safety: three checks, each something she does herself.
+  const safe = sectionOf("safe");
+  assert.deepEqual(boxesOf(safe.html, "safe").map((b) => [b.key, b.title]), [["safe-email", "Two-step login for your email"], ["safe-bank", "Two-step login for your bank"], ["safe-scam", "Your first scam check"]]);
+  assert.match(visible(safe.html), /You do every click yourself, on the company's own page\. Never type a login code into a chat\./);
+  // Every done mark has its own key, every part box is a native checkbox, and nothing in the parts asks for anything private.
+  const keys = [...walkthrough.matchAll(/data-done="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(keys).size, keys.length, "each done mark has its own key");
+  assert.equal(keys.length, 10 + 1 + 7 + 9 + 3);
+  for (const s of [brand, safe, sectionOf("asks")]) assert.doesNotMatch(s.html, /<input (?!type="checkbox" data-done=)/, `${s.key}: nothing to type into`);
+  // The new text: the brand section and the three safety checks.
+  for (const s of [brand, { key: "safechecks", html: safe.html.match(/<ol class="nums" id="safechecks">.*?<\/ol>/s)[0] }]) {
+    for (const sentence of visible(s.html, " ").split(/(?<=[.?!])\s+/)) {
+      if (/password|\bPIN\b|\bcodes?\b|Social Security|bank number|card number|client's (name|details)/i.test(sentence))
+        assert.match(sentence, /\b(never|no|don't|doesn't|can't)\b/i, `${s.key}: ${sentence}`);
+    }
+  }
+  // The script counts the parts, saves them with the setup marks, and points to the next unfinished part after step 10.
+  const script = walkthrough.slice(walkthrough.lastIndexOf("<script>"));
+  assert.ok(script.includes("var KEY='gf-ai-onboarding-v3'"), "the same storage, so older marks still load");
+  assert.ok(script.includes("var PARTS=[{k:'brand',sec:'brand',t:'Finish your brand',did:'done'},{k:'skills',sec:'asks',t:'Try your skills',did:'tried'},{k:'safe',sec:'safe',t:'Stay safe',did:'done'}],NEXT=['brand','safe','skills'];"));
+  assert.ok(script.includes("'All '+steps.length+' setup steps are done. Next: '"));
+  assert.ok(script.includes("if(c.checked&&skb)delete data.done[skb.getAttribute('data-done')];"), "ticking a field ends the skip");
 });
 
 // PLAT-248: the setup finds a moved workspace, so the walkthrough says that instead of "ask GemsForge first".
