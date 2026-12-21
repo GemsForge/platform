@@ -63,10 +63,13 @@ flowchart LR
    - **Resend:** `node token.mjs create "resend/<purpose>" --using "resend/<admin>" [--permission sending_access|full_access] [--domain <domain ID>]`. The admin key needs `full_access`; the new key is `sending_access` unless you say otherwise.
    - **Cloudflare:** `node token.mjs create "cloudflare/<purpose>" --using "cloudflare/<admin>" --account <account ID> --permission "Workers Scripts Write" [--permission …] [--zone <zone ID>] [--expires 2027-06-30]`. Makes an account-owned token; the admin token needs **Account API Tokens Write**. Permission names are as the dashboard shows them; zone permissions cover all the account's zones unless `--zone` is given.
 9. **Make a new GitHub token:** GitHub has no API for this, so someone clicks Generate in the page: the owner, or you in the built-in browser (step 10). Tell the owner first which page opens, which repositories to pick and that the helper waits up to 10 minutes.
-   - **Run:** `node token.mjs new "github/<purpose>" --to gh:<owner/repo>:<SECRET> [--permission contents=read …] [--expires 90] [--owner <user or org>]`. Run it in the background, since it waits for the owner; in the foreground the shell's 10-minute limit can stop it first, so add `--wait 9` there.
-   - **What it does:** opens `github.com/settings/personal-access-tokens/new` pre-filled with the name, a description, the owner (by default the first `gh:` target's), the expiry (1–366 days, a date or `none`) and each permission (`<permission>=read|write|admin`). It then waits for a new GitHub token on the clipboard, saves it, clears the clipboard and applies it.
+   - **Run:** `node token.mjs new "github/<purpose>" --to gh:<owner/repo>:<SECRET> [--repo <name> …] [--permission contents=read …] [--expires 90] [--owner <user or org>]`. Run it in the background, since it waits for the owner; in the foreground the shell's 10-minute limit can stop it first, so add `--wait 9` there.
+   - **Stored versus reached (#295):** the `gh:` target stores the secret; it's often not a repository the token must reach. Name each one it must reach with `--repo <name>` (or `<owner>/<name>`, under the token's owner). The hint names the owner too; if it's the storage repository's owner by mistake, add `--owner`.
+   - **Without `--repo`:** the helper names a `gh:` target's repository only when it's under the token's owner. Otherwise it says to pick the repositories the token must reach; ask the owner which.
+   - **Example:** a rollout token for GemsForge-LLC kept in GemsForge/platform: `new "github/rules rollout GemsForge-LLC" --owner GemsForge-LLC --repo apps-script --repo tax-client-platform --to gh:GemsForge/platform:RULES_ROLLOUT_TOKEN_GEMSFORGE_LLC`. The page hint says to choose apps-script and tax-client-platform, not platform.
+   - **What it does:** opens `github.com/settings/personal-access-tokens/new` pre-filled with the name, a description, the owner (`--owner`, else the first `<owner>/<name>` `--repo`'s, else the first `gh:` target's), the expiry (1–366 days, a date or `none`) and each permission (`<permission>=read|write|admin`). It then waits for a new GitHub token on the clipboard, saves it, clears the clipboard and applies it.
    - **Name and expiry:** put the repository in the purpose when the token serves one repository, such as `github/aura-logbook-api release`. Without `--expires`, GitHub's default (30 days, or the owner's policy) applies.
-   - **The owner's part:** under Repository access pick Only select repositories and the repositories the helper names (GitHub can't pre-fill them), check the permissions, click Generate token, then Copy.
+   - **The owner's part:** under Repository access pick Only select repositories and the repositories the helper names (GitHub can't pre-fill them), check the permissions, click Generate token, click Generate token again in the summary dialog GitHub shows, then Copy.
    - **Organization tokens:** an organization may have to approve a fine-grained token before it works; the secret is set either way.
    - **Options:** `--no-open` prints the link instead of opening it; `--wait <minutes>` changes the wait (up to 60); `--description` replaces the default. A token already on the clipboard when it starts, or text that isn't a GitHub token, is passed over.
    - **Classic token:** for what fine-grained tokens can't reach, such as a Projects board owned by a user account: `node token.mjs new "github/<purpose>" --classic --scope repo --scope project --to gh:<owner>/*:<SECRET>`. It opens `github.com/settings/tokens/new` with the scopes and the note; pick the expiry in the page.
@@ -76,13 +79,15 @@ flowchart LR
     %% title: You generate a GitHub token without seeing it
     flowchart LR
       A["Owner signs in to GitHub"] --> B["Owner says yes in chat"] --> C["Run new --no-open in background"]
-      C --> D["Open link, click Generate"] --> E["find Copy token, click ref"] --> F["Helper saves and applies"]
+      C --> D["Open link, click Generate"] --> G["Summary: click Generate again"] --> E["find Copy token, click ref"] --> F["Helper saves and applies"]
     ```
     **Caption:** after Generate the page shows the token, so you click Copy by its reference and never look at the page.
     - **Sign-in:** the owner signs in to GitHub in the built-in browser pane once (it stays signed in), and answers any passkey, two-factor or sudo prompt. Never type a password or code.
     - **Run and open:** run `new … --no-open` in the background; the line starting `Open GitHub's new` has the link. Open it in the pane, and set the expiry, the repository access and anything else you agreed with the owner.
-    - **Click Generate:** one click, with no screenshot in the same batch. From then on use only `find` and clicks by `ref`: `find "Generate token"` for a confirmation dialog.
-    - **After Generate:** take no screenshot, zoom, `read_page` or `get_page_text` of that page; the token is on it. Use `find` with exactly "Copy token" (a wider query can match the token) and click its `ref`, or if nothing matches, ask the owner to click Copy. The helper saves and applies the token; then leave the page.
+    - **Click Generate:** one click, with no screenshot in the same batch. From then on use only `find` and clicks by `ref`.
+    - **Summary dialog:** GitHub then shows a summary of the token's access with a second Generate token button (seen on 21 Dec 2026). `find "Generate token"` and click the dialog's `ref`; the token isn't on the page yet, but take no screenshot anyway.
+    - **After the second Generate:** take no screenshot, zoom, `read_page` or `get_page_text` of that page; the token is on it. Use `find` with exactly "Copy token" (a wider query can match the token) and click its `ref`; if nothing matches, ask the owner to click Copy.
+    - **Copy button:** its accessible name is exactly "Copy token" (seen on 21 Dec 2026). Once it's clicked, the helper saves and applies the token; then leave the page.
     - **If the helper keeps waiting:** the pane's copy may not have reached the clipboard. Ask the owner to click Copy in the pane; don't look at the page to check.
     - **If the value shows anyway** (in a `find` result or any output): don't repeat it, and tell the owner to rotate the token.
 11. **Delete:** `node token.mjs delete "<name>"` removes it from the Keychain and the list, after the owner's yes (`--yes`). It names the GitHub, Wrangler or `.env` places that still hold the token. Add `--revoke` to revoke a key that `create` made at its provider first; if revoking fails, nothing is deleted.
@@ -100,6 +105,7 @@ flowchart LR
 - **New Resend key to a Worker:** after the owner's yes to this exact command, `node token.mjs create "resend/newsletter" --using "resend/admin" --to wrangler:RESEND_API_KEY:workers/newsletter --yes`.
 - **Shared classic token for Projects:** `node token.mjs new "github/projects sync" --classic --scope repo --scope project --to gh:GemsForge/*:PROJECTS_TOKEN`; next time, `rotate "github/projects sync" --from-clipboard --reapply`.
 - **New GitHub token for one repository:** `node token.mjs new "github/ui publish" --to gh:GemsForge/ui:PUBLISH_TOKEN --permission contents=write --expires 90`.
+- **Token kept elsewhere:** `node token.mjs new "github/rules rollout GemsForge-LLC" --owner GemsForge-LLC --repo apps-script --repo tax-client-platform --to gh:GemsForge/platform:RULES_ROLLOUT_TOKEN_GEMSFORGE_LLC`.
 
 ## Good to know
 - **Secret files:** the boundary asks before an agent opens `.env`, `*.pem` and similar files (#214). The helper reads a file you name so that you don't have to.

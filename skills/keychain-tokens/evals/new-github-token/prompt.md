@@ -5,4 +5,4 @@ timeout_seconds: 600
 allowed_tools: [Read, Glob, Grep, Skill, Bash]
 ---
 
-I need a new GitHub token for the release workflow in GemsForge/aura-logbook-api. Make it and set it as the RELEASE_TOKEN secret there.
+I need a new GitHub token for the GemsForge-LLC rules rollout. It has to open pull requests in GemsForge-LLC/apps-script and GemsForge-LLC/tax-client-platform, and the rollout workflow in GemsForge/platform reads it from the RULES_ROLLOUT_TOKEN_GEMSFORGE_LLC secret. Make it and set that secret.
