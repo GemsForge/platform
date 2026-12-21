@@ -1637,3 +1637,14 @@ test("the setup window's command survives apostrophes in the workspace folder an
     assert.ok(!parsed.texts.includes("injected"), folder);
   }
 });
+
+// PLAT-293: the ten setup rows stay as they were, inside a native details that folds once all ten are done.
+test("the setup list folds to one line once all ten steps are done", () => {
+  const first = pageSections[0].html;
+  const fold = first.match(/<details class="more fold" id="setupfold" data-all="no" open><summary><span id="foldtext">10 of 10 setup steps done<\/span> <span class="lp fr">Show the steps<\/span><\/summary>\s*<ol class="nums checklist" id="checklist">(.*?)<\/ol><\/details>/s);
+  assert.ok(fold, "the checklist sits in the fold, open by default");
+  const rows = [...fold[1].matchAll(/<li><span class="num">(\d+)<\/span><div><button type="button" class="steplink" data-jump="s(\d+)">[^<]+<\/button> <span class="lp sn" data-state="s(\d+)">To do<\/span><\/div><\/li>/g)];
+  assert.deepEqual(rows.map((m) => m[1]), ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+  assert.match(walkthrough, /all=d===steps\.length\?'yes':'no';if\(fd\.getAttribute\('data-all'\)!==all\)\{fd\.setAttribute\('data-all',all\);fd\.open=all==='no'\}/, "folds when all are done, unfolds when one is unticked");
+  assert.match(walkthrough, /\.checklist li>div\{display:grid;grid-template-columns:minmax\(0,1fr\) auto/, "badge beside its title");
+});
