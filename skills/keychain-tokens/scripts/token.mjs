@@ -240,6 +240,17 @@ export function parseTarget(to) {
   throw new TokenError("--to is one of gh:<owner/repo>:<SECRET>[@<environment>], gh:<owner>/*:<SECRET>, wrangler:<SECRET>[@<env>][:<folder>], env:<path>:<VAR> or lookup.");
 }
 
+/**
+ * Checks what can be checked locally before a token is stored, created or generated (#301): an env: file's name,
+ * folder, link and git status, and a wrangler: folder. applyTo checks again when it writes.
+ */
+export function checkTargetsFirst(targets) {
+  for (const target of targets) {
+    if (target.kind === "env") checkEnvFile(target.path);
+    else if (target.kind === "wrangler" && target.folder && !existsSync(target.folder)) throw new TokenError(`No folder ${target.folder}.`);
+  }
+}
+
 /** Runs gh for names only (repositories, secret names), never a value. Null when it fails. */
 function ghJson(args, env) {
   const r = spawnSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env });
@@ -725,6 +736,7 @@ export async function run(argv, { env = process.env, home = env.HOME || homedir(
   if (newGiven && command !== "new") throw new TokenError(`${newOnly[newGiven]} goes with new.`);
   // Checked before anything is stored, so a mistyped target never leaves a half-done save.
   const parsedTargets = opts.to.map(parseTarget);
+  checkTargetsFirst(parsedTargets);
 
   if (command === "list") {
     out(table(readIndex(home), env));

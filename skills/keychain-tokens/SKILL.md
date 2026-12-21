@@ -49,7 +49,8 @@ flowchart LR
    - **In a file:** `node token.mjs save "<name>" --from-file <path>`, with `--key VAR` for one line of a `.env`. The helper keeps the file; once `list` shows the token, delete it if the owner asked, or ask first. A link is kept, since the token is in the file it points to.
    - **From another tool:** pipe it, as in `op read … | node token.mjs save "<name>" --stdin`.
    - **Owner at a terminal:** with no source, the helper shows a hidden prompt.
-3. **Apply it** with one or more `--to`, on `save`, `create` or `new` so it happens as the token is stored, or later with `apply "<name>" --to …`. Every target's form is checked before anything is stored; GitHub, Wrangler or the file can still refuse it. If one fails, the token stays saved and the helper names the targets left for `apply`.
+3. **Apply it** with one or more `--to`, on `save`, `create` or `new` so it happens as the token is stored, or later with `apply "<name>" --to …`. If one fails, the token stays saved and the helper names the targets left for `apply`.
+   - **Checked first (#301):** every target's form, an `env:` file's name, folder, link and git status, and a `wrangler:` folder, before anything is read, created, opened or stored. GitHub or Wrangler can still refuse it.
    - **GitHub:** `gh:<owner/repo>:<SECRET>[@<environment>]`, a repository or environment secret through `gh secret set`.
    - **Every GitHub repository with it:** `gh:<owner>/*:<SECRET>` sets it in each of the owner's repositories (archived ones left out) that already has that secret. It reads only repository and secret names, and records each repository, so `rotate --reapply` reaches them all.
    - **Cloudflare:** `wrangler:<SECRET>[@<env>][:<folder>]`, a Worker secret through `wrangler secret put`, run in the folder.
