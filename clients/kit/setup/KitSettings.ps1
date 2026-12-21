@@ -66,6 +66,9 @@ function Merge-KitHooks([string]$Text, [string]$Pre, [string]$Prompt) {
     $out[$pair[0]] = @($list + , $pair[1])
   }
   $config['hooks'] = $out
+  # Windows PowerShell 5.1 writes an array that passed through a pipeline as {"value":[...],"Count":n}; without its
+  # extra type data it writes a plain JSON list.
+  if ($PSVersionTable.PSVersion.Major -lt 6) { Remove-TypeData -TypeName System.Array -ErrorAction SilentlyContinue }
   return (ConvertTo-Json -InputObject $config -Depth 20) + "`n"
 }
 
