@@ -322,6 +322,52 @@ jobs:
           Write-Host 'OK: a bad remembered place is ignored, a second workspace in the usual place asks, and the look says when it stopped'
           # The checks above judge each run by what it did; Windows PowerShell's own exit code isn't used.
           exit 0
+      - name: Run the guard hook's cases in Windows PowerShell 5.1 (PLAT-246)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $fixture = Get-Content -Raw test\fixtures\client-guard-cases.json | ConvertFrom-Json
+          $rules = Get-Content -Raw clients\kit\codex\hooks\client-guard-rules.json | ConvertFrom-Json
+          $home4 = Join-Path $env:RUNNER_TEMP 'kit-guard'
+          New-Item -ItemType Directory -Path $home4 | Out-Null
+          [IO.File]::WriteAllText((Join-Path (New-Item -ItemType Directory -Path (Join-Path $home4 '.codex')).FullName 'config.toml'), "model = `"x`"`n")
+          $out = & powershell -NoProfile -ExecutionPolicy Bypass -File clients\kit\Setup-MyAI.ps1 -HomeDir $home4 -NoPause -WorkspaceType business | Out-String
+          if ($out -notmatch 'Codex now works only inside') { Write-Host $out; throw 'The setup did not add the boundary' }
+          $ws = Join-Path $home4 'My AI Workspace'
+          $runner = Join-Path $home4 '.codex\hooks\client-guard.ps1'
+          $settings = Get-Content -Raw (Join-Path $home4 '.codex\hooks.json') | ConvertFrom-Json
+          if ($settings.hooks.PreToolUse[0].hooks[0].command -ne "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$runner`" pre") { throw 'hooks.json does not run the installed guard' }
+          $config = [IO.File]::ReadAllText((Join-Path $home4 '.codex\config.toml'))
+          if ($config -notmatch '(?s)^# >>> GemsForge kit: boundary choice.*default_permissions = "gemsforge-workspace".*model = "x".*":root" = "deny"') { Write-Host $config; throw 'config.toml does not hold the boundary around her own line' }
+          if (-not $config.Contains('"' + $ws.Replace('\', '\\') + '" = "write"')) { Write-Host $config; throw 'The workspace is not the writable folder' }
+          $again = & powershell -NoProfile -ExecutionPolicy Bypass -File clients\kit\Setup-MyAI.ps1 -HomeDir $home4 -NoPause | Out-String
+          if ($again -match 'Added:|Updated|Made folder') { Write-Host $again; throw 'A second run changed something' }
+          foreach ($f in $fixture.workspace.folders) { New-Item -ItemType Directory -Force -Path (Join-Path $ws $f) | Out-Null }
+          foreach ($f in $fixture.workspace.files) { [IO.File]::WriteAllText((Join-Path $ws $f), "synthetic`n") }
+          $reasons = @{ delete = @($rules.patchDelete.reason) + @(($rules.shell + $rules.tools) | Where-Object { $_.kind -eq 'delete' } | ForEach-Object { $_.reason }); send = @(($rules.shell + $rules.tools) | Where-Object { $_.kind -eq 'send' } | ForEach-Object { $_.reason }); notNamed = @($rules.clients.notNamed); copyOut = @($rules.clients.copyOut); search = @($rules.clients.search) }
+          $env:GEMSFORGE_GUARD_HOME = $home4
+          $bad = 0
+          foreach ($c in $fixture.cases) {
+            $session = 'none'; if ($c.session) { $session = $c.session }
+            $mode = 'pre'; if ($c.mode) { $mode = $c.mode }
+            $json = (ConvertTo-Json $c.event -Depth 6 -Compress).Replace('{ws}', $ws.Replace('\', '/'))
+            $event = $json | ConvertFrom-Json
+            $event | Add-Member -NotePropertyName session_id -NotePropertyValue $session
+            $answer = (ConvertTo-Json $event -Depth 6 -Compress) | & powershell -NoProfile -ExecutionPolicy Bypass -File $runner $mode | Out-String
+            $got = 'allow'
+            if ($answer.Trim()) {
+              $reason = ($answer | ConvertFrom-Json).hookSpecificOutput.permissionDecisionReason
+              $got = "unknown: $reason"
+              foreach ($k in $reasons.Keys) { if ($reasons[$k] -contains $reason) { $got = $k } }
+            }
+            if ($got -ne $c.expect) { Write-Host "FAIL $($c.name): expected $($c.expect), got $got"; $bad++ } else { Write-Host "ok   $($c.name)" }
+          }
+          Remove-Item Env:GEMSFORGE_GUARD_HOME
+          if ($bad) { throw "$bad guard cases disagree with client-guard.js" }
+          $broken = 'not json' | & powershell -NoProfile -ExecutionPolicy Bypass -File $runner pre | Out-String
+          if ($broken.Trim()) { throw 'A broken event printed something' }
+          Write-Host 'OK: the Windows guard agrees with every case, and the setup installs the guard and the boundary'
+          exit 0
       - name: Click through the wizard and take screenshots
         shell: pwsh
         run: |

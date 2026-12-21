@@ -23,6 +23,11 @@
 #     (~/.codex), so Codex follows them in every chat.
 #   - "How my AI helper is set up" in the workspace: where everything lives
 #     and how to check or re-run the setup. Codex answers from it.
+#   - The guard (PLAT-246) in ~/.codex/hooks, run from hooks.json before every
+#     action: it stops a delete, a send or a client's file you didn't name. And
+#     the boundary: two marked blocks in Codex's config.toml so Codex works only
+#     in the workspace. A config.toml that already chooses its own sandbox or
+#     permissions is left alone.
 #   - Your 9 job skills in ~/.agents/skills, where Codex finds them. Skills
 #     you made yourself (folders that start with "my-") are left alone.
 #   - A starter project in My AI Workspace/Projects (added only when missing).
@@ -178,6 +183,58 @@ copy_kit_file() {
     note "Added: $2"
   fi
   cp "$1" "$2" || fail "Couldn't copy $1."
+}
+
+# Writes text as a kit file, the same way as copy_kit_file (skip when the same,
+# else back up the old copy). Used for the files the setup fills in itself.
+copy_kit_text() {
+  mkdir -p "$(dirname "$2")" || fail "Couldn't make the folder $(dirname "$2")."
+  if [ -e "$2" ]; then
+    if printf '%s' "$1" | cmp -s - "$2"; then note "Already up to date: $2"; return 0; fi
+    cp "$2" "$2.backup-$STAMP" || fail "Couldn't keep a backup of $2."
+    note "Updated (old copy kept as backup): $2"
+  else
+    note "Added: $2"
+  fi
+  printf '%s' "$1" > "$2" || fail "Couldn't write $2."
+}
+
+# A string as it goes inside JSON (and TOML) quotes.
+json_text() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
+
+# The boundary (PLAT-246) in Codex's settings file, config.toml. The kit's two
+# marked blocks from boundary.toml are put back at the top and the end; every
+# other line stays as it was. A file that already chooses its own sandbox or
+# permissions is left alone. Sets BOUNDARY to "own" or "set".
+set_boundary() {
+  local config="$1" place top bottom rest new
+  place="$(json_text "$2")"
+  top="$(awk '/^---$/{exit} {print}' "$KIT_DIR/hooks/boundary.toml")"
+  bottom="$(awk 'f{print} /^---$/{f=1}' "$KIT_DIR/hooks/boundary.toml")"
+  bottom="${bottom//__WORKSPACE__/$place}"
+  rest=""
+  if [ -f "$config" ]; then
+    rest="$(awk '
+      /^# >>> GemsForge kit: boundary (choice|profile)/ { skip = 1; next }
+      skip && /^# <<< GemsForge kit: boundary (choice|profile)/ { skip = 0; next }
+      !skip { print }' "$config")"
+  fi
+  if printf '%s\n' "$rest" | grep -Eq '^[[:space:]]*(default_permissions|sandbox_mode)[[:space:]]*=|^[[:space:]]*\[(permissions\.gemsforge-workspace|sandbox_workspace_write)'; then
+    BOUNDARY=own
+    return 0
+  fi
+  # Leading and trailing blank lines go, as in the Windows setup.
+  rest="$(printf '%s\n' "$rest" | awk 'NF{f=1} f' | awk '{a[NR]=$0} END{n=NR; while(n>0 && a[n]=="") n--; for(i=1;i<=n;i++) print a[i]}')"
+  new="$top
+"
+  [ -n "$rest" ] && new="$new
+$rest
+"
+  new="$new
+$bottom
+"
+  copy_kit_text "$new" "$config"
+  BOUNDARY=set
 }
 
 # True when a folder holds one of the kit's own files, which is how the setup
@@ -511,9 +568,32 @@ copy_kit_file "$KIT_DIR/$SETUP_GUIDE" "$WORKSPACE/$SETUP_GUIDE"
 # The filing map Codex reads before it files anything. Kit-owned too.
 FILING_MAP="My filing system.md"
 copy_kit_file "$KIT_DIR/$FILING_MAP" "$WORKSPACE/$FILING_MAP"
-show_done "Codex has your rules."
+# The guard hook (PLAT-246): the kit's own files, so a newer kit replaces
+# them and keeps the old copies as backups. Codex runs it before every action
+# and stops a delete, a send or an unnamed client's file.
+HOOK_DIR="$HOME_DIR/.codex/hooks"
+for name in client-guard.js client-guard-rules.json; do copy_kit_file "$KIT_DIR/hooks/$name" "$HOOK_DIR/$name"; done
+QUOTED_DIR="$(printf '%s' "$HOOK_DIR" | sed "s/'/'\\\\''/g")"
+RUNNER="$(json_text "/usr/bin/osascript -l JavaScript '$QUOTED_DIR/client-guard.js'")"
+HOOKS_JSON="$(cat "$KIT_DIR/hooks/hooks.template.json")"
+HOOKS_JSON="${HOOKS_JSON//__PRE__/$RUNNER pre}"
+HOOKS_JSON="${HOOKS_JSON//__PROMPT__/$RUNNER prompt}"
+copy_kit_text "$HOOKS_JSON
+" "$HOME_DIR/.codex/hooks.json"
+# The boundary (PLAT-246): Codex works only in the workspace, whichever folder
+# is open. Kept in two marked blocks of Codex's settings file; the rest of the
+# file is left as it is. A file that already picks its own is left alone.
+set_boundary "$HOME_DIR/.codex/config.toml" "$WORKSPACE"
+show_done "Codex has your rules, its guard and its boundary."
 echo "  In every chat it will use plain words, ask before it changes or sends anything,"
-echo "  and keep your private things private."
+echo "  and keep your private things private. The guard stops a delete, a send or a"
+echo "  client's file you didn't name, even if Codex forgets a rule."
+if [ "$BOUNDARY" = own ]; then
+  echo "  Your Codex settings already choose how far Codex can reach, so I left them as they are. Ask GemsForge if you want the kit's boundary."
+  note "Boundary not added: your Codex settings (config.toml) already choose their own."
+else
+  echo "  Codex now works only inside $WORKSPACE, even if you open the folder above it."
+fi
 
 # Step 4: skills. Only the kit's own skill folders are copied, file by file.
 # A skill you made yourself lives in the same place in a folder that starts with
@@ -566,6 +646,7 @@ show_step 6 "Try it"
 echo "1. Open the ChatGPT app and choose Codex."
 echo "2. Open your workspace folder itself as the project, not the folder above it: $WORKSPACE"
 echo "3. Under the message box, choose 'Ask for approval' so Codex checks with you before it changes anything."
+echo "   The first time, Codex asks you to review the GemsForge guard: choose 'Review hooks' (or Settings, then Hooks) and trust it."
 echo "4. Send your first message: \"Check my setup\". Codex only looks and tells you what it found."
 echo "5. Then try one of these:"
 echo '   - "Help me make a checklist of my tax documents for this year."'

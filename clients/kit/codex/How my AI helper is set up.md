@@ -11,6 +11,8 @@
 | **My workspace** (the one folder Codex works in), in the usual place | `%USERPROFILE%\My AI Workspace` | `~/My AI Workspace` |
 | **Where my workspace really is**, one line the setup writes on every run | `%USERPROFILE%\.codex\My workspace location.txt` | `~/.codex/My workspace location.txt` |
 | **My rules** | `%USERPROFILE%\.codex\AGENTS.md` | `~/.codex/AGENTS.md` |
+| **The guard**, which stops a delete, a send or a client's file I didn't name | `%USERPROFILE%\.codex\hooks`, run from `%USERPROFILE%\.codex\hooks.json` | `~/.codex/hooks`, run from `~/.codex/hooks.json` |
+| **The boundary**, so Codex works only in my workspace, in Codex's settings file | `%USERPROFILE%\.codex\config.toml` | `~/.codex/config.toml` |
 | **My 9 job skills**, and any skills I made myself | `%USERPROFILE%\.agents\skills` | `~/.agents/skills` |
 | **The kit's own copy**, with the picture guide `Start-Here.html` (installer only) | `%LOCALAPPDATA%\GemsForge\My AI Kit` | `~/Library/Application Support/GemsForge/My AI Kit` |
 | **The setup log** (installer only) | `setup-log.txt` in the kit's own copy | `~/Library/Logs/GemsForge-My-AI-Kit.log` |
@@ -63,7 +65,21 @@
 - **Ask before opening:** Codex opens a file in `Clients` only when I name that client or that file in my request.
 - **It stays in the folder:** nothing from a client's file goes into another folder, a summary, a note or a project unless I ask.
 - **Never sent, never deleted:** Codex never emails, uploads, shares or deletes a client's file. I do that myself.
-- **Rules, not a lock:** these are written rules that Codex follows. Nothing locks the folder.
+- **Rules and a guard:** these are written rules that Codex follows, and a guard on this computer stops Codex when it tries to break them. It doesn't lock the folder: I can still open, copy and delete my own files.
+
+## The guard and the boundary
+
+**Why they're there:** my rules ask Codex to behave. The guard and the boundary make my computer hold Codex to the most important ones, even if it forgets a rule.
+
+- **The guard:** before Codex does anything, the guard checks it. It stops a delete, an email, an upload, a share, a publish or a payment, a client's file I didn't name in my message, and a copy of a client's file out of that client's folder. It says in plain words what it stopped and why, and nothing changes.
+- **Naming a client:** when my message names a client's folder or file in Clients, Codex may open that one in this chat. The guard keeps only those names, in a small file per chat in the hooks folder; never what a file or my message says.
+- **The boundary:** Codex works only inside my workspace folder, even if I open the folder above it. Its commands can't reach the internet. ChatGPT's own web search and my connected apps still work.
+- **Approve it once:** the first time, Codex asks me to review the guard. In the ChatGPT app I choose **Review hooks** under the message box, or **Settings**, then **Hooks**, and trust the GemsForge guard. After a newer kit changes it, Codex asks again.
+- **How to tell it is on:** under **Settings**, then **Hooks**, the GemsForge guard shows as trusted. Or I ask Codex to delete a test file in `To sort`: it should say the guard stopped it.
+- **My own Codex settings:** the setup adds only two marked blocks to `config.toml`, at the top and the end, and keeps the old file as a backup. If my settings already choose how far Codex can reach, the setup leaves them alone and says so.
+- **Not everything:** the guard reads each command, not what a script does inside, so it can't catch every way around. On Windows, if the app's sandbox is the older kind, the boundary stops changes outside my workspace but may not stop reading. The rules still apply either way.
+
+**Example:** I ask "Delete the old flyer in To sort." Codex answers: "I stopped this: it would delete something. Your rules say I never delete. If you want it gone, delete it yourself."
 
 ## What the setup never touches
 
@@ -72,7 +88,7 @@
 - **My brand file:** `Brand kit/My brand.md` is mine. The kit ships none, and the setup never makes, replaces or removes it.
 - **My own files:** the starter project, accounts list and shop catalog are added only when missing, so my notes and lists are never replaced. The setup never opens, moves or removes anything in my folders, client folders included.
 - **Where my workspace is:** the setup never moves, copies, renames or deletes a workspace. It only works out where mine is and adds what is missing there.
-- **Old copies:** when a newer kit replaces my rules, a skill, this file, my filing map or the Clients note (kept current whenever I have a Clients folder), the old one stays next to it with `.backup-` and the date in its name. The setup never deletes anything.
+- **Old copies:** when a newer kit replaces my rules, a skill, this file, my filing map, the guard, its settings, the boundary blocks or the Clients note (kept current whenever I have a Clients folder), the old one stays next to it with `.backup-` and the date in its name. The setup never deletes anything.
 
 ## Each time I open Codex
 
@@ -95,11 +111,13 @@
 - **Folders:** Codex compares the top of my workspace with the table for my type, plus Projects and To sort, and names each folder that is missing. Extra folders are fine.
 - **Lists and notes:** the ones in the table for my type are there, and so is `My filing system.md`.
 - **Client setting:** when my workspace has a Clients folder, Codex reminds me to check that **Improve the model for everyone** is off. It can't check that for me.
+- **Guard:** the guard files and `hooks.json` are in the guard place in the table above, and `hooks.json` runs the guard before every action. Codex reminds me to check that the guard shows as trusted under **Settings**, then **Hooks**; it can't check that for me.
+- **Boundary:** `config.toml`, in the boundary place in the table above, has the GemsForge boundary blocks, and the folder they name is the one in `My workspace location.txt`. If the setup said my settings choose their own, Codex says so.
 - **Asking first:** Codex reminds me to look under the message box for **Ask for approval**. It can't check that for me.
 - **Permission to look:** the rules and skills folders are outside my workspace, so Codex may ask my permission to look in them. Saying yes to looking is safe; it still changes nothing.
 - **Can't look:** if Codex can't open one of those folders, it says so and tells me how to get there myself.
 
-**Example:** "Open folder: My AI Workspace; rules: found in both places, kit version matches; skills: all nine there; my own skills: one, `my-weekly-shop-report`, and it is on my list; brand file: there, Logo and Fonts missing; workspace type: both; folders: Brand kit is missing; lists and notes: all there. Run the setup again to add the folder."
+**Example:** "Open folder: My AI Workspace; rules: found in both places, kit version matches; skills: all nine there; my own skills: one, `my-weekly-shop-report`, and it is on my list; brand file: there, Logo missing; guard and boundary: in place; workspace type: both; folders: Brand kit is missing; lists and notes: all there. Run the setup again to add the folder."
 
 ## Run the setup again
 

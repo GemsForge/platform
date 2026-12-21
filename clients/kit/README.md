@@ -42,7 +42,7 @@ flowchart LR
 3. **Run the setup:** double-click `Start Setup (Windows)` in the kit folder. A GemsForge window with the logo opens; pick personal, business or both and press **Start setup**. It runs the 6 steps, makes a starter project in `My AI Workspace\Projects`, and ends with buttons to open your workspace, ChatGPT and the walkthrough page (`Start-Here.html`). If Windows says scripts are blocked, see "If something goes wrong" below.
    - **Classic setup:** if the window can't open, the same setup opens in a PowerShell window instead; press Enter after each step. You can also start it yourself: right-click `Setup-MyAI.ps1` and choose **Run with PowerShell**.
 4. **Open your workspace:** in Codex, open the folder **My AI Workspace** in your user folder (or where it is now, if it was moved). Open that folder itself, not the folder above it: Codex may work in everything in the folder you open.
-5. **Turn on asking first:** under the message box, choose **Ask for approval**, so Codex checks with you before it changes anything. Look to confirm it; Codex can't check this for you.
+5. **Turn on asking first:** under the message box, choose **Ask for approval**, so Codex checks with you before it changes anything. Look to confirm it; Codex can't check this for you. The first time, Codex also asks you to review the GemsForge guard: choose **Review hooks** under the message box (or **Settings**, then **Hooks**) and trust it.
 6. **Send your first message:** type "Check my setup". Codex only looks, and tells you what it found. The walkthrough (`Start-Here.html`) shows what a good answer looks like and the rest of the setup steps.
 
 ## On a Mac
@@ -67,10 +67,12 @@ flowchart LR
 | `My AI Workspace\How my AI helper is set up.md` | **Your setup facts:** where everything lives, how to check your setup and how to run it again. Ask Codex "Check my setup" or "Where are my rules?" |
 | `.codex\AGENTS.md` | **Your rules:** Codex follows them in every chat |
 | `.codex\My workspace location.txt` | **Where your workspace is:** one line with its full place, written on every run, so the next run and "Check my setup" know it |
+| `.codex\hooks` and `.codex\hooks.json` | **The guard:** Codex runs it before every action. It stops a delete, a send or a client's file you didn't name, and says why. Trust it once under **Settings**, then **Hooks** |
+| `.codex\config.toml` | **The boundary:** two marked blocks in Codex's settings file, so Codex works only in your workspace even if you open the folder above it. The rest of the file stays yours, and the old copy is kept as a backup |
 | `.agents\skills` | **Your 9 job skills:** Codex picks the right one for each request. Skills you make yourself live here too, in folders that start with `my-` |
 
 - **Which kit version do I have?** Ask Codex "Which kit version do I have?" The number is in the first lines of your rules (`AGENTS.md`). Tell GemsForge that number when you ask for help.
-- **Example:** Codex answers "Your kit is version 1.6.1", the number in `.codex\AGENTS.md`.
+- **Example:** Codex answers "Your kit is version 1.7.0", the number in `.codex\AGENTS.md`.
 
 **Already had rules?** If you had your own Codex rules file, the setup keeps it as `AGENTS.md.backup-<date>` next to the new one.
 
@@ -139,7 +141,7 @@ flowchart LR
 - **Ask before opening:** Codex opens a file in `Clients` only when I name that client or that file in my request.
 - **It stays in the folder:** nothing from a client's file goes into another folder, a summary, a note or a project unless I ask.
 - **Never sent, never deleted:** Codex never emails, uploads, shares or deletes a client's file. I do that myself.
-- **Rules, not a lock:** these are written rules that Codex follows. Nothing locks the folder.
+- **Rules and a guard:** these are written rules that Codex follows, and a guard on this computer stops Codex when it tries to break them. It doesn't lock the folder: I can still open, copy and delete my own files.
 
 **Example:** you ask "Open Sample Client's W-2 and list what's missing." Codex opens that one file in `Clients\Sample Client` and answers in the chat, without saving a summary anywhere.
 

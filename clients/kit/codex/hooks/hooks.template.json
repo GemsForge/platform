@@ -1,0 +1,11 @@
+{
+  "description": "GemsForge client kit: the guard. It stops a delete, a send or a client's file she didn't name. The setup keeps this file; see \"How my AI helper is set up\".",
+  "hooks": {
+    "PreToolUse": [
+      { "hooks": [ { "type": "command", "command": "__PRE__", "timeout": 15, "statusMessage": "Checking your safety rules" } ] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [ { "type": "command", "command": "__PROMPT__", "timeout": 15 } ] }
+    ]
+  }
+}

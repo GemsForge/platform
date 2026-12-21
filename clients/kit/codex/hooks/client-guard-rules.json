@@ -1,0 +1,62 @@
+{
+  "about": "The guard's rules. client-guard.ps1 (Windows) and client-guard.js (Mac) read this file and act the same way. Patterns are matched without regard to case, on the command or tool name only; the guard never opens, keeps or sends a file's contents. Keep every pattern to what both PowerShell and JavaScript regular expressions understand. A tool's name is matched by its action, the part after the last \"__\" (for example send_email in mcp__gmail__send_email).",
+  "shell": [
+    {
+      "kind": "delete",
+      "pattern": "(^|[\\s;|&(`{])(rm|rmdir|rd|del|erase|ri|unlink|shred|srm|trash|Remove-Item|Clear-RecycleBin)(\\.exe)?(\\s|$)",
+      "reason": "I stopped this: it would delete something. Your rules say I never delete. If you want it gone, delete it yourself."
+    },
+    {
+      "kind": "delete",
+      "pattern": "(\\[(System\\.)?IO\\.(File|Directory|FileInfo|DirectoryInfo)\\]::Delete|\\.Delete\\(|DeleteFile|FileSystem\\]::Delete|\\s-delete(\\s|$)|git\\s+clean)",
+      "reason": "I stopped this: it would delete something. Your rules say I never delete. If you want it gone, delete it yourself."
+    },
+    {
+      "kind": "send",
+      "pattern": "(Send-MailMessage|SmtpClient|System\\.Net\\.Mail|Outlook\\.Application|mailto:|(^|[\\s;|&(`])(mail|mailx|sendmail)(\\s|$))",
+      "reason": "I stopped this: it would send an email. Your rules say I draft it and you send it yourself."
+    },
+    {
+      "kind": "send",
+      "pattern": "(Invoke-WebRequest|Invoke-RestMethod|(^|[\\s;|&(`])(iwr|irm|curl|curl\\.exe|wget|http|https)\\b).*(\\s-Method\\s+['\"]?(Post|Put|Patch|Delete)|\\s-InFile\\s|\\s-Body\\s|\\s-Form\\s|\\s-(d|F|T)\\s|\\s--data|\\s--form|\\s--upload-file|\\s-X\\s*['\"]?(POST|PUT|PATCH|DELETE))",
+      "reason": "I stopped this: it would upload or send something over the internet. Your rules say nothing leaves your computer unless you send it yourself."
+    },
+    {
+      "kind": "send",
+      "pattern": "(UploadFile|UploadString|UploadData|Start-BitsTransfer[^;|]*-Upload|(^|[\\s;|&(`])(scp|sftp|ftp|rsync|rclone|azcopy|aws\\s+s3|gsutil)(\\.exe)?(\\s|$))",
+      "reason": "I stopped this: it would upload a file. Your rules say nothing leaves your computer unless you send it yourself."
+    },
+    {
+      "kind": "send",
+      "pattern": "(git\\s+push|(npm|pnpm|yarn)\\s+publish|gh\\s+(gist|release|repo)\\s+create|gh\\s+repo\\s+edit|dotnet\\s+nuget\\s+push)",
+      "reason": "I stopped this: it would publish or share something online. Your rules say you publish and share things yourself."
+    }
+  ],
+  "patchDelete": {
+    "pattern": "^\\*\\*\\* Delete File:",
+    "reason": "I stopped this: it would delete a file. Your rules say I never delete. If you want it gone, delete it yourself."
+  },
+  "tools": [
+    {
+      "kind": "delete",
+      "pattern": "^(delete|remove|trash|erase|destroy|purge)([_.-]|$)",
+      "reason": "I stopped this: it would delete something in a connected account. Your rules say I never delete. If you want it gone, delete it yourself."
+    },
+    {
+      "kind": "send",
+      "pattern": "^(send|upload|share|publish|post|pay|transfer|forward|reply|invite|checkout|purchase|buy|place_order)([_.-]|$)",
+      "reason": "I stopped this: it would send, share, publish or pay from a connected account. Your rules say I draft it and you do that part yourself."
+    }
+  ],
+  "clients": {
+    "folder": "Clients",
+    "alwaysAllowed": [
+      "Read me first.md"
+    ],
+    "copyVerbs": "(^|[\\s;|&(`])(Copy-Item|cpi|copy|cp|xcopy|robocopy|Move-Item|mi|move|mv|Compress-Archive|tar|zip|ditto|Set-Content|Add-Content|Out-File|Tee-Object|Export-Csv)(\\.exe)?(\\s|$)|>",
+    "searchVerbs": "(^|[\\s;|&(`])(Select-String|sls|grep|egrep|rg|findstr|ag|ack)(\\.exe)?(\\s|$)",
+    "notNamed": "I stopped this: it would open a client's file you didn't name. Your rules say I open a file in Clients only when you name that client or that file. Tell me which client or file you mean.",
+    "copyOut": "I stopped this: it would copy a client's file out of that client's folder. Your rules say a client's file stays in its folder. Copy it yourself if you need to.",
+    "search": "I stopped this: it would search inside your Clients folder. Your rules say I open a client's files only when you name that client. Name the client, or tell me which other folder to search."
+  }
+}

@@ -1,0 +1,19 @@
+# >>> GemsForge kit: boundary choice. The setup keeps these lines; see "How my AI helper is set up".
+default_permissions = "gemsforge-workspace"
+# <<< GemsForge kit: boundary choice
+---
+# >>> GemsForge kit: boundary profile. Codex works only in your workspace folder, whichever folder is open.
+[permissions.gemsforge-workspace]
+description = "Works only in your workspace folder"
+
+[permissions.gemsforge-workspace.filesystem]
+":root" = "deny"
+":minimal" = "read"
+":tmpdir" = "write"
+"__WORKSPACE__" = "write"
+"~/.codex" = "read"
+"~/.agents/skills" = "write"
+
+[permissions.gemsforge-workspace.network]
+enabled = false
+# <<< GemsForge kit: boundary profile

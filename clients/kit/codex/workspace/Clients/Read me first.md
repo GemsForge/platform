@@ -20,7 +20,7 @@
 
 - **One folder per client:** made when the first file for that client arrives, named the way I name the client.
 - **Date first:** the year, month and day, then what it is.
-- **Rules, not a lock:** these are written rules that Codex follows. Nothing locks the folder.
+- **Rules and a guard:** these are written rules that Codex follows, and a guard on this computer stops Codex when it tries to break them. It doesn't lock the folder: I can still open, copy and delete my own files.
 - **Only what I need:** I keep only the files I'm working on here, and remove a client's files myself when the work is done.
 
 **Example:** `Clients/Sample Client/2026-02-10 W-2.pdf`. I ask "Open Sample Client's W-2 and list what's missing for their return." Codex opens that one file and answers in the chat.

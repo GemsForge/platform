@@ -25,6 +25,11 @@
       (%USERPROFILE%\.codex), so Codex follows them in every chat.
     - "How my AI helper is set up" in the workspace: where everything lives
       and how to check or re-run the setup. Codex answers from it.
+    - The guard (PLAT-246) in %USERPROFILE%\.codex\hooks, run from hooks.json
+      before every action: it stops a delete, a send or a client's file you
+      didn't name. And the boundary: two marked blocks in Codex's config.toml so
+      Codex works only in the workspace. A config.toml that already chooses its
+      own sandbox or permissions is left alone.
     - Your 9 job skills in %USERPROFILE%\.agents\skills, where Codex finds them.
       Skills you made yourself (folders that start with "my-") are left alone.
 
@@ -126,6 +131,10 @@ $LookLimit = 4000
 if ("$env:GEMSFORGE_LOOK_LIMIT" -match '^[0-9]+$') { $LookLimit = [int]$env:GEMSFORGE_LOOK_LIMIT }
 $StoreUrl = 'https://get.microsoft.com/installer/download/9PLM9XGG6VKS?cid=website_cta_psi'
 $Summary = New-Object System.Collections.Generic.List[string]
+# The guard hook's files, copied to the hooks folder in Codex's home folder,
+# and the hook settings that run it (PLAT-246).
+$HookFiles = @('client-guard.ps1', 'client-guard-rules.json')
+$HooksTemplate = [IO.File]::ReadAllText((Join-Path (Join-Path $KitDir 'hooks') 'hooks.template.json'))
 
 # Prints a step heading in plain words.
 function Show-Step([int]$Number, [string]$Title) {
@@ -169,6 +178,46 @@ function Copy-KitFile([string]$From, [string]$To) {
     $Summary.Add("Added: $To")
   }
   Copy-Item -LiteralPath $From -Destination $To -Force
+}
+
+# Writes text as a kit file, the same way as Copy-KitFile (skip when the same,
+# else back up the old copy). Used for the files the setup fills in itself.
+function Copy-KitText([string]$Text, [string]$To) {
+  $dir = Split-Path -Parent $To
+  if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+  $utf8 = New-Object Text.UTF8Encoding $false
+  if (Test-Path -LiteralPath $To) {
+    if ([IO.File]::ReadAllText($To) -ceq $Text) { $Summary.Add("Already up to date: $To"); return }
+    Copy-Item -LiteralPath $To -Destination ("{0}.backup-{1}" -f $To, $Stamp)
+    $Summary.Add("Updated (old copy kept as backup): $To")
+  } else {
+    $Summary.Add("Added: $To")
+  }
+  [IO.File]::WriteAllText($To, $Text, $utf8)
+}
+
+# A string as it goes inside JSON quotes.
+function ConvertTo-JsonText([string]$Text) { return $Text.Replace('\', '\\').Replace('"', '\"') }
+
+# The boundary (PLAT-246) in Codex's settings file, config.toml. The kit's two
+# marked blocks from boundary.toml are put back at the top and the end; every
+# other line stays as it was. A file that already chooses its own sandbox or
+# permissions is left alone: returns 'own'. Otherwise 'set'.
+function Set-Boundary([string]$ConfigFile, [string]$WorkspacePath) {
+  $parts = [IO.File]::ReadAllText((Join-Path (Join-Path $KitDir 'hooks') 'boundary.toml')) -split "(?m)^---\r?\n"
+  $place = $WorkspacePath.Replace('\', '\\').Replace('"', '\"')
+  $top = $parts[0].Replace("`r", '')
+  $bottom = $parts[1].Replace("`r", '').Replace('__WORKSPACE__', $place)
+  $old = ''
+  if (Test-Path -LiteralPath $ConfigFile -PathType Leaf) { $old = [IO.File]::ReadAllText($ConfigFile) }
+  $rest = [regex]::Replace($old, '(?ms)^# >>> GemsForge kit: (boundary choice|boundary profile)\b.*?^# <<< GemsForge kit: \1[^\n]*(\n|$)', '')
+  if ($rest -match '(?m)^\s*(default_permissions|sandbox_mode)\s*=' -or $rest -match '(?m)^\s*\[(permissions\.gemsforge-workspace|sandbox_workspace_write)') { return 'own' }
+  $rest = $rest.Trim("`r", "`n")
+  $new = $top
+  if ($rest) { $new += "`n$rest`n" }
+  $new += "`n$bottom"
+  Copy-KitText $new $ConfigFile
+  return 'set'
 }
 
 # True when a folder holds one of the kit's own files. Names only; no file is opened.
@@ -599,9 +648,28 @@ Copy-KitFile (Join-Path $KitDir $SetupGuide) (Join-Path $Workspace $SetupGuide)
 # The filing map Codex reads before it files anything. Kit-owned too.
 $FilingMap = 'My filing system.md'
 Copy-KitFile (Join-Path $KitDir $FilingMap) (Join-Path $Workspace $FilingMap)
-Show-Done 'Codex has your rules.'
+# The guard hook (PLAT-246): the kit's own files, so a newer kit replaces
+# them and keeps the old copies as backups. Codex runs it before every action
+# and stops a delete, a send or an unnamed client's file.
+$HookDir = Join-Path $CodexHome 'hooks'
+foreach ($name in $HookFiles) { Copy-KitFile (Join-Path (Join-Path $KitDir 'hooks') $name) (Join-Path $HookDir $name) }
+$runner = Join-Path $HookDir 'client-guard.ps1'
+$hooksJson = $HooksTemplate.Replace('__PRE__', (ConvertTo-JsonText "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$runner`" pre")).Replace('__PROMPT__', (ConvertTo-JsonText "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$runner`" prompt"))
+Copy-KitText $hooksJson (Join-Path $CodexHome 'hooks.json')
+# The boundary (PLAT-246): Codex works only in the workspace, whichever folder
+# is open. Kept in two marked blocks of Codex's settings file; the rest of the
+# file is left as it is. A file that already picks its own is left alone.
+$Boundary = Set-Boundary (Join-Path $CodexHome 'config.toml') $Workspace
+Show-Done 'Codex has your rules, its guard and its boundary.'
 Write-Host '  In every chat it will use plain words, ask before it changes or sends anything,'
-Write-Host '  and keep your private things private.'
+Write-Host '  and keep your private things private. The guard stops a delete, a send or a'
+Write-Host "  client's file you didn't name, even if Codex forgets a rule."
+if ($Boundary -eq 'own') {
+  Write-Host "  Your Codex settings already choose how far Codex can reach, so I left them as they are. Ask GemsForge if you want the kit's boundary."
+  $Summary.Add('Boundary not added: your Codex settings (config.toml) already choose their own.')
+} else {
+  Write-Host "  Codex now works only inside $Workspace, even if you open the folder above it."
+}
 Wait-Next
 
 # Step 4: skills. Only the kit's own skill folders are copied, file by file.
@@ -656,6 +724,7 @@ Show-Step 6 'Try it'
 Write-Host '1. Open the ChatGPT app and choose Codex.'
 Write-Host "2. Open your workspace folder itself as the project, not the folder above it: $Workspace"
 Write-Host "3. Under the message box, choose 'Ask for approval' so Codex checks with you before it changes anything."
+Write-Host "   The first time, Codex asks you to review the GemsForge guard: choose 'Review hooks' (or Settings, then Hooks) and trust it."
 Write-Host '4. Send your first message: "Check my setup". Codex only looks and tells you what it found.'
 Write-Host '5. Then try one of these:'
 Write-Host '   - "Help me make a checklist of my tax documents for this year."'
