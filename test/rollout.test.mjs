@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { apply } from "../scripts/install.mjs";
-import { branchName, failureDetail, prBody, readTargets, rolloutRepo, title } from "../scripts/rollout.mjs";
+import { branchName, failureDetail, planOwners, prBody, readTargets, rolloutAll, rolloutRepo, title, tokenFor } from "../scripts/rollout.mjs";
 
 /** A fake GitHub: each checkout is a fresh folder, optionally pre-installed so it is current. */
 function fakeHost({ open = [], current = false, fail, ignored = false } = {}) {
@@ -37,6 +37,8 @@ test("every target is an owner/repo name, listed once", () => {
   const targets = readTargets();
   assert.ok(targets.includes("GemsForge/aura-logbook-api"));
   assert.ok(!targets.includes("GemsForge/platform"));
+  assert.ok(targets.includes("GemsForge-LLC/apps-script"));
+  assert.ok(targets.includes("GemsForge-LLC/tax-client-platform"));
 });
 
 test("a repository behind the rules gets a story and a PR into staging", () => {
@@ -131,4 +133,47 @@ test("labels the install story and PR chore, and a label failure doesn't stop th
   assert.ok(!dry.calls.some((c) => c[0] === "label"));
   const failing = fakeHost({ fail: "label" });
   assert.equal(rolloutRepo("GemsForge/x", { version: "v1.2.3", host: failing }).status, "opened");
+});
+
+test("each owner gets its own token, and GemsForge-LLC never borrows the GemsForge one (#266)", () => {
+  const env = { RULES_ROLLOUT_TOKEN: "gf-token", RULES_ROLLOUT_TOKEN_GEMSFORGE_LLC: "llc-token" };
+  assert.deepEqual(tokenFor("GemsForge", env), { token: "gf-token", name: "RULES_ROLLOUT_TOKEN" });
+  assert.deepEqual(tokenFor("GemsForge-LLC", env), { token: "llc-token", name: "RULES_ROLLOUT_TOKEN_GEMSFORGE_LLC" });
+  assert.deepEqual(tokenFor("GemsForge-LLC", { RULES_ROLLOUT_TOKEN: "gf-token" }), { token: "", name: "RULES_ROLLOUT_TOKEN_GEMSFORGE_LLC" });
+  assert.deepEqual(tokenFor("GemsForge-LLC", { GH_TOKEN: "local" }), { token: "", name: "RULES_ROLLOUT_TOKEN_GEMSFORGE_LLC" });
+  assert.deepEqual(tokenFor("GemsForge", { GH_TOKEN: "local" }), { token: "local", name: "GH_TOKEN" });
+  assert.deepEqual(tokenFor("GemsForge", {}), { token: "", name: "RULES_ROLLOUT_TOKEN" });
+  assert.deepEqual(tokenFor("GemsForge", { RULES_ROLLOUT_TOKEN: "", RULES_ROLLOUT_TOKEN_GEMSFORGE: "own" }).token, "own");
+  const plan = planOwners(["GemsForge/a", "GemsForge-LLC/b", "GemsForge/c"], env);
+  assert.deepEqual(plan.map((o) => [o.owner, o.repos, o.token]), [["GemsForge", ["GemsForge/a", "GemsForge/c"], "gf-token"], ["GemsForge-LLC", ["GemsForge-LLC/b"], "llc-token"]]);
+});
+
+test("rolloutAll uses each owner's token for its repositories, in target order (#266)", () => {
+  const used = [];
+  const hostFor = (token) => {
+    const host = fakeHost();
+    return { ...host, createPr: (repo, pr) => (used.push([repo, token]), "https://github.com/GemsForge/x/pull/42") };
+  };
+  const env = { RULES_ROLLOUT_TOKEN: "gf-token", RULES_ROLLOUT_TOKEN_GEMSFORGE_LLC: "llc-token" };
+  const results = rolloutAll(["GemsForge/a", "GemsForge-LLC/b", "GemsForge/c"], { version: "v1.2.3", env, hostFor, warn: () => {} });
+  assert.deepEqual(results.map((r) => [r.repo, r.status]), [["GemsForge/a", "opened"], ["GemsForge-LLC/b", "opened"], ["GemsForge/c", "opened"]]);
+  assert.deepEqual(used, [["GemsForge/a", "gf-token"], ["GemsForge/c", "gf-token"], ["GemsForge-LLC/b", "llc-token"]]);
+});
+
+test("an owner with no token is skipped and reported while the others still roll out (#266)", () => {
+  const warnings = [];
+  const tokens = [];
+  const hostFor = (token) => (tokens.push(token), fakeHost());
+  const results = rolloutAll(["GemsForge/a", "GemsForge-LLC/apps-script", "GemsForge-LLC/tax-client-platform"], {
+    version: "v1.2.3",
+    env: { RULES_ROLLOUT_TOKEN: "gf-token" },
+    hostFor,
+    warn: (line) => warnings.push(line),
+  });
+  assert.deepEqual(results.map((r) => r.status), ["opened", "skipped", "skipped"]);
+  assert.match(results[1].detail, /no RULES_ROLLOUT_TOKEN_GEMSFORGE_LLC secret/);
+  assert.deepEqual(tokens, ["gf-token"]);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /^::warning::No RULES_ROLLOUT_TOKEN_GEMSFORGE_LLC secret.*GemsForge-LLC\/apps-script, GemsForge-LLC\/tax-client-platform/);
+  assert.ok(!results.some((r) => r.status === "failed"));
 });

@@ -7,17 +7,18 @@ The playbook for every GemsForge repository: how work is done, by people and by 
 | `agents/AGENTS-block.md` | The shared block every repository's `AGENTS.md` carries between `gemsforge:agents-block` markers |
 | `agents/roles/` | The two agent roles: Builder and Reviewer (the third role is the owner; `decisions/0004`) |
 | `agents/automations/` | Shared automations: the Scrum Master and the work recap |
-| `skills/` | Provider-neutral skills: `design-brief`, `refine-story`, `setup-repo-board`, `verify-ui` (screenshots, axe and a demo video), `gemsforge-visuals` (brand diagrams and visual assets), `workspace-doctor` (read-only audit of a computer by slot), `new-skill` (turns a repeated task into a skill), `session-wrap` (end-of-session recap, personal computer only), `keychain-tokens` (saves and applies API tokens through the macOS Keychain without showing them), `gemsforge-promo` (feature promo graphics; the source of the desktop upload) |
+| `skills/` | Provider-neutral skills: `design-brief`, `refine-story`, `setup-repo-board`, `verify-ui` (screenshots, axe and a demo video), `gemsforge-visuals` (brand diagrams and visual assets), `workspace-doctor` (read-only audit of a computer by slot), `new-skill` (turns a repeated task into a skill), `promote-database` (database changes DEV → FIT → PROD with a rehearsal, backup and preview), `apps-script-release` (script releases for any Google file through git and clasp, test copy first), `session-wrap` (end-of-session recap, personal computer only), `keychain-tokens` (saves, creates, applies, runs with and deletes API tokens through the macOS Keychain without showing them), `gemsforge-promo` (feature promo graphics; the source of the desktop upload) |
 | `templates/design/` | The design brief template and design prompt |
 | `templates/project/` | `STACK.md`, the tech stack profile a project fills before building |
-| `clients/kit/` | The client AI kit (#144): a client's own Codex rules, 7 job skills, the Windows setup script `Setup-MyAI.ps1` and its guide. Client-safe: no GemsForge-internal rules, no client details. Copied for a client, never installed by `install.mjs` |
+| `clients/kit/` | The client AI kit (#144): a client's own Codex rules, 9 job skills, a filing system for a personal, business or both workspace, the Windows and Mac setup scripts and installers, and its guide. Client-safe: no GemsForge-internal rules, no client details. Copied for a client, never installed by `install.mjs` |
+| `clients/plugin/` | The client plugin, "My AI Kit extras" (#245): skills a client adds in Codex after the kit, starting with `make-a-template`, and her guide to adding and updating it. Its marketplace file is `.agents/plugins/marketplace.json` at the top of this repository. Client-safe like the kit; a skill lives in the kit or here, never both |
 | `scripts/install.mjs` | The installer |
 | `scripts/workspace-sync.mjs` | Installs the skills at user level on a computer, by machine profile (#200) |
 | `profiles/` | Machine profiles: which skill layers each computer gets (`personal`, `work`) |
 | `scripts/hooks/guard.mjs` | The guard hook: stops a commit or push to `staging`, `master` or `main`, AI attribution in commits and PRs, committing secrets files, and deleting the home folder, Drive, tool folders or a repository as a whole, in Claude Code and Codex. workspace-sync installs it on every computer |
 | `scripts/hooks/rules-used.mjs` | The Claude Code hook that logs the role files, skills and standards an agent loads, and prints the `Rules used:` line (`decisions/0010`) |
 | `scripts/check-scannability.mjs` | Checks Markdown against `standards/scannability.md` (`node scripts/check-scannability.mjs <file.md>`) |
-| `standards/` | Definition of done, testing, accessibility, security, Git and release, Cloudflare site lifecycle, tech stack profile, AI workspace, scannability, project notebook |
+| `standards/` | Definition of done, testing, accessibility, security, Git and release, Cloudflare site lifecycle, tech stack profile, AI workspace, scannability, project notebook, and the [schema dictionary](standards/schemas/README.md) for named outputs such as a recap |
 | `decisions/` | Cross-project decision records |
 
 ## How a repository uses it
@@ -68,7 +69,7 @@ node scripts/workspace-sync.mjs                              # later runs read t
 - **Removed skills:** a managed copy whose source is gone shows as `retired`; `--prune` removes it.
 - **Skills a plugin already ships:** a skill whose front matter names its plugin copy (`metadata: plugin: gemsforge/email`) shows as `via plugin` for a tool that loads that plugin, and isn't written there. An older copy beside the plugin is a `duplicate of plugin`; `--prune` removes it.
 - **Desktop app plugins:** they count for `~/.claude/skills` too, so a terminal `claude` that doesn't load the app's plugins won't have those skills.
-- **GemsForge plugin skills for Codex (#222):** Codex doesn't read the gemsforge plugin, so sync copies the skills in `PLUGIN_SKILLS` (all `brand`) from a GemsForge/gemsforge-plugin checkout into `~/.agents/skills`. Claude Code keeps the plugin's copy.
+- **GemsForge plugin skills (#222, [decision 0017](decisions/0017-plugin-single-source.md)):** the gemsforge plugin is the single source for Claude and Codex. A tool with the plugin enabled keeps its copy (`via plugin`); an older synced copy is a `duplicate of plugin`, which `--prune` removes. A Codex without the plugin gets the `PLUGIN_SKILLS` (all `brand`) copied from a gemsforge-plugin checkout into `~/.agents/skills`.
 - **Plugin checkout:** `~/.gemsforge/gemsforge-plugin`, or `--plugin-root <folder>` once (checked, then saved in `~/.gemsforge/machine.json`). With no checkout, those skills are reported and their copies kept; the work profile prunes them. A skill folder holding a link is skipped.
 - **Guard hook:** every profile gets `scripts/hooks/guard.mjs` as `~/.gemsforge/hooks/guard.mjs`, run before shell calls by `~/.claude/settings.json` and `~/.codex/hooks.json`. Your other settings and hooks are kept. Codex runs it only while it matches the copy sync installed, and may ask you to approve the hook once.
 - **Boundary:** sync also adds the agent data boundary from `standards/security.md`: Claude Code ask rules for secret files and the guard on email and Drive sharing tools; in Codex a `gemsforge` sandbox profile and a publishing rules file. It replaces `sandbox_mode = "workspace-write"` in `~/.codex/config.toml` and says so. Any other mode, or none, is left alone and reported.
@@ -78,7 +79,19 @@ node scripts/workspace-sync.mjs                              # later runs read t
 
 ### Automatic rollout
 
-`scripts/rollout.mjs` (run by `.github/workflows/rollout-agent-rules.yml`) does the install above for every repository in `agents/rollout-targets.json`. It skips a repository that is already current or already has an open PR for this version, and lists each result in the run summary. It needs the `RULES_ROLLOUT_TOKEN` Actions secret: a fine-grained token with Contents, Issues and Pull requests write on every target repository. A fine-grained token covers one owner, so the targets are GemsForge repositories only; GemsForge-LLC repositories such as tax-client-platform are left out until a second token is supported. Without the secret the run stops and changes nothing. To add a repository, add it to the target list through a PR.
+**What it does:** `scripts/rollout.mjs` (run by `.github/workflows/rollout-agent-rules.yml`) does the install above for every repository in `agents/rollout-targets.json`. It skips a repository that is already current or already has an open PR for this version, and lists each result in the run summary.
+
+**Tokens:** a fine-grained token covers one owner, so each owner has its own Actions secret: a token with Contents, Issues and Pull requests write on that owner's target repositories.
+
+| Owner | Secret |
+|---|---|
+| GemsForge | `RULES_ROLLOUT_TOKEN` |
+| GemsForge-LLC (apps-script, tax-client-platform) | `RULES_ROLLOUT_TOKEN_GEMSFORGE_LLC` |
+
+- **Missing secret:** that owner's repositories show as `skipped` in the run summary, naming the secret to add; the other owners still roll out. With no secret at all, the run stops and changes nothing.
+- **New owner:** add `RULES_ROLLOUT_TOKEN_<OWNER>` (upper-case, other characters as `_`) as a secret and pass it in `.github/workflows/rollout-agent-rules.yml`.
+- **New repository:** add it to the target list through a PR, and give its owner's token access to it.
+- **Example:** with only `RULES_ROLLOUT_TOKEN` set, GemsForge/ui gets its install PR and GemsForge-LLC/apps-script shows `skipped` with `no RULES_ROLLOUT_TOKEN_GEMSFORGE_LLC secret`.
 
 ## How changes reach other repositories
 

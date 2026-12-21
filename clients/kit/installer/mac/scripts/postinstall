@@ -2,8 +2,13 @@
 # Runs after the Mac installer copies the kit to
 # ~/Library/Application Support/GemsForge/My AI Kit ($2 is that folder).
 # It runs the kit's own Setup-MyAI.sh, which makes "My AI Workspace" and adds
-# the rules and 8 skills. It never deletes anything. Output goes to
+# the rules and 9 skills. It never deletes anything. Output goes to
 # ~/Library/Logs/GemsForge-My-AI-Kit.log.
+# The setup finds the workspace itself, also when it was moved. When it finds
+# several workspaces, or none on a Mac that was set up before, it changes
+# nothing and ends with code 3, because it can't ask here. A click-through
+# install then opens "Start Setup (Mac)" from the kit's own copy, which asks;
+# a command-line install fails with the reason in the log.
 set -u
 KIT="${2:-}"
 [ -d "$KIT" ] || KIT="$HOME/Library/Application Support/GemsForge/My AI Kit"
@@ -29,6 +34,13 @@ mkdir -p "$(dirname "$LOG")"
 STATUS=$?
 [ -n "${RUN_AS[*]-}" ] && chown "$USER_NAME" "$LOG"
 
+if [ "$STATUS" -eq 3 ] && [ -z "${COMMAND_LINE_INSTALL:-}" ]; then
+  echo "The setup needs to ask which workspace to use; opening Start Setup (Mac)." >> "$LOG"
+  # The guide first, so the setup's own window ends up in front.
+  ${RUN_AS[@]+"${RUN_AS[@]}"} /usr/bin/open "$KIT/Start-Here.html" || true
+  ${RUN_AS[@]+"${RUN_AS[@]}"} /usr/bin/open "$KIT/Start Setup (Mac).command" || true
+  exit 0
+fi
 if [ "$STATUS" -ne 0 ]; then
   echo "Setup failed; see $LOG" >&2
   exit "$STATUS"
