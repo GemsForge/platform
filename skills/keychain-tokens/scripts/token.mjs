@@ -563,7 +563,7 @@ export function githubOptions(t, opts, targets, now = new Date()) {
   for (const r of given) {
     if (r.owner && !sameOwner(r.owner, owner)) throw new TokenError(`--repo ${r.owner}/${r.name} isn't under ${owner}, the token's owner; a fine-grained token reaches one owner's repositories. Pass --owner ${r.owner}, or make one token per owner.`);
   }
-  const repos = [...new Set(given.map((r) => r.name))];
+  const repos = given.map((r) => r.name).filter((n, i, all) => all.findIndex((m) => m.toLowerCase() === n.toLowerCase()) === i);
   const permissions = new Map();
   for (const p of opts.permission) {
     const m = /^([a-z][a-z_]{1,49})=(read|write|admin)$/.exec(p);
@@ -850,10 +850,10 @@ export async function run(argv, { env = process.env, home = env.HOME || homedir(
     // only when it's under the token's owner. A secret is often stored in a repository the token never touches.
     const repos = g.classic ? [] : g.repos.length ? g.repos : [...new Set(targets.filter((x) => x.kind === "gh" && sameOwner(x.repo.split("/")[0], g.owner)).map((x) => x.repo.split("/")[1]))];
     const owners = [...new Set(targets.filter((x) => x.kind === "gh").map((x) => x.repo.split("/")[0]))];
-    if (!g.classic && owners.length > 1) out(`A fine-grained token reaches one owner's repositories (${g.owner}); the secrets still go to every target. Use --classic or one token per owner if it must reach ${owners.filter((o) => o !== g.owner).join(", ")} too.`);
+    if (!g.classic && owners.length > 1) out(`A fine-grained token reaches one owner's repositories (${g.owner}); the secrets still go to every target. Use --classic or one token per owner if it must reach ${owners.filter((o) => !sameOwner(o, g.owner)).join(", ")} too.`);
     out(`${opened ? "Opened" : "Open"} GitHub's new ${g.classic ? "classic " : ""}token page, pre-filled for ${t.name}: ${url}`);
     if (g.classic) out(`In the page: check the scopes (${g.scopes.join(", ")}), pick the expiry, click Generate token, then Copy.`);
-    else out(`In the page: under Repository access pick Only select repositories and choose ${repos.length ? repos.join(", ") : "the repositories the token must reach"}; ${g.permissions.length ? "check the permissions" : "add the permissions it needs"}, click Generate token (and again in the summary dialog), then Copy token.`);
+    else out(`In the page: under Repository access pick Only select repositories and choose ${repos.length ? `${repos.join(", ")}${g.owner ? ` (under ${g.owner})` : ""}` : "the repositories the token must reach"}; ${g.permissions.length ? "check the permissions" : "add the permissions it needs"}, click Generate token (and again in the summary dialog), then Copy token.`);
     out(`Waiting up to ${g.wait} minute${g.wait === 1 ? "" : "s"} for the token on the clipboard. It won't be shown.`);
     source = { value: await waitForGithubToken(env, g.wait), from: "clipboard" };
   } else {

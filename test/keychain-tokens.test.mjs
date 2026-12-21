@@ -685,7 +685,7 @@ test("new opens GitHub's pre-filled page, waits for a new GitHub token on the cl
   assert.equal(`${url.origin}${url.pathname}`, "https://github.com/settings/personal-access-tokens/new");
   assert.deepEqual(Object.fromEntries(url.searchParams), { name: "github/actions release", description: "Saved in the Keychain as github/actions release", target_name: "GemsForge", expires_in: "90", contents: "write", pull_requests: "read" });
   assert.match(r.out, /^Opened GitHub's new token page, pre-filled for github\/actions release: https:\/\/github\.com\/settings\/personal-access-tokens\/new\?/);
-  assert.match(r.out, /under Repository access pick Only select repositories and choose aura-logbook-api; check the permissions, click Generate token \(and again in the summary dialog\), then Copy token\./);
+  assert.match(r.out, /under Repository access pick Only select repositories and choose aura-logbook-api \(under GemsForge\); check the permissions, click Generate token \(and again in the summary dialog\), then Copy token\./);
   assert.match(r.out, /Saved github\/actions release in the Keychain[^\n]*\nCleared the clipboard\.\nSet GitHub secret RELEASE_TOKEN in GemsForge\/aura-logbook-api\./);
   assert.equal(s.keychain()["gemsforge-github|actions release"], GH_NEW);
   assert.equal(s.calls().find((c) => c.tool === "gh").stdin, GH_NEW);
@@ -750,8 +750,8 @@ test("new names the repositories the token must reach, not the one that stores t
     return { line: /^In the page: .*$/m.exec(r.out)?.[0] ?? "", url: new URL(/https:\S+/.exec(r.out)[0]) };
   };
   // The 21 Dec 2026 run: owner GemsForge-LLC, stored in GemsForge/platform, reaching two of GemsForge-LLC's repositories.
-  const llc = hint(["--owner", "GemsForge-LLC", "--repo", "apps-script", "--repo", "tax-client-platform", "--repo", "apps-script", "--to", "gh:GemsForge/platform:RULES_ROLLOUT_TOKEN_GEMSFORGE_LLC"]);
-  assert.match(llc.line, /choose apps-script, tax-client-platform; /);
+  const llc = hint(["--owner", "GemsForge-LLC", "--repo", "apps-script", "--repo", "tax-client-platform", "--repo", "Apps-Script", "--to", "gh:GemsForge/platform:RULES_ROLLOUT_TOKEN_GEMSFORGE_LLC"]);
+  assert.match(llc.line, /choose apps-script, tax-client-platform \(under GemsForge-LLC\); /);
   assert.doesNotMatch(llc.line, /(choose |, )platform[;,]/);
   assert.equal(llc.url.searchParams.get("target_name"), "GemsForge-LLC");
   // Without --repo, a gh: target under another owner isn't named.
@@ -759,10 +759,16 @@ test("new names the repositories the token must reach, not the one that stores t
   assert.match(other.line, /choose the repositories the token must reach; /);
   assert.doesNotMatch(other.line, /choose platform/);
   // Without --repo, a gh: target under the token's owner is named, whatever the case of the owner.
-  assert.match(hint(["--owner", "gemsforge-llc", "--to", "gh:GemsForge-LLC/apps-script:S", "--to", "gh:GemsForge/platform:S"]).line, /choose apps-script; /);
+  writeFileSync(seq, JSON.stringify([""]));
+  const mixed = s.cli(["new", "github/x", "--no-open", "--wait", "0.002", "--owner", "gemsforge-llc", "--to", "gh:GemsForge-LLC/apps-script:S", "--to", "gh:GemsForge/platform:S"], { extra });
+  assert.match(mixed.out, /choose apps-script \(under gemsforge-llc\); /);
+  // The warning names only the other owner, not the token's own in another case.
+  assert.match(mixed.out, /one token per owner if it must reach GemsForge too\./);
+  // A bare --repo takes the token's owner from the gh: target, and the hint says which owner that is.
+  assert.match(hint(["--repo", "apps-script", "--to", "gh:GemsForge/platform:S"]).line, /choose apps-script \(under GemsForge\); /);
   // owner/name sets the owner when --owner isn't given, and names only the repository.
   const qualified = hint(["--repo", "GemsForge-LLC/apps-script", "--to", "gh:GemsForge/platform:S"]);
-  assert.match(qualified.line, /choose apps-script; /);
+  assert.match(qualified.line, /choose apps-script \(under GemsForge-LLC\); /);
   assert.equal(qualified.url.searchParams.get("target_name"), "GemsForge-LLC");
   assert.ok(![...qualified.url.searchParams.keys()].includes("repo"), "repositories can't be pre-filled, so none go in the URL");
   assert.equal(s.keychain()["gemsforge-github|x"], undefined);
