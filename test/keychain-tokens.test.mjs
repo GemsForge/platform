@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkValue, day, parseEnvPair, parseName, parseTarget, redact, redactAll, redactedPipe, run, TokenError, writeEnvLine } from "../skills/keychain-tokens/scripts/token.mjs";
+import { checkValue, classicTokenUrl, day, githubOptions, GITHUB_TOKEN, parseEnvPair, parseName, parseTarget, redact, redactAll, redactedPipe, run, TokenError, writeEnvLine } from "../skills/keychain-tokens/scripts/token.mjs";
 import { skillLayer } from "../scripts/workspace-sync.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -249,9 +249,9 @@ test("without git, env: refuses rather than guessing the file is safe", () => {
   assert.ok(!existsSync(join(s.dir, "p", ".env")));
 });
 
-test("a corrupt index, --to on save, and a failed clipboard clear are each reported", () => {
+test("a corrupt index, --to on rotate, and a failed clipboard clear are each reported", () => {
   const s = setup();
-  assert.match(s.cli(["save", "github/x", "--from-clipboard", "--to", "lookup"]).err, /--to goes with apply/);
+  assert.match(s.cli(["rotate", "github/x", "--from-clipboard", "--to", "lookup"]).err, /--to goes with apply, save, create or new; after rotate, use --reapply/);
   const cleared = s.cli(["save", "github/x", "--from-clipboard"], { extra: { FAKE_FAIL: "pbcopy" } });
   assert.match(cleared.out, /Couldn't clear the clipboard/);
   mkdirSync(join(s.home, ".gemsforge"), { recursive: true });
@@ -541,7 +541,7 @@ test("create at Cloudflare looks up permission groups by name and scopes account
 
 test("create refuses GitHub and providers it doesn't know, and needs --using", async () => {
   const s = setup();
-  assert.match((await inProcess(s, ["create", "github/actions", "--using", "github/admin", "--yes"])).err, /GitHub has no API to create personal access tokens\. Make one at github\.com\/settings\/tokens/);
+  assert.match((await inProcess(s, ["create", "github/actions", "--using", "github/admin", "--yes"])).err, /GitHub has no API to create personal access tokens\. Run new "github\/<purpose>" --to gh:<owner\/repo>:<SECRET>/);
   assert.match((await inProcess(s, ["create", "openai/evals", "--using", "openai/admin", "--yes"])).err, /create can make keys at resend and cloudflare only\. Make the openai key in its dashboard/);
   assert.match((await inProcess(s, ["create", "resend/x", "--yes"])).err, /create needs --using/);
   assert.match((await inProcess(s, ["create", "resend/x", "--using", "resend/x", "--yes"])).err, /names the admin token that makes the key/);
@@ -597,4 +597,222 @@ test("a revoke that worked is recorded, so a delete macOS refuses doesn't revoke
   } finally {
     await api.close();
   }
+});
+
+// ---- one step: save --to, create --to and new (#289) -------------------------------------------------------------
+
+const GH_NEW = "github_pat_TEST_new_0123456789abcdefghijklmnopqrstuvwxyz";
+// A classic-format token: the clipboard holds it when new starts, so it must be passed over.
+const GH_OLD = "ghp_TESTold0123456789abcdefghijklmnopqrstuv";
+
+/** No value in output, any argument (the opened URL included), the index or the clipboard file after clearing. */
+function noneShown(s, values, ...outputs) {
+  for (const v of values) {
+    for (const o of outputs) assert.ok(!String(o).includes(v), `value shown in output: ${o}`);
+    for (const c of s.calls()) assert.ok(!c.args.join(" ").includes(v), `value in ${c.tool} arguments`);
+    const index = join(s.home, ".gemsforge/tokens.json");
+    if (existsSync(index)) assert.ok(!readFileSync(index, "utf8").includes(v), "value in the index");
+  }
+}
+
+test("save --to stores and applies in one run, and a bad --to stops it before anything is stored", () => {
+  const s = setup();
+  const r = s.cli(["save", "cloudflare/workers deploy", "--from-clipboard", "--to", "gh:GemsForge/platform:CF_API_TOKEN", "--to", "lookup"]);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /Saved cloudflare\/workers deploy in the Keychain[^\n]*\nCleared the clipboard\.\nSet GitHub secret CF_API_TOKEN in GemsForge\/platform\.\nRun at run time: security find-generic-password/);
+  const gh = s.calls().find((c) => c.tool === "gh");
+  assert.deepEqual(gh.args, ["secret", "set", "CF_API_TOKEN", "--repo", "GemsForge/platform"]);
+  assert.equal(gh.stdin, VALUE);
+  const entry = JSON.parse(readFileSync(join(s.home, ".gemsforge/tokens.json"), "utf8")).tokens["cloudflare/workers deploy"];
+  assert.deepEqual(entry.applied, ["gh:GemsForge/platform:CF_API_TOKEN"]);
+  neverShown(s, r.out, r.err);
+
+  const bad = s.cli(["save", "cloudflare/other", "--from-clipboard", "--to", "gh:repo:X"]);
+  assert.equal(bad.code, 1);
+  assert.match(bad.err, /--to is one of/);
+  assert.equal(s.keychain()["gemsforge-cloudflare|other"], undefined);
+  assert.equal(s.calls().filter((c) => c.tool === "pbpaste").length, 1, "the clipboard isn't read for a bad --to");
+});
+
+test("save --to keeps the token when an apply fails, records what worked and names what didn't", () => {
+  const s = setup();
+  const r = s.cli(["save", "cloudflare/deploy", "--from-clipboard", "--to", "gh:o/r:A", "--to", "wrangler:B"], { extra: { FAKE_FAIL: "wrangler" } });
+  assert.equal(r.code, 1);
+  assert.equal(s.keychain()["gemsforge-cloudflare|deploy"], VALUE);
+  assert.match(r.out, /Set GitHub secret A in o\/r\.\nCouldn't apply to wrangler:B: wrangler failed: wrangler: rejected value \[redacted\]/);
+  assert.match(r.err, /Saved cloudflare\/deploy, but these didn't get it: wrangler:B\. Fix them, then run apply "cloudflare\/deploy" --to for each\./);
+  const entry = JSON.parse(readFileSync(join(s.home, ".gemsforge/tokens.json"), "utf8")).tokens["cloudflare/deploy"];
+  assert.deepEqual(entry.applied, ["gh:o/r:A"]);
+  neverShown(s, r.out, r.err);
+});
+
+test("create --to applies the new key after storing it, and still needs the owner's yes first", async () => {
+  const s = setup();
+  writeFileSync(s.env.FAKE_KEYCHAIN, JSON.stringify({ "gemsforge-resend|admin": ADMIN }));
+  const api = await fakeApi(() => [200, { id: "key_9", token: NEW }]);
+  const extra = { GEMSFORGE_TOKEN_RESEND_API: api.url };
+  try {
+    const argv = ["create", "resend/newsletter", "--using", "resend/admin", "--to", "gh:GemsForge/platform:RESEND_API_KEY"];
+    const refused = await inProcess(s, argv, { extra });
+    assert.match(refused.err, /Ask the owner, then run again with --yes/);
+    assert.equal(api.seen.length + s.calls().filter((c) => c.tool === "gh").length, 0);
+    const r = await inProcess(s, [...argv, "--yes"], { extra });
+    assert.equal(r.code, 0, r.err);
+    assert.match(r.out, /Created resend\/newsletter at resend \(key ID key_9\)[^\n]*\nSet GitHub secret RESEND_API_KEY in GemsForge\/platform\./);
+    assert.equal(s.calls().find((c) => c.tool === "gh").stdin, NEW);
+    const entry = JSON.parse(readFileSync(join(s.home, ".gemsforge/tokens.json"), "utf8")).tokens["resend/newsletter"];
+    assert.deepEqual(entry.applied, ["gh:GemsForge/platform:RESEND_API_KEY"]);
+    assert.equal(entry.created.id, "key_9");
+    const failed = await inProcess(s, ["create", "resend/other", "--using", "resend/admin", "--to", "gh:o/r:X", "--yes"], { extra: { ...extra, FAKE_FAIL: "gh" } });
+    assert.match(failed.err, /Created and saved resend\/other, but these didn't get it: gh:o\/r:X/);
+    assert.equal(s.keychain()["gemsforge-resend|other"], NEW, "a failed apply doesn't revoke or drop the key");
+    noneShown(s, [NEW, ADMIN], r.out, refused.err, failed.out, failed.err);
+  } finally {
+    await api.close();
+  }
+});
+
+test("new opens GitHub's pre-filled page, waits for a new GitHub token on the clipboard, then saves and applies it", () => {
+  const s = setup();
+  const seq = join(s.dir, "clipboard.json");
+  // The old token is on the clipboard at the start and is passed over, as is other text copied meanwhile.
+  writeFileSync(seq, JSON.stringify([GH_OLD, GH_OLD, "some notes", GH_NEW]));
+  const extra = { FAKE_CLIPBOARD_SEQ: seq, GEMSFORGE_TOKEN_POLL_MS: "5" };
+  const r = s.cli(["new", "github/actions release", "--to", "gh:GemsForge/aura-logbook-api:RELEASE_TOKEN", "--permission", "contents=write", "--permission", "pull_requests=read", "--expires", "90"], { extra });
+  assert.equal(r.code, 0, r.err);
+  const open = s.calls().find((c) => c.tool === "open");
+  const url = new URL(open.args[0]);
+  assert.equal(`${url.origin}${url.pathname}`, "https://github.com/settings/personal-access-tokens/new");
+  assert.deepEqual(Object.fromEntries(url.searchParams), { name: "github/actions release", description: "Saved in the Keychain as github/actions release", target_name: "GemsForge", expires_in: "90", contents: "write", pull_requests: "read" });
+  assert.match(r.out, /^Opened GitHub's new token page, pre-filled for github\/actions release: https:\/\/github\.com\/settings\/personal-access-tokens\/new\?/);
+  assert.match(r.out, /under Repository access pick Only select repositories and choose aura-logbook-api; check the permissions, click Generate token, then Copy\./);
+  assert.match(r.out, /Saved github\/actions release in the Keychain[^\n]*\nCleared the clipboard\.\nSet GitHub secret RELEASE_TOKEN in GemsForge\/aura-logbook-api\./);
+  assert.equal(s.keychain()["gemsforge-github|actions release"], GH_NEW);
+  assert.equal(s.calls().find((c) => c.tool === "gh").stdin, GH_NEW);
+  assert.equal(readFileSync(`${s.env.FAKE_KEYCHAIN}.clipboard`, "utf8"), "");
+  noneShown(s, [GH_NEW, GH_OLD], r.out, r.err);
+});
+
+test("new times out without saving, prints the link with --no-open, and refuses what GitHub won't take", () => {
+  const s = setup();
+  const seq = join(s.dir, "clipboard.json");
+  writeFileSync(seq, JSON.stringify([GH_OLD]));
+  const extra = { FAKE_CLIPBOARD_SEQ: seq, GEMSFORGE_TOKEN_POLL_MS: "5" };
+  const r = s.cli(["new", "github/x", "--no-open", "--owner", "someone", "--expires", "none", "--wait", "0.002"], { extra });
+  assert.equal(r.code, 1);
+  assert.match(r.out, /^Open GitHub's new token page, pre-filled for github\/x: \S*target_name=someone&expires_in=none\n/);
+  assert.match(r.out, /add the permissions it needs, click Generate token/);
+  assert.match(r.err, /No new GitHub token reached the clipboard in 0\.002 minutes; nothing was saved/);
+  assert.equal(s.calls().filter((c) => c.tool === "open").length, 0);
+  assert.deepEqual(s.keychain(), {});
+  noneShown(s, [GH_OLD], r.out, r.err);
+
+  assert.match(s.cli(["new", "github/x", "--wait", "0.002"], { extra: { ...extra, FAKE_FAIL: "open" } }).out, /^Open GitHub's new token page/);
+  const errs = [
+    [["new", "resend/x"], /new is for GitHub, which has no API to create tokens\. For resend or cloudflare use create --to/],
+    [["new", "github/x", "--from-clipboard"], /new reads the token from the clipboard itself/],
+    [["new", "github/x", "--permission", "contents"], /GitHub --permission is <permission>=read, write or admin/],
+    [["new", "github/x", "--permission", "contents=read", "--permission", "contents=write"], /gives contents twice/],
+    [["new", "github/x", "--expires", "400"], /1 to 366 days/],
+    [["new", "github/x", "--expires", "2001-01-01"], /1 to 366 days/],
+    [["new", "github/x", "--expires", "2027-02-30"], /1 to 366 days/],
+    [["new", "github/x", "--permission", "target_name=read"], /GitHub --permission is/],
+    [["new", "github/x", "--permission", "expires_in=admin"], /GitHub --permission is/],
+    [["new", "github/x", "--owner", "-bad"], /--owner is a GitHub user or organization name/],
+    [["new", "github/x", "--wait", "0"], /--wait is the minutes/],
+    [["save", "github/x", "--from-clipboard", "--owner", "o"], /--owner goes with new/],
+    [["save", "github/x", "--from-clipboard", "--expires", "30"], /--expires goes with create or new/],
+    [["apply", "github/x", "--to", "lookup", "--no-open"], /--no-open goes with new/],
+  ];
+  for (const [argv, message] of errs) {
+    const e = s.cli(argv, { extra });
+    assert.equal(e.code, 1, argv.join(" "));
+    assert.match(e.err, message, argv.join(" "));
+  }
+  const opens = () => s.calls().filter((c) => c.tool === "open").length;
+  assert.equal(opens(), 1, "only the run with a failing open tried to open the page");
+  writeFileSync(s.env.FAKE_KEYCHAIN, JSON.stringify({ "gemsforge-github|x": GH_OLD }));
+  assert.match(s.cli(["new", "github/x"], { extra }).err, /already saved; use rotate/);
+  assert.equal(opens(), 1, "nothing opens for a token that's already saved");
+  const before = s.calls().length;
+  assert.match(s.cli(["new", "github/x", "--to", "gh:GemsForge/*:S"], { extra }).err, /already saved; use rotate/);
+  assert.ok(!s.calls().slice(before).some((c) => c.tool === "gh"), "no owner-wide lookup for a refused new");
+});
+
+test("new --classic opens the classic page with scopes and the note, and refuses fine-grained options", () => {
+  const s = setup();
+  const seq = join(s.dir, "clipboard.json");
+  writeFileSync(seq, JSON.stringify(["", GH_OLD]));
+  const extra = { FAKE_CLIPBOARD_SEQ: seq, GEMSFORGE_TOKEN_POLL_MS: "5" };
+  const r = s.cli(["new", "github/projects sync", "--classic", "--scope", "repo", "--scope", "project", "--to", "gh:GemsForge/platform:PROJECTS_TOKEN", "--no-open"], { extra });
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /^Open GitHub's new classic token page, pre-filled for github\/projects sync: https:\/\/github\.com\/settings\/tokens\/new\?scopes=repo%2Cproject&description=github%2Fprojects\+sync\n/);
+  assert.match(r.out, /check the scopes \(repo, project\), pick the expiry, click Generate token, then Copy\./);
+  assert.match(r.out, /Set GitHub secret PROJECTS_TOKEN in GemsForge\/platform\./);
+  assert.equal(classicTokenUrl({ scopes: ["repo"], description: "a b" }), "https://github.com/settings/tokens/new?scopes=repo&description=a+b");
+  noneShown(s, [GH_OLD], r.out, r.err);
+  for (const [argv, message] of [
+    [["new", "github/x", "--classic"], /--classic needs at least one --scope/],
+    [["new", "github/x", "--classic", "--scope", "repo", "--permission", "contents=read"], /--permission goes with fine-grained tokens/],
+    [["new", "github/x", "--classic", "--scope", "repo", "--expires", "30"], /--expires goes with fine-grained tokens/],
+    [["new", "github/x", "--classic", "--scope", "Repo!"], /--scope is a classic token scope/],
+    [["new", "github/x", "--scope", "repo"], /--scope goes with --classic/],
+    [["save", "github/x", "--from-clipboard", "--classic"], /--classic goes with new/],
+  ]) assert.match(s.cli(argv, { extra }).err, message, argv.join(" "));
+});
+
+test("gh:<owner>/*:<SECRET> applies to every repository that already has the secret, and rotate --reapply finds them all", () => {
+  const s = setup();
+  const repos = JSON.stringify({ "GemsForge/platform": ["PROJECTS_TOKEN"], "GemsForge/ui": ["OTHER", "PROJECTS_TOKEN"], "GemsForge/empty": [], "GemsForge/locked": null, "Other/x": ["PROJECTS_TOKEN"] });
+  const extra = { FAKE_GH_REPOS: repos };
+  const r = s.cli(["save", "github/projects sync", "--from-clipboard", "--to", "gh:GemsForge/*:PROJECTS_TOKEN"], { extra });
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /^gh:GemsForge\/\*:PROJECTS_TOKEN is 2 repositories: GemsForge\/platform, GemsForge\/ui\.\nCouldn't read the secrets of GemsForge\/locked; add them with gh:<owner\/repo>:PROJECTS_TOKEN if they need it\.\n/);
+  const sets = s.calls().filter((c) => c.tool === "gh" && c.args[0] === "secret" && c.args[1] === "set");
+  assert.deepEqual(sets.map((c) => c.args[4]), ["GemsForge/platform", "GemsForge/ui"]);
+  assert.ok(sets.every((c) => c.stdin === VALUE));
+  assert.deepEqual(s.calls().find((c) => c.tool === "gh").args, ["repo", "list", "GemsForge", "--no-archived", "--limit", "1000", "--json", "nameWithOwner"]);
+  const entry = JSON.parse(readFileSync(join(s.home, ".gemsforge/tokens.json"), "utf8")).tokens["github/projects sync"];
+  assert.deepEqual(entry.applied, ["gh:GemsForge/platform:PROJECTS_TOKEN", "gh:GemsForge/ui:PROJECTS_TOKEN"]);
+  const rotated = s.cli(["rotate", "github/projects sync", "--from-clipboard", "--reapply"], { extra });
+  assert.equal(rotated.code, 0, rotated.err);
+  assert.match(rotated.out, /Set GitHub secret PROJECTS_TOKEN in GemsForge\/platform\.\nSet GitHub secret PROJECTS_TOKEN in GemsForge\/ui\./);
+  neverShown(s, r.out, r.err, rotated.out);
+  assert.match(s.cli(["save", "github/other", "--from-clipboard", "--to", "gh:GemsForge/*:NOPE"], { extra }).err, /No repository of GemsForge has a NOPE secret yet/);
+  assert.equal(s.keychain()["gemsforge-github|other"], undefined);
+  assert.deepEqual(parseTarget("gh:GemsForge/*:PROJECTS_TOKEN"), { kind: "gh-all", owner: "GemsForge", secret: "PROJECTS_TOKEN" });
+  assert.throws(() => parseTarget("gh:GemsForge/*:X@production"), TokenError);
+});
+
+test("new counts expiry days by calendar date, and takes only personal access tokens from the clipboard", () => {
+  const t = parseName("github/x");
+  const base = { permission: [], scope: [] };
+  const at = new Date(2026, 11, 21, 9, 0);
+  assert.equal(githubOptions(t, { ...base, expires: "2026-12-22" }, [], at).expires, 1);
+  assert.equal(githubOptions(t, { ...base, expires: "2027-12-22" }, [], at).expires, 366);
+  assert.throws(() => githubOptions(t, { ...base, expires: "2027-12-23" }, [], at), /1 to 366 days/);
+  assert.throws(() => githubOptions(t, { ...base, expires: "2026-12-21" }, [], at), /1 to 366 days/);
+  assert.ok(GITHUB_TOKEN.test(GH_NEW) && GITHUB_TOKEN.test(GH_OLD));
+  for (const other of ["gho_TESTold0123456789abcdefghijklmnopqrstuv", "ghs_TESTold0123456789abcdefghijklmnopqrstuv", "ghp_short"]) assert.ok(!GITHUB_TOKEN.test(other), other);
+});
+
+test("gh:<owner>/*: under create is looked up only after the owner's yes, and new notes targets under other owners", async () => {
+  const s = setup();
+  writeFileSync(s.env.FAKE_KEYCHAIN, JSON.stringify({ "gemsforge-resend|admin": ADMIN }));
+  const api = await fakeApi(() => [200, { id: "key_7", token: NEW }]);
+  const extra = { GEMSFORGE_TOKEN_RESEND_API: api.url, FAKE_GH_REPOS: JSON.stringify({ "GemsForge/a": ["RESEND_API_KEY"] }) };
+  try {
+    const argv = ["create", "resend/shared", "--using", "resend/admin", "--to", "gh:GemsForge/*:RESEND_API_KEY"];
+    assert.match((await inProcess(s, argv, { extra })).err, /Ask the owner/);
+    assert.equal(s.calls().filter((c) => c.tool === "gh").length, 0, "no gh call before the yes");
+    const r = await inProcess(s, [...argv, "--yes"], { extra });
+    assert.equal(r.code, 0, r.err);
+    assert.match(r.out, /Set GitHub secret RESEND_API_KEY in GemsForge\/a\./);
+  } finally {
+    await api.close();
+  }
+  const seq = join(s.dir, "clipboard.json");
+  writeFileSync(seq, JSON.stringify([""]));
+  const n = s.cli(["new", "github/two", "--no-open", "--wait", "0.002", "--to", "gh:GemsForge/a:X", "--to", "gh:Other/b:X"], { extra: { FAKE_CLIPBOARD_SEQ: seq, GEMSFORGE_TOKEN_POLL_MS: "5" } });
+  assert.match(n.out, /A fine-grained token reaches one owner's repositories \(GemsForge\); the secrets still go to every target\. Use --classic or one token per owner if it must reach Other too\./);
 });
