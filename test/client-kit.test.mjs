@@ -320,11 +320,14 @@ test("Mac setup keeps a backup of a rules file it replaces, and never replaces a
   assert.equal(backups.length, 1);
   assert.equal(readFileSync(join(home, ".codex", backups[0]), "utf8"), "my old rules\n");
   // PLAT-246: her Codex settings keep everything of hers; the boundary is added and the old file kept as a backup.
+  // Off a Mac (no osascript to read the settings) the setup leaves them as they are.
   const config = readFileSync(join(home, ".codex", "config.toml"), "utf8");
-  assert.match(config, /^default_permissions = "my-ai-kit"\nkeep = true\n/);
-  assert.match(config, /\n\[permissions\.my-ai-kit\.filesystem\]\n/);
-  const configBackups = readdirSync(join(home, ".codex")).filter((f) => f.startsWith("config.toml.backup-"));
-  assert.deepEqual(configBackups.map((f) => readFileSync(join(home, ".codex", f), "utf8")), ["keep = true\n"]);
+  if (existsSync("/usr/bin/osascript")) {
+    assert.match(config, /^default_permissions = "my-ai-kit"\nkeep = true\n/);
+    assert.match(config, /\n\[permissions\.my-ai-kit\.filesystem\]\n/);
+    const configBackups = readdirSync(join(home, ".codex")).filter((f) => f.startsWith("config.toml.backup-"));
+    assert.deepEqual(configBackups.map((f) => readFileSync(join(home, ".codex", f), "utf8")), ["keep = true\n"]);
+  } else assert.equal(config, "keep = true\n");
   assert.equal(readFileSync(note, "utf8"), "my own note\n");
   // PLAT-238: the setup guide is the kit's own file, so a newer kit replaces it and keeps the old copy.
   const guide = join(home, "My AI Workspace", setupGuide);
