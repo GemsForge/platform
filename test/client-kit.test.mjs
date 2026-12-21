@@ -999,8 +999,12 @@ test("the walkthrough tracks the brand, skills and safety parts after setup, in 
   // The script counts the parts, saves them with the setup marks, and points to the next unfinished part after step 10.
   const script = walkthrough.slice(walkthrough.lastIndexOf("<script>"));
   assert.ok(script.includes("var KEY='gf-ai-onboarding-v3'"), "the same storage, so older marks still load");
-  assert.ok(script.includes("var PARTS=[{k:'brand',sec:'brand',t:'Finish your brand',did:'done'},{k:'skills',sec:'asks',t:'Try your skills',did:'tried'},{k:'safe',sec:'safe',t:'Stay safe',did:'done'}],NEXT=['brand','safe','skills'];"));
+  assert.ok(script.includes("var PARTS=[{k:'brand',sec:'brand',t:'Finish your brand',did:'done'},{k:'skills',sec:'asks',t:'Try your skills',did:'tried',min:3},{k:'safe',sec:'safe',t:'Stay safe',did:'done'}],NEXT=['brand','safe','skills'];"));
   assert.ok(script.includes("'All '+steps.length+' setup steps are done. Next: '"));
+  // PLAT-285: three tried skills count the skills part as done; brand and safety still need every box.
+  assert.ok(script.includes("full:d>=(part(k).min||bs.length)"), "a part is done at its min, or with every box");
+  assert.ok(script.includes("(np.min?' Try at least '+np.min+' you will use.':'')"));
+  assert.match(visible(sectionOf("asks").html), /Tick I tried this skill on each one you try\. Three tried counts Try your skills as done\./);
   assert.ok(script.includes("if(c.checked&&skb)delete data.done[skb.getAttribute('data-done')];"), "ticking a field ends the skip");
 });
 
