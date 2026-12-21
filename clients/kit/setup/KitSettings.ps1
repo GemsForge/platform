@@ -60,16 +60,50 @@ function Merge-KitHooks([string]$Text, [string]$Pre, [string]$Prompt) {
   }
   $pre = [ordered]@{ matcher = 'Bash|apply_patch|mcp__.*'; hooks = @([ordered]@{ type = 'command'; command = $Pre; timeout = 10; statusMessage = $KitHookName }) }
   $said = [ordered]@{ hooks = @([ordered]@{ type = 'command'; command = $Prompt; timeout = 10; statusMessage = "${KitHookName}: noting the clients you named" }) }
-  foreach ($pair in @(@('PreToolUse', $pre), @('UserPromptSubmit', $said))) {
-    $list = @()
-    if ($out.Contains($pair[0])) { $list = @($out[$pair[0]]) }
-    $out[$pair[0]] = @($list + , $pair[1])
+  foreach ($event in 'PreToolUse', 'UserPromptSubmit') {
+    $list = New-Object System.Collections.Generic.List[object]
+    if ($out.Contains($event)) { foreach ($g in @($out[$event])) { $list.Add($g) } }
+    if ($event -eq 'PreToolUse') { $list.Add($pre) } else { $list.Add($said) }
+    $out[$event] = $list
   }
   $config['hooks'] = $out
-  # Windows PowerShell 5.1 writes an array that passed through a pipeline as {"value":[...],"Count":n}; without its
-  # extra type data it writes a plain JSON list.
-  if ($PSVersionTable.PSVersion.Major -lt 6) { Remove-TypeData -TypeName System.Array -ErrorAction SilentlyContinue }
-  return (ConvertTo-Json -InputObject $config -Depth 20) + "`n"
+  return (ConvertTo-KitJson $config '') + "`n"
+}
+
+# JSON text for ordered hashtables, lists, strings, numbers, true, false and null. Written by hand because Windows
+# PowerShell 5.1's ConvertTo-Json writes some nested lists as {"value":...} or as a type name.
+function ConvertTo-KitJson($Value, [string]$Indent) {
+  $in = "$Indent  "
+  if ($null -eq $Value) { return 'null' }
+  if ($Value -is [bool]) { if ($Value) { return 'true' } else { return 'false' } }
+  if ($Value -is [string] -or $Value -is [char]) {
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append('"')
+    foreach ($c in ([string]$Value).ToCharArray()) {
+      switch ($c) {
+        '"' { [void]$sb.Append('\"') }
+        '\' { [void]$sb.Append('\\') }
+        "`n" { [void]$sb.Append('\n') }
+        "`r" { [void]$sb.Append('\r') }
+        "`t" { [void]$sb.Append('\t') }
+        default { if ([int]$c -lt 32) { [void]$sb.Append(('\u{0:x4}' -f [int]$c)) } else { [void]$sb.Append($c) } }
+      }
+    }
+    [void]$sb.Append('"')
+    return $sb.ToString()
+  }
+  if ($Value -is [System.Collections.IDictionary]) {
+    if ($Value.Count -eq 0) { return '{}' }
+    $parts = foreach ($k in @($Value.Keys)) { $in + (ConvertTo-KitJson ([string]$k) '') + ': ' + (ConvertTo-KitJson $Value[$k] $in) }
+    return "{`n" + (@($parts) -join ",`n") + "`n$Indent}"
+  }
+  if ($Value -is [System.Collections.IEnumerable]) {
+    $items = @(foreach ($x in $Value) { $in + (ConvertTo-KitJson $x $in) })
+    if ($items.Count -eq 0) { return '[]' }
+    return "[`n" + ($items -join ",`n") + "`n$Indent]"
+  }
+  if ($Value -is [System.Management.Automation.PSCustomObject]) { return ConvertTo-KitJson (ConvertTo-KitValue $Value) $Indent }
+  return [string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0}', $Value)
 }
 
 # A TOML string for a path.
