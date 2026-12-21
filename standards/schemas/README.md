@@ -40,7 +40,7 @@
 | **Google Doc** | "make a doc", "write up", any plan or reference | [style](../style.md) and the GemsForge Notes template | Approved |
 | **Thread or chat title** | the start of every chat | [project keys](../project-keys.md) and the rename-chat skill | Approved |
 | **Dashboard section** | "add to the dashboard", "status page" | [project status dashboard](../project-status-dashboard.md) and [project notebook](../project-notebook.md) | Approved |
-| **Budget tracker** (data model) | "budget tracker", "budget tracker schema", "finance schema", "map my finance folders" | [budget-tracker.md](budget-tracker.md) | Draft |
+| **Budget tracker** (data model) | "budget tracker", "budget tracker schema", "finance schema", "map my finance folders" | [budget-tracker.md](budget-tracker.md) | Approved |
 
 ## 3. How an agent uses it
 
