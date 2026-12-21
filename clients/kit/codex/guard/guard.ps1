@@ -215,7 +215,7 @@ $script:Cur = ''
 function Resolve-KitPath([string]$Dir, [string]$Word) {
   $w = $Word
   if ($w -eq '~' -or $w -match '^~[\\/]') { $w = [Environment]::GetFolderPath('UserProfile') + $w.Substring(1) }
-  elseif (-not ($w -match '^[A-Za-z]:[\\/]' -or $w -match '^[\\/]')) { if (-not $Dir) { return $w }; $w = $Dir.TrimEnd('\', '/') + '\' + $w }
+  elseif (-not ($w -match '^[A-Za-z]:[\\/]' -or $w -match '^[\\/]')) { if (-not $Dir) { return $w }; $w = [IO.Path]::Combine($Dir, $w) }
   try { return [IO.Path]::GetFullPath($w) } catch { return $w }
 }
 function Test-Exists([string]$Path) { try { return (Test-Path -LiteralPath $Path) } catch { return $false } }

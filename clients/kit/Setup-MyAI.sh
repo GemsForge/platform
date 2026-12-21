@@ -530,14 +530,14 @@ GUARD_RUN="h=\$(/usr/bin/shasum -a 256 $GP 2>/dev/null | /usr/bin/cut -c1-64); i
 PRE_HOOK="$GUARD_RUN pretool $GD; else /bin/cat >/dev/null; printf '%s\\n' '$CHANGED'; fi"
 PROMPT_HOOK="$GUARD_RUN prompt $GD; else /bin/cat >/dev/null; fi"
 SETTINGS="$KIT_ROOT/setup/kit-settings.js"
-NEW_HOOKS="$(mktemp -t my-ai-kit-hooks)" || fail "Couldn't make a temporary file."
+NEW_HOOKS="$(mktemp "${TMPDIR:-/tmp}/my-ai-kit-hooks.XXXXXX")" || fail "Couldn't make a temporary file."
 result="$(/usr/bin/osascript -l JavaScript "$SETTINGS" hooks "$HOME_DIR/.codex/hooks.json" "$NEW_HOOKS" "$PRE_HOOK" "$PROMPT_HOOK" 2>&1)"
 if [ "$result" = "ok" ]; then
   copy_kit_file "$NEW_HOOKS" "$HOME_DIR/.codex/hooks.json"
 else
   note "Left your hooks file alone ($HOME_DIR/.codex/hooks.json): ${result#left alone: }. Your guard is not on; ask GemsForge."
 fi
-NEW_CONFIG="$(mktemp -t my-ai-kit-config)" || fail "Couldn't make a temporary file."
+NEW_CONFIG="$(mktemp "${TMPDIR:-/tmp}/my-ai-kit-config.XXXXXX")" || fail "Couldn't make a temporary file."
 result="$(/usr/bin/osascript -l JavaScript "$SETTINGS" profile "$HOME_DIR/.codex/config.toml" "$NEW_CONFIG" "$WORKSPACE" 2>&1)"
 if [ "$result" = "ok" ]; then
   copy_kit_file "$NEW_CONFIG" "$HOME_DIR/.codex/config.toml"

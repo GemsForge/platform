@@ -193,7 +193,10 @@ test("setup keeps a backup of a rules file it replaces and leaves other files al
   const backups = readdirSync(join(home, ".codex")).filter((f) => f.startsWith("AGENTS.md.backup-"));
   assert.equal(backups.length, 1);
   assert.equal(readFileSync(join(home, ".codex", backups[0]), "utf8"), "my old rules\n");
-  assert.equal(readFileSync(join(home, ".codex", "config.toml"), "utf8"), "keep = true\n");
+  // PLAT-246: the setup adds the boundary at the top of her Codex settings and keeps her old file as a backup.
+  assert.match(readFileSync(join(home, ".codex", "config.toml"), "utf8"), /^default_permissions = "my-ai-kit"\r?\nkeep = true\r?\n/);
+  const configBackups = readdirSync(join(home, ".codex")).filter((f) => f.startsWith("config.toml.backup-"));
+  assert.deepEqual(configBackups.map((f) => readFileSync(join(home, ".codex", f), "utf8")), ["keep = true\n"]);
   // PLAT-238: the setup guide is the kit's own file, so a newer kit replaces it and keeps the old copy.
   const guide = join(home, "My AI Workspace", setupGuide);
   writeFileSync(guide, "an older guide\n");
