@@ -26,4 +26,8 @@
 - **On a computer:** `workspace-sync` shows the old Codex copies as `duplicate of plugin`; `--prune` removes them. It already worked this way, so no script behaviour changes.
 - **A Codex without the plugin** (for example a new computer before the plugin is added) still gets the synced copies from the plugin checkout, as in #222.
 - **Skills outside the plugin** (`core` and `general` skills such as `keychain-tokens` and `new-skill`, and `gemsforge-promo`) keep installing through `workspace-sync`.
-- **Example:** after adding the plugin in Codex, a dry run lists `studio` as `via plugin` for Claude and `duplicate of plugin` for Codex; `node scripts/workspace-sync.mjs --prune --write` leaves only `gemsforge:studio`.
+- **Example:** after adding the plugin in Codex, a dry run lists `studio` as `via plugin` for Claude and `duplicate of plugin` for Codex; `node scripts/workspace-sync.mjs --prune --write` leaves only `gemsforge:studio` (now `gemsforge-ai-kit:studio`).
+
+## Update, 21 Dec 2026
+
+- **Decided:** the plugin is renamed `gemsforge-ai-kit` (shown as "GemsForge AI Kit"); its skills are now `gemsforge-ai-kit:<skill>`. The owner picked the name on a decision card in the "[GFOPS] Rename the GemsForge plugin" project thread ([#306](https://github.com/GemsForge/platform/issues/306), GemsForge/gemsforge-plugin#39). The marketplace keeps the name `gemsforge`, and this decision stands unchanged otherwise.

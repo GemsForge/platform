@@ -76,7 +76,7 @@ export const PLUGIN_CHECKOUT = ".gemsforge/gemsforge-plugin";
  */
 export const PLUGIN_SKILLS = {
   repo: "GemsForge/gemsforge-plugin",
-  plugin: "gemsforge",
+  plugin: "gemsforge-ai-kit",
   skills: { dashboard: "brand", "devwiki-authoring": "brand", "project-notebook": "brand", "rename-chat": "brand", "resolve-chat": "brand", studio: "brand" },
 };
 
