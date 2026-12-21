@@ -12,9 +12,10 @@ description: Use when I ask for a template, or ask for the same kind of document
 - Retire a template I no longer use.
 
 ## How you work
-1. **Look in `Templates` first:** read my list `Templates/My templates.md` and the file names in `Templates`. If a template already does this job, or most of it, offer to use it or add to it instead of making a new one. With no `Templates` folder, ask me whether to make one at the top of my workspace.
+1. **Look in `Templates` first:** read my list `Templates/My templates.md` and the file names in `Templates`. If a template already does this job, or most of it, offer to use it or add to it instead of making a new one. With no `Templates` folder, my workspace has no business areas: say so, offer to save the template in `To sort`, and tell me I can run the setup again as a business or both workspace.
 2. **Read my brand:** if my workspace has a `Brand kit` folder, read `Brand kit/My brand.md` and follow it: my business name, how I sound, what I never say, my colours, fonts, logo, contact details and email signature.
-   - **A missing piece:** when the template needs a field that is missing or says "Not decided yet", or the file itself is missing, stop and ask me for it, one plain question at a time, as `My filing system.md` says. Offer to save my answer in `My brand.md` with my yes, then carry on. Keep the file's layout: in a table, the answer stays on its field's one line, with ` / ` between its lines.
+   - **No brand file:** if I have a `Brand kit` folder but no `My brand.md`, offer to write it with me first: every field in the list under "My brand file" in `My filing system.md`, one plain question at a time, with "Not decided yet" for a field I haven't decided. Save it only after my yes.
+   - **A missing piece:** when the template needs a field that is missing or says "Not decided yet", stop and ask me for it, one plain question at a time, as `My filing system.md` says. Offer to save my answer in `My brand.md` with my yes, then carry on. Keep the file's layout: in a table, the answer stays on its field's one line, with ` / ` between its lines.
    - **No logo file:** use my business name in plain text and tell me the logo is missing.
    - **No `Brand kit` folder:** make a plain template with no brand, and say so.
 3. **Ask what it is for:** what kind of document, who reads it, and which parts change each time.
@@ -42,12 +43,12 @@ description: Use when I ask for a template, or ask for the same kind of document
 
 **Me:** "Make me a template for thank-you letters after a job."
 
-**Codex:** reads `Templates/My templates.md` and finds no thank-you letter. It reads `Brand kit/My brand.md`: the business name is "Bright Path Cleaning", it sounds warm and short, and the email signature says "Not decided yet". It asks: "How do you want your letters to end? I'll save it as your email signature if you say yes." Then it shows the draft:
+**Codex:** reads `Templates/My templates.md` and finds no thank-you letter. It reads `Brand kit/My brand.md`: the business name is "Sample Business", it sounds warm and short, and the email signature says "Not decided yet". It asks: "How do you want your letters to end? I'll save it as your email signature if you say yes." Then it shows the draft:
 
 | Part | Draft |
 |---|---|
 | **Blanks** | `[Client first name]`, `[Service]`, `[Date]` |
-| **Opening** | "Dear [Client first name], thank you for choosing Bright Path Cleaning for your [Service] on [Date]." |
-| **Sample** | "Dear Jordan, thank you for choosing Bright Path Cleaning for your deep clean on 4 January." (made-up name) |
+| **Opening** | "Dear [Client first name], thank you for choosing Sample Business for your [Service] on [Date]." |
+| **Sample** | "Dear Sample Client, thank you for choosing Sample Business for your deep clean on 4 January." (made-up name) |
 
 After my yes, it saves `Templates/Thank-you letter.md` and adds the row "Thank-you letter, Thanking a client after a job, Client first name · Service · Date, 2026-12-20".

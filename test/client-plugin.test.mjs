@@ -73,6 +73,10 @@ test("make-a-template checks Templates first, follows the brand and waits for a 
   assert.match(skill, /\n   - \*\*A missing piece:\*\* .+"Not decided yet".+stop and ask me for it, one plain question at a time, as `My filing system\.md` says\./);
   // Review (PLAT-245): a saved answer once broke her brand table with a line break inside a row.
   assert.match(skill, /Keep the file's layout: in a table, the answer stays on its field's one line, with ` \/ ` between its lines\./);
+  // Review (PLAT-245): no Templates folder follows the filing map's "No folder for it" rule, and a missing brand file is written whole.
+  assert.match(skill, /With no `Templates` folder, my workspace has no business areas: say so, offer to save the template in `To sort`, and tell me I can run the setup again as a business or both workspace\./);
+  assert.doesNotMatch(skill, /make one at the top of my workspace/);
+  assert.match(skill, /\n   - \*\*No brand file:\*\* .+every field in the list under "My brand file" in `My filing system\.md`, one plain question at a time, with "Not decided yet".+Save it only after my yes\./);
   assert.match(skill, /\n   - \*\*No logo file:\*\* use my business name in plain text and tell me the logo is missing\./);
   assert.match(skill, /\n- Never invent a missing brand piece: not a logo, colour, font, photo, tagline, phone number, address, website or social handle\./);
   // Made-up samples only.
@@ -85,7 +89,7 @@ test("make-a-template checks Templates first, follows the brand and waits for a 
   assert.match(skill, /\n- Never delete a template\. A retired one goes to `To sort\/To delete`\./);
   assert.match(skill, /never rewrite the rest of the list/);
   // The example is made up and shows the list row.
-  assert.match(skill.split("\n## Example\n")[1], /\(made-up name\)[^]+"Thank-you letter, Thanking a client after a job, /);
+  assert.match(skill.split("\n## Example\n")[1], /Sample Business[^]+Sample Client[^]+\(made-up name\)[^]+"Thank-you letter, Thanking a client after a job, /);
 });
 
 test("the kit setup never makes or replaces a template or the templates list", () => {
