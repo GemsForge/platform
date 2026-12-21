@@ -65,7 +65,7 @@ flowchart TB
 
 1. **Upgrade the marketplace:** choose **ChatGPT › Settings…**, then **Plugins** under **Integrations**, then the **Marketplace** tab. Choose **Upgrade** next to **My AI Kit extras**. The new version arrives in a few seconds.
 2. **Still missing? Restart the app:** quit the ChatGPT app (**ChatGPT › Quit ChatGPT**) and open it again. It fetches the new version as it starts.
-3. **Re-add it as a last resort:** on the **Marketplace** tab, choose the bin next to **My AI Kit extras**, then **Remove**. Add it again and choose **+** as in [Add the plugin](#add-the-plugin). Your templates stay where they are.
+3. **Re-add it as a last resort:** on the **Marketplace** tab, choose the bin next to **My AI Kit extras** and confirm (**Remove** or **Uninstall & remove**). Add it again and choose **+** as in [Add the plugin](#add-the-plugin). Your templates stay where they are.
 4. **Start a new chat:** Codex sees a new skill only in a new chat.
 
 **Example:** GemsForge emails "New skill: thank-you notes". You choose **Upgrade** on the **Marketplace** tab, open **My AI Kit extras** from the **Plugins** page, and its **Skills** list now shows the new skill. In a new chat you ask for a thank-you note.
