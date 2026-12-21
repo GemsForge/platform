@@ -7,11 +7,13 @@ on:
   pull_request:
     paths:
       - 'clients/kit/**'
+      - 'test/client-guard*'
       - '.github/workflows/client-kit-installers.yml'
   push:
     branches-ignore: [staging, master]
     paths:
       - 'clients/kit/**'
+      - 'test/client-guard*'
       - '.github/workflows/client-kit-installers.yml'
   workflow_dispatch:
 permissions:
