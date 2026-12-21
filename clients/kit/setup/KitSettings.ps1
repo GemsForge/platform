@@ -58,12 +58,12 @@ function Merge-KitHooks([string]$Text, [string]$Pre, [string]$Prompt) {
     }
     if ($kept.Count) { $out[$event] = $kept }
   }
-  $pre = [ordered]@{ matcher = 'Bash|apply_patch|mcp__.*'; hooks = @([ordered]@{ type = 'command'; command = $Pre; timeout = 10; statusMessage = $KitHookName }) }
-  $said = [ordered]@{ hooks = @([ordered]@{ type = 'command'; command = $Prompt; timeout = 10; statusMessage = "${KitHookName}: noting the clients you named" }) }
+  $preGroup = [ordered]@{ matcher = 'Bash|apply_patch|mcp__.*'; hooks = @([ordered]@{ type = 'command'; command = $Pre; timeout = 10; statusMessage = $KitHookName }) }
+  $promptGroup = [ordered]@{ hooks = @([ordered]@{ type = 'command'; command = $Prompt; timeout = 10; statusMessage = "${KitHookName}: noting the clients you named" }) }
   foreach ($event in 'PreToolUse', 'UserPromptSubmit') {
     $list = New-Object System.Collections.Generic.List[object]
     if ($out.Contains($event)) { foreach ($g in @($out[$event])) { $list.Add($g) } }
-    if ($event -eq 'PreToolUse') { $list.Add($pre) } else { $list.Add($said) }
+    if ($event -eq 'PreToolUse') { $list.Add($preGroup) } else { $list.Add($promptGroup) }
     $out[$event] = $list
   }
   $config['hooks'] = $out
