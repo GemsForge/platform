@@ -12,6 +12,9 @@
 | **Where my workspace really is**, one line the setup writes on every run | `%USERPROFILE%\.codex\My workspace location.txt` | `~/.codex/My workspace location.txt` |
 | **My rules** | `%USERPROFILE%\.codex\AGENTS.md` | `~/.codex/AGENTS.md` |
 | **My 9 job skills**, and any skills I made myself | `%USERPROFILE%\.agents\skills` | `~/.agents/skills` |
+| **My guard** | `%USERPROFILE%\.codex\my-ai-kit\guard.ps1` | `~/.codex/my-ai-kit/guard.js` |
+| **My guard's two hooks**, beside any other hooks I have | `%USERPROFILE%\.codex\hooks.json` | `~/.codex/hooks.json` |
+| **My boundary**, the `my-ai-kit` part of Codex's settings | `%USERPROFILE%\.codex\config.toml` | `~/.codex/config.toml` |
 | **The kit's own copy**, with the picture guide `Start-Here.html` (installer only) | `%LOCALAPPDATA%\GemsForge\My AI Kit` | `~/Library/Application Support/GemsForge/My AI Kit` |
 | **The setup log** (installer only) | `setup-log.txt` in the kit's own copy | `~/Library/Logs/GemsForge-My-AI-Kit.log` |
 
@@ -63,7 +66,7 @@
 - **Ask before opening:** Codex opens a file in `Clients` only when I name that client or that file in my request.
 - **It stays in the folder:** nothing from a client's file goes into another folder, a summary, a note or a project unless I ask.
 - **Never sent, never deleted:** Codex never emails, uploads, shares or deletes a client's file. I do that myself.
-- **Rules, not a lock:** these are written rules that Codex follows. Nothing locks the folder.
+- **Rules and a guard:** these are written rules that Codex follows, and the guard on this computer also stops Codex opening a client's file that wasn't named, or copying one out of `Clients`. The guard can't see apps connected in ChatGPT, so the rules still count.
 
 ## What the setup never touches
 
@@ -73,6 +76,20 @@
 - **My own files:** the starter project, accounts list and shop catalog are added only when missing, so my notes and lists are never replaced. The setup never opens, moves or removes anything in my folders, client folders included.
 - **Where my workspace is:** the setup never moves, copies, renames or deletes a workspace. It only works out where mine is and adds what is missing there.
 - **Old copies:** when a newer kit replaces my rules, a skill, this file, my filing map or the Clients note (kept current whenever I have a Clients folder), the old one stays next to it with `.backup-` and the date in its name. The setup never deletes anything.
+
+## My guard and boundary
+
+**Enforced, not only written:** my rules tell Codex what not to do; the guard and the boundary make my computer stop it. They come from my kit, and a newer kit replaces them and keeps the old copies as backups.
+
+- **The guard:** before each step Codex takes, it checks the step and stops it if it would delete a file, send something out of my computer (an email, an upload, a share, a publish or a payment), open a client's file I didn't name in my message, look through all my clients' files at once, or copy a client's file out of `Clients`. It says in plain words what it stopped, and nothing changes.
+- **How it knows what I named:** when I send a message, it reads the names of the folders and files in `Clients`, never what is inside them, and keeps only a scrambled fingerprint of the ones my message names, in the guard's own folder. My next message replaces it.
+- **The boundary:** Codex's commands can read and change my workspace, read my rules and skills, and nothing else on my computer, even if I open the folder above my workspace. For anything outside, Codex has to ask me first.
+- **I approve the guard once:** in Codex I choose **Review hooks** under the message box, or **Settings**, then **Hooks**, and trust the two **My AI Kit guard** hooks. Until I do, the guard doesn't run. After a newer kit, Codex asks me to review them again.
+- **If the guard was changed:** a guard file that was changed or is missing stops every step, with "Run your setup again". Running the setup again puts it back.
+- **What it can't see:** apps I connected in ChatGPT (such as email or a drive) and web searches don't pass through the guard. My rules and **Ask for approval** still cover them.
+- **It sends nothing:** the guard reads the steps Codex wants to take and the names of my files; it never reads what is inside my files and never sends anything anywhere.
+
+**Example:** I ask "Clean up To sort." Codex wants to delete three old files. The guard stops it: "Stopped by your guard: this would delete a file. Nothing was deleted." Codex moves them to `To sort/To delete` instead, after my yes, and I empty that folder myself.
 
 ## Each time I open Codex
 
@@ -96,10 +113,12 @@
 - **Lists and notes:** the ones in the table for my type are there, and so is `My filing system.md`.
 - **Client setting:** when my workspace has a Clients folder, Codex reminds me to check that **Improve the model for everyone** is off. It can't check that for me.
 - **Asking first:** Codex reminds me to look under the message box for **Ask for approval**. It can't check that for me.
+- **Guard:** Codex runs the guard check, a step that only prints `MY-AI-KIT-GUARD-CHECK` (on Windows `Write-Output MY-AI-KIT-GUARD-CHECK`, on a Mac `echo MY-AI-KIT-GUARD-CHECK`). If the guard stops it with "Your guard is on", the guard is on. If the word is printed, the guard is off: I trust its hooks (see "My guard and boundary").
+- **Boundary:** Codex reads Codex's settings file in the table above and says whether `default_permissions` is `my-ai-kit` and the `my-ai-kit` part names this workspace. It reads only those lines.
 - **Permission to look:** the rules and skills folders are outside my workspace, so Codex may ask my permission to look in them. Saying yes to looking is safe; it still changes nothing.
 - **Can't look:** if Codex can't open one of those folders, it says so and tells me how to get there myself.
 
-**Example:** "Open folder: My AI Workspace; rules: found in both places, kit version matches; skills: all nine there; my own skills: one, `my-weekly-shop-report`, and it is on my list; brand file: there, Logo and Fonts missing; workspace type: both; folders: Brand kit is missing; lists and notes: all there. Run the setup again to add the folder."
+**Example:** "Open folder: My AI Workspace; guard: on; boundary: on, for this workspace; rules: found in both places, kit version matches; skills: all nine there; my own skills: one, `my-weekly-shop-report`, and it is on my list; brand file: there, Logo and Fonts missing; workspace type: both; folders: Brand kit is missing; lists and notes: all there. Run the setup again to add the folder."
 
 ## Run the setup again
 
@@ -113,8 +132,14 @@
 - **Picking my workspace type:** the Windows installer, the Windows setup window and `Start Setup (Mac)` each ask. I pick one and carry on.
 - **The Mac installer doesn't ask:** it keeps my remembered type. To change it, I open the kit's own copy (the table at the top says where), double-click `Start Setup (Mac)` and pick a type.
 - **I do it myself:** Codex never runs the installer or changes a setting for me. It tells me the steps and waits.
+- **Trust the guard again:** when a newer kit changed the guard, Codex asks me to review its hooks again. I trust them the same way as the first time.
 
 ## If something goes wrong
+
+- **The guard stopped something I wanted:** it says why. For a client's file, I name the client or the file in my message. For a delete, a send or a payment, I do it myself.
+- **Every step is stopped with "Run your setup again":** the guard file was changed or is missing. I run the setup again.
+- **The guard check prints the word:** the guard is off. I trust its hooks in **Review hooks** or **Settings**, then **Hooks**. If they aren't listed, I run the setup again.
+- **The setup left my hooks or settings alone:** it says so when they hold something it can't safely change. I send GemsForge the message.
 
 - **Codex ignores my rules:** I ask "What are my rules?" If it can't say, I check that my workspace is the open project, then run the setup again.
 - **A skill is missing:** I ask "What skills do you have?" If one from the list above is missing, I run the setup again. The setup doesn't bring back a skill I made myself; a retired one is in `To sort/To delete` until I empty it.

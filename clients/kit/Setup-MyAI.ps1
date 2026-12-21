@@ -599,9 +599,40 @@ Copy-KitFile (Join-Path $KitDir $SetupGuide) (Join-Path $Workspace $SetupGuide)
 # The filing map Codex reads before it files anything. Kit-owned too.
 $FilingMap = 'My filing system.md'
 Copy-KitFile (Join-Path $KitDir $FilingMap) (Join-Path $Workspace $FilingMap)
-Show-Done 'Codex has your rules.'
+# Your guard and boundary (PLAT-246): the guard runs before each step Codex
+# takes and stops deletes, sends and client files you didn't name; the
+# boundary keeps Codex's commands inside your workspace. The guard is kit-owned:
+# a newer kit replaces it and keeps the old copy as a backup. The hooks file and
+# Codex's settings keep everything of yours; only the kit's own parts change.
+. (Join-Path (Join-Path $PSScriptRoot 'setup') 'KitSettings.ps1')
+$GuardDir = Join-Path $CodexHome 'my-ai-kit'
+$GuardPath = Join-Path $GuardDir 'guard.ps1'
+Copy-KitFile (Join-Path (Join-Path $KitDir 'guard') 'guard.ps1') $GuardPath
+$GuardSum = (Get-FileHash -LiteralPath $GuardPath -Algorithm SHA256).Hash
+# Writes the new text to a temporary file and copies it into place, so an
+# unchanged file stays as it is and a changed one keeps a backup.
+function Copy-KitText([string]$Text, [string]$To) {
+  $temp = [IO.Path]::GetTempFileName()
+  [IO.File]::WriteAllText($temp, $Text, (New-Object Text.UTF8Encoding $false))
+  Copy-KitFile $temp $To
+}
+$HooksPath = Join-Path $CodexHome 'hooks.json'
+$ConfigPath = Join-Path $CodexHome 'config.toml'
+$OldText = $null
+if (Test-Path -LiteralPath $HooksPath) { $OldText = [IO.File]::ReadAllText($HooksPath) }
+$NewText = $null
+try { $NewText = Merge-KitHooks $OldText (Get-KitHookCommand $GuardPath $GuardSum 'pretool') (Get-KitHookCommand $GuardPath $GuardSum 'prompt') } catch { $NewText = $null }
+if ($null -ne $NewText) { Copy-KitText $NewText $HooksPath }
+else { $Summary.Add("Left your hooks file alone ($HooksPath): it isn't a settings file I can read. Your guard is not on; ask GemsForge.") }
+$OldText = ''
+if (Test-Path -LiteralPath $ConfigPath) { $OldText = [IO.File]::ReadAllText($ConfigPath) }
+$Boundary = Merge-KitProfile $OldText $Workspace
+if ($Boundary.Text) { Copy-KitText $Boundary.Text $ConfigPath }
+else { $Summary.Add("Left your Codex settings alone ($ConfigPath): $($Boundary.Leave). Your boundary is not on; ask GemsForge.") }
+Show-Done 'Codex has your rules, your guard and your boundary.'
 Write-Host '  In every chat it will use plain words, ask before it changes or sends anything,'
-Write-Host '  and keep your private things private.'
+Write-Host '  and keep your private things private. Your guard stops deletes, sends and'
+Write-Host "  clients' files you didn't name, and your boundary keeps it in your workspace."
 Wait-Next
 
 # Step 4: skills. Only the kit's own skill folders are copied, file by file.
@@ -656,10 +687,11 @@ Show-Step 6 'Try it'
 Write-Host '1. Open the ChatGPT app and choose Codex.'
 Write-Host "2. Open your workspace folder itself as the project, not the folder above it: $Workspace"
 Write-Host "3. Under the message box, choose 'Ask for approval' so Codex checks with you before it changes anything."
-Write-Host '4. Send your first message: "Check my setup". Codex only looks and tells you what it found.'
-Write-Host '5. Then try one of these:'
+Write-Host "4. Turn on your guard: choose 'Review hooks' under the message box (or Settings, then Hooks) and trust the two My AI Kit guard hooks."
+Write-Host '5. Send your first message: "Check my setup". Codex only looks and tells you what it found.'
+Write-Host '6. Then try one of these:'
 Write-Host '   - "Help me make a checklist of my tax documents for this year."'
-Write-Host '   - "Look at my Downloads folder and suggest a folder plan. Do not move anything yet."'
+Write-Host '   - "Look at my To sort folder and suggest a folder plan. Do not move anything yet."'
 Write-Host '   - "Write a Facebook Marketplace listing for a wooden side table."'
 Write-Host '   - "Give me 3 TikTok video ideas for this week."'
 Write-Host '   - "Help me set up two-step login on my email, one step at a time."'

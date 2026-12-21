@@ -8,7 +8,7 @@
 
 **One file, one wizard:** instead of the zip, you can get one installer file: `GemsForge-My-AI-Kit-Setup.exe` for Windows or `GemsForge-My-AI-Kit.pkg` for Mac. Double-click it and click through the GemsForge wizard. It runs the same setup as below, needs no admin password, and opens the walkthrough (`Start-Here.html`) at the end.
 
-- **The walkthrough picks up from there:** it opens on "You're installed" and leads through ten setup steps, one at a time: open Codex, open your workspace folder itself, choose **Ask for approval**, send "Check my setup", then your workspace type, clients' files, brand file, accounts, where things are and a first task. It shows which steps are done.
+- **The walkthrough picks up from there:** it opens on "You're installed" and leads through ten setup steps, one at a time: open Codex, open your workspace folder itself, choose **Ask for approval** and turn on your guard, send "Check my setup", then your workspace type, clients' files, brand file, accounts, where things are and a first task. It shows which steps are done.
 - **After setup, it keeps track:** the first screen also lists **Finish your brand** (seven brand-file fields), **Try your skills** (one box on each skill; three tried counts as done) and **Stay safe** (three safety checks), each with a count. After step 10, the next action points to the next unfinished part. The marks stay in her browser; nothing is sent.
 - **Not installed yet?** The same page has the install steps; follow "Haven't installed yet?" on its first screen.
 
@@ -43,7 +43,8 @@ flowchart LR
    - **Classic setup:** if the window can't open, the same setup opens in a PowerShell window instead; press Enter after each step. You can also start it yourself: right-click `Setup-MyAI.ps1` and choose **Run with PowerShell**.
 4. **Open your workspace:** in Codex, open the folder **My AI Workspace** in your user folder (or where it is now, if it was moved). Open that folder itself, not the folder above it: Codex may work in everything in the folder you open.
 5. **Turn on asking first:** under the message box, choose **Ask for approval**, so Codex checks with you before it changes anything. Look to confirm it; Codex can't check this for you.
-6. **Send your first message:** type "Check my setup". Codex only looks, and tells you what it found. The walkthrough (`Start-Here.html`) shows what a good answer looks like and the rest of the setup steps.
+6. **Turn on your guard:** under the message box, choose **Review hooks** (or open **Settings › Hooks**) and trust the two **My AI Kit guard** hooks. See "Your guard and boundary" below.
+7. **Send your first message:** type "Check my setup". Codex only looks, and tells you what it found. The walkthrough (`Start-Here.html`) shows what a good answer looks like and the rest of the setup steps.
 
 ## On a Mac
 
@@ -53,7 +54,7 @@ flowchart LR
 2. **Unzip the kit:** double-click the zip in Finder; keep `Setup-MyAI.sh` next to the `codex` and `setup` folders.
 3. **Run the setup:** double-click `Start Setup (Mac)`. A GemsForge dialog asks to begin; click **Start setup**, then pick **Personal**, **Business** or **Both**. A Terminal window shows the 6 steps, and a last dialog offers to open your workspace or ChatGPT.
 4. **If the Mac blocks it:** click **Done**, open **System Settings › Privacy & Security**, scroll down, click **Open Anyway** and confirm with your Mac password. Then double-click `Start Setup (Mac)` again.
-5. **Open your workspace, turn on asking first and send your first message:** the same as steps 4, 5 and 6 above.
+5. **Open your workspace, turn on asking first and your guard, and send your first message:** the same as steps 4 to 7 above.
 
 **Example:** on a Mac the setup reports `Your workspace is at: /Users/sam/My AI Workspace`, and your rules are in `/Users/sam/.codex/AGENTS.md`.
 
@@ -67,10 +68,13 @@ flowchart LR
 | `My AI Workspace\How my AI helper is set up.md` | **Your setup facts:** where everything lives, how to check your setup and how to run it again. Ask Codex "Check my setup" or "Where are my rules?" |
 | `.codex\AGENTS.md` | **Your rules:** Codex follows them in every chat |
 | `.codex\My workspace location.txt` | **Where your workspace is:** one line with its full place, written on every run, so the next run and "Check my setup" know it |
+| `.codex\my-ai-kit` | **Your guard:** `guard.ps1` on Windows, `guard.js` on a Mac. It stops deletes, sends and clients' files you didn't name |
+| `.codex\hooks.json` | **Your guard's two hooks**, beside any hooks of your own |
+| `.codex\config.toml` | **Your boundary:** the `my-ai-kit` part of Codex's settings, which keeps its commands inside your workspace |
 | `.agents\skills` | **Your 9 job skills:** Codex picks the right one for each request. Skills you make yourself live here too, in folders that start with `my-` |
 
 - **Which kit version do I have?** Ask Codex "Which kit version do I have?" The number is in the first lines of your rules (`AGENTS.md`). Tell GemsForge that number when you ask for help.
-- **Example:** Codex answers "Your kit is version 1.6.2", the number in `.codex\AGENTS.md`.
+- **Example:** Codex answers "Your kit is version 1.7.0", the number in `.codex\AGENTS.md`.
 
 **Already had rules?** If you had your own Codex rules file, the setup keeps it as `AGENTS.md.backup-<date>` next to the new one.
 
@@ -139,14 +143,29 @@ flowchart LR
 - **Ask before opening:** Codex opens a file in `Clients` only when I name that client or that file in my request.
 - **It stays in the folder:** nothing from a client's file goes into another folder, a summary, a note or a project unless I ask.
 - **Never sent, never deleted:** Codex never emails, uploads, shares or deletes a client's file. I do that myself.
-- **Rules, not a lock:** these are written rules that Codex follows. Nothing locks the folder.
+- **Rules and a guard:** these are written rules that Codex follows, and the guard on this computer also stops Codex opening a client's file that wasn't named, or copying one out of `Clients`. The guard can't see apps connected in ChatGPT, so the rules still count.
 
 **Example:** you ask "Open Sample Client's W-2 and list what's missing." Codex opens that one file in `Clients\Sample Client` and answers in the chat, without saving a summary anywhere.
+
+## Your guard and boundary
+
+**Enforced, not only written:** your rules tell Codex what not to do. The guard and the boundary make your computer stop it, even if Codex ignores a rule.
+
+- **The guard:** before each step Codex takes, it stops the step if it would delete a file, send something out of your computer (an email, an upload, a share, a publish or a payment), open a client's file you didn't name in your message, look through all your clients' files at once, or copy a client's file out of `Clients`. It says in plain words what it stopped, and nothing changes.
+- **What you named:** when you send a message, the guard reads the names of the folders and files in `Clients`, never what is inside them, and keeps only a scrambled fingerprint of the ones you named. Your next message replaces it.
+- **The boundary:** Codex's commands can read and change your workspace and read your rules and skills, nothing else, even when the folder above your workspace is open. For anything else, Codex asks you first.
+- **Approve it once:** in Codex, choose **Review hooks** under the message box, or open **Settings › Hooks**, and trust the two **My AI Kit guard** hooks. Until you do, the guard doesn't run. A newer kit asks you again.
+- **Is it on?** Send "Check my setup". Codex runs the guard check, and a guard that is on stops it with "Your guard is on".
+- **A changed guard stops everything:** if the guard's file was changed or is missing, every step stops with "Run your setup again". Running the setup puts it back.
+- **What it can't see:** apps you connected in ChatGPT and web searches don't pass through the guard. Your rules and **Ask for approval** still cover them.
+- **Your own settings stay:** other hooks in `hooks.json` and the rest of `config.toml` are kept, and a changed file is kept as a backup first. If your Codex settings already choose a `sandbox_mode` or another `default_permissions`, or `hooks.json` can't be read, the setup leaves that file alone and says so.
+
+**Example:** you ask "Clean up my To sort folder." Codex tries to delete an old file. The guard stops it with "Stopped by your guard: this would delete a file. Nothing was deleted." Codex offers to move the file to `To sort\To delete` instead, and you empty that folder yourself.
 
 ## Try these first
 
 - **Taxes:** "Help me make a checklist of my tax documents for this year."
-- **Files:** "Look at my Downloads folder and suggest a folder plan. Do not move anything yet."
+- **Files:** "Look at my To sort folder and suggest a folder plan. Do not move anything yet."
 - **Shop:** "Write a Facebook Marketplace listing for a wooden side table."
 - **TikTok:** "Give me 3 TikTok video ideas for this week."
 - **Safety:** "Help me set up two-step login on my email, one step at a time."
