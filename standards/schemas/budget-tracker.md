@@ -5,7 +5,7 @@
 - **Triggers:** "budget tracker", "budget tracker schema", "finance schema", "map my finance folders", any new tracker or finance feature in a GemsForge product.
 - **Purpose:** which fields a GemsForge budget tracker holds, what each one means, and how they link, so the next tracker or finance feature starts from the same model.
 
-**The short answer:** six areas (Dashboard, Accounts, Services, Budget, Transactions, Settings), a hidden Calc tab, and Investments and Federal Loans (added in tracker 1.10.0). Accounts carries credit, rate, loan and rewards fields; every field has a key, type, unit and kind. Folders, priorities and source links sit apart from the core fields; every change is dated.
+**The short answer:** eight areas (Dashboard, Accounts, Investments, Federal Loans, Services, Budget, Transactions, Settings) and a hidden Calc tab; Investments and Federal Loans came in tracker 1.10.0. Accounts carries credit, rate, loan and rewards fields; every field has a key, type, unit and kind. Folders, priorities and source links sit apart from the core fields; every change is dated.
 
 ## 1. Sources
 
