@@ -1001,6 +1001,7 @@ test("the walkthrough tracks the brand, skills and safety parts after setup, in 
   assert.ok(script.includes("var KEY='gf-ai-onboarding-v3'"), "the same storage, so older marks still load");
   assert.ok(script.includes("var PARTS=[{k:'brand',sec:'brand',t:'Finish your brand',did:'done'},{k:'skills',sec:'asks',t:'Try your skills',did:'tried'},{k:'safe',sec:'safe',t:'Stay safe',did:'done'}],NEXT=['brand','safe','skills'];"));
   assert.ok(script.includes("'All '+steps.length+' setup steps are done. Next: '"));
+  assert.ok(script.includes("if(c.checked&&skb)delete data.done[skb.getAttribute('data-done')];"), "ticking a field ends the skip");
 });
 
 // PLAT-248: the setup finds a moved workspace, so the walkthrough says that instead of "ask GemsForge first".

@@ -578,7 +578,10 @@ function show(n,focus){cur=Math.max(0,Math.min(secs.length-1,n));
  [].forEach.call(document.querySelectorAll('video'),function(v){v.pause()});
  if(focus){var h=secs[cur].querySelector('h2');h.setAttribute('tabindex','-1');h.focus();window.scrollTo({top:document.getElementById('main').offsetTop-10})}}
 [].forEach.call(document.querySelectorAll('input[data-done]'),function(c){c.addEventListener('change',function(){var k=c.getAttribute('data-done'),p=c.getAttribute('data-part'),sk=c.getAttribute('data-skip');
- if(c.checked)data.done[k]=true;else delete data.done[k];try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}
+ if(c.checked)data.done[k]=true;else delete data.done[k];
+ // Ticking a field of a skipped part means she does have it after all, so the part is no longer skipped.
+ var skb=p&&document.querySelector('input[data-skip="'+p+'"]');if(c.checked&&skb)delete data.done[skb.getAttribute('data-done')];
+ try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){}
  var d=progress();
  if(p)msg.textContent=c.getAttribute('data-title')+(c.checked?' marked '+part(p).did+'. ':' marked not '+part(p).did+'. ')+part(p).t+': '+partText(p)+'.';
  else if(sk)msg.textContent=part(sk).t+(c.checked?' skipped.':' not skipped.');
