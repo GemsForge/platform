@@ -33,7 +33,7 @@ flowchart LR
 2. **Add the marketplace:** choose **Add plugin marketplace** and fill in:
    - **Source:** `GemsForge/platform`
    - **Git ref:** `master`
-   - **Sparse paths:** `clients/plugin`
+   - **Sparse paths:** leave it empty
 3. **Install the extras:** find **GemsForge Kit extras** in the list and choose **Install**.
 4. **Start a new chat:** open your workspace folder as usual and ask "Make me a template for thank-you letters." Codex sees a new skill only in a new chat.
 
@@ -43,7 +43,7 @@ flowchart LR
 
 ## Get updates
 
-**After a GemsForge email:** when GemsForge emails you about a new skill, open **Codex › Plugins**, find the **GemsForge** marketplace and choose **Update** (or **Refresh**). Then start a new chat.
+**After a GemsForge email:** when GemsForge emails you about a new skill, open **Codex › Plugins**, find the **GemsForge Kit extras** marketplace and choose **Update** (or **Refresh**). Then start a new chat.
 
 - **If it updates itself:** there is nothing to do; the new skill is there in your next new chat.
 - **To check:** ask Codex "Which GemsForge Kit extras do I have?" It lists the skills the plugin gave it.
@@ -57,7 +57,7 @@ flowchart LR
 
 ## For GemsForge
 
-**Where the parts live:** the marketplace file is `.agents/plugins/marketplace.json` and the plugin file `.codex-plugin/plugin.json`, both in this folder; skills are in `skills/`. `test/client-plugin.test.mjs` checks them.
+**Where the parts live:** the marketplace file is `.agents/plugins/marketplace.json` at the top of this repository, because Codex reads a Git marketplace only there. The plugin file is `.codex-plugin/plugin.json` in this folder, and skills are in `skills/`. `test/client-plugin.test.mjs` checks them.
 
 - **Adding a skill:** add `skills/<name>/SKILL.md` in the kit's skill layout (frontmatter, What I can ask for, How you work, Never, Example), add a row to "What's in it today" above, then email clients once it reaches `master`.
 - **Names:** never a kit skill's name and never starting with `my-`, which is kept for the client's own skills. Keep the marketplace and plugin `name` as `gemsforge-kit`, or installed copies stop matching.
