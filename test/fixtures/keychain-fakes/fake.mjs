@@ -54,6 +54,18 @@ if (tool === "pbcopy") {
   if (process.env.FAKE_FAIL === "pbcopy") process.exit(1);
   writeFileSync(`${store}.clipboard`, stdin);
 }
+if (tool === "gh" && ["repo list", "secret list"].includes(args.slice(0, 2).join(" "))) {
+  // FAKE_GH_REPOS: {"owner/repo": ["SECRET_NAME", ...]}, or null for a repository whose secrets can't be read.
+  const repos = JSON.parse(process.env.FAKE_GH_REPOS ?? "{}");
+  if (args[0] === "repo") {
+    process.stdout.write(JSON.stringify(Object.keys(repos).filter((r) => r.startsWith(`${args[2]}/`)).map((nameWithOwner) => ({ nameWithOwner }))));
+    process.exit(0);
+  }
+  const names = repos[opt(args, "--repo")];
+  if (!Array.isArray(names)) process.exit(1);
+  process.stdout.write(JSON.stringify(names.map((name) => ({ name, updatedAt: "2026-12-01T00:00:00Z" }))));
+  process.exit(0);
+}
 if (tool === "gh" || tool === "wrangler") {
   if (process.env.FAKE_FAIL === tool) {
     process.stderr.write(`${tool}: rejected value ${stdin}\n`);
