@@ -31,7 +31,7 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { constants, homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -324,14 +324,26 @@ export function parseEnvPair(pair) {
   return { variable: m[1], token: parseName(m[2]) };
 }
 
-/** Copies a stream line by line with every value redacted. Values never hold a line break, so no value can split. */
-function redactedPipe(from, to, values) {
+/**
+ * Copies a stream with every value redacted, as it arrives, so a prompt with no line break still shows. Only a tail
+ * that could be the start of a value is held back until the next chunk shows whether it is one.
+ */
+export function redactedPipe(from, to, values) {
   let rest = "";
+  const held = (text) => {
+    for (let k = Math.min(text.length, Math.max(0, ...values.map((v) => v.length - 1))); k > 0; k--) {
+      const tail = text.slice(-k);
+      if (values.some((v) => v.length > k && v.startsWith(tail))) return k;
+    }
+    return 0;
+  };
   from.setEncoding("utf8");
   from.on("data", (chunk) => {
-    const parts = (rest + chunk).split(/(?<=[\r\n])/);
-    rest = /[\r\n]$/.test(parts.at(-1)) ? "" : parts.pop();
-    if (parts.length) to.write(redactAll(parts.join(""), values));
+    const text = redactAll(rest + chunk, values);
+    const k = held(text);
+    rest = k ? text.slice(-k) : "";
+    const ready = k ? text.slice(0, -k) : text;
+    if (ready) to.write(ready);
   });
   return new Promise((done) => from.on("end", () => (rest && to.write(redactAll(rest, values)), done())));
 }
@@ -351,7 +363,7 @@ export async function execWith(pairs, command, env = process.env, streams = { st
   const piped = [redactedPipe(child.stdout, streams.stdout, values), redactedPipe(child.stderr, streams.stderr, values)];
   const code = await new Promise((done, fail) => {
     child.on("error", (e) => fail(new TokenError(`Couldn't run ${command[0]}: ${redactAll(e.message, values)}`)));
-    child.on("close", (status, signal) => done(status ?? (signal ? 1 : 0)));
+    child.on("close", (status, signal) => done(status ?? 128 + (constants.signals[signal] ?? 0)));
   });
   await Promise.all(piped);
   return code;
@@ -445,6 +457,7 @@ export const PROVIDERS = {
         else if (group.scopes?.includes(CF_ZONE)) zoneGroups.push({ id: group.id });
         else throw new TokenError(`"${wanted}" applies to ${group.scopes?.join(", ") || "an unknown scope"}; create that token in the dashboard and save it from the clipboard.`);
       }
+      if (c.zone && !zoneGroups.length) throw new TokenError("--zone applies to zone permissions only, and none of these is one.");
       const policies = [];
       if (accountGroups.length) policies.push({ effect: "allow", resources: { [`${CF_ACCOUNT}.${c.account}`]: "*" }, permission_groups: accountGroups });
       if (zoneGroups.length) {
@@ -497,7 +510,7 @@ const FLAGS = { "--from-clipboard": "fromClipboard", "--stdin": "stdin", "--keep
 export async function run(argv, { env = process.env, home = env.HOME || homedir(), out = (s) => process.stdout.write(`${s}\n`), io, fetch = globalThis.fetch, streams } = {}) {
   io ??= { tty: Boolean(process.stdin.isTTY), hidden: readHidden, yes: askYes };
   const [command, ...after] = argv;
-  const name = ["list", "exec"].includes(command) ? undefined : after.shift();
+  const name = command === "exec" ? undefined : after.shift();
   const split = after.indexOf("--");
   const rest = split === -1 ? after : after.slice(0, split);
   const tail = split === -1 ? [] : after.slice(split + 1);
@@ -531,12 +544,12 @@ export async function run(argv, { env = process.env, home = env.HOME || homedir(
   const entry = index.tokens[t.name];
 
   if (command === "create") {
-    const provider = PROVIDERS[t.service.slice(SERVICE_PREFIX.length)];
+    const service = t.service.slice(SERVICE_PREFIX.length);
+    const provider = Object.hasOwn(PROVIDERS, service) ? PROVIDERS[service] : null;
     if (!provider) {
-      const service = t.service.slice(SERVICE_PREFIX.length);
-      throw new TokenError(BY_HAND[service] ?? `create can make keys at ${Object.keys(PROVIDERS).join(" and ")} only. Make the ${service} key in its dashboard, copy it, then run save --from-clipboard.`);
+      throw new TokenError((Object.hasOwn(BY_HAND, service) && BY_HAND[service]) || `create can make keys at ${Object.keys(PROVIDERS).join(" and ")} only. Make the ${service} key in its dashboard, copy it, then run save --from-clipboard.`);
     }
-    const providerName = t.service.slice(SERVICE_PREFIX.length);
+    const providerName = service;
     for (const k of ["domain", "account", "zone", "expires"]) if (opts[k] && !provider.options.includes(k)) throw new TokenError(`--${k} doesn't apply to ${providerName}.`);
     if (!opts.using) throw new TokenError(`create needs --using <name of a ${providerName} admin token already saved here>, which makes the new key.`);
     const adminName = parseName(opts.using);
@@ -571,14 +584,18 @@ export async function run(argv, { env = process.env, home = env.HOME || homedir(
     const present = hasItem(t, env);
     if (!entry && !present) throw new TokenError(`No token ${t.name} in the Keychain or the list.`);
     const created = entry?.created;
+    const revoke = opts.revoke && !created?.revoked;
     if (opts.revoke && !created) throw new TokenError(`${t.name} wasn't made by create, so its provider key ID isn't known; revoke it in the provider's dashboard, then delete without --revoke.`);
-    const what = `${t.name} from the Keychain${opts.revoke ? ` and revoke key ${created.id} at ${created.provider}` : ""}`;
+    const what = `${t.name} from the Keychain${revoke ? ` and revoke key ${created.id} at ${created.provider}` : ""}`;
     await confirm(io, opts, `Delete ${what}? This can't be undone. [y/N] `, `delete removes ${what}, which can't be undone. Ask the owner, then run again with --yes.`);
-    if (opts.revoke) {
-      const provider = PROVIDERS[created.provider];
+    if (revoke) {
+      const provider = Object.hasOwn(PROVIDERS, created.provider) ? PROVIDERS[created.provider] : null;
       if (!provider) throw new TokenError(`This helper can't revoke ${created.provider} keys; revoke key ${created.id} in its dashboard.`);
       const admin = readItem(parseName(created.using), env);
       await provider.revoke({ created, admin, env, fetch });
+      // Recorded before the Keychain delete, so a delete macOS refuses doesn't lead to a second revoke.
+      created.revoked = day();
+      writeIndex(home, index);
       out(`Revoked key ${created.id} at ${created.provider}.`);
     }
     if (present) deleteItem(t, env);
@@ -587,7 +604,7 @@ export async function run(argv, { env = process.env, home = env.HOME || homedir(
     out(`Deleted ${t.name} from the Keychain${present ? "" : " list (it was already gone from the Keychain)"}.`);
     const applied = entry?.applied ?? [];
     if (applied.length) out(`These still hold it: ${applied.join(", ")}. Remove or replace it there.`);
-    if (created && !opts.revoke) out(`Key ${created.id} is still active at ${created.provider}; revoke it in its dashboard if no one needs it.`);
+    if (created && !created.revoked) out(`Key ${created.id} is still active at ${created.provider}; revoke it in its dashboard if no one needs it.`);
     return 0;
   }
 
@@ -675,8 +692,8 @@ if (isEntry) {
     // Exit once stdout and stderr are flushed: on macOS a pipe is written asynchronously, and exec's output is piped.
     (code) => process.stdout.write("", () => process.stderr.write("", () => process.exit(code))),
     (err) => {
-      process.stderr.write(`${err instanceof TokenError ? err.message : `Unexpected error: ${err?.message ?? err}`}\n`);
-      process.exit(err instanceof TokenError ? 1 : 2);
+      const code = err instanceof TokenError ? 1 : 2;
+      process.stderr.write(`${err instanceof TokenError ? err.message : `Unexpected error: ${err?.message ?? err}`}\n`, () => process.stdout.write("", () => process.exit(code)));
     },
   );
 }

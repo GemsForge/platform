@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
+import { PassThrough } from "node:stream";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkValue, day, parseEnvPair, parseName, parseTarget, redact, redactAll, run, TokenError, writeEnvLine } from "../skills/keychain-tokens/scripts/token.mjs";
+import { checkValue, day, parseEnvPair, parseName, parseTarget, redact, redactAll, redactedPipe, run, TokenError, writeEnvLine } from "../skills/keychain-tokens/scripts/token.mjs";
 import { skillLayer } from "../scripts/workspace-sync.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -441,6 +442,7 @@ test("create at Resend sends the admin token only as a header, stores the new ke
     assert.deepEqual(api.seen.at(-1), { method: "DELETE", url: "/api-keys/key_123", auth: `Bearer ${ADMIN}`, body: null });
     assert.equal(s.keychain()["gemsforge-resend|inbox agent"], undefined);
     for (const o of [r.out, refused.err, del.out, readFileSync(join(s.home, ".gemsforge/tokens.json"), "utf8")]) assert.ok(!o.includes(NEW) && !o.includes(ADMIN));
+    for (const c of s.calls()) assert.ok(![NEW, ADMIN].some((v) => c.args.join(" ").includes(v)), `a value in ${c.tool} arguments`);
     assert.match((await inProcess(s, ["create", "resend/x", "--using", "resend/admin", "--permission", "owner", "--yes"], { extra })).err, /full_access or sending_access/);
     assert.match((await inProcess(s, ["create", "resend/x", "--using", "resend/admin", "--permission", "full_access", "--domain", "d", "--yes"], { extra })).err, /only with sending_access/);
     assert.match((await inProcess(s, ["create", "resend/x", "--using", "resend/admin", "--account", "a", "--yes"], { extra })).err, /--account doesn't apply to resend/);
@@ -529,7 +531,9 @@ test("create at Cloudflare looks up permission groups by name and scopes account
     assert.match((await inProcess(s, ["create", "cloudflare/a", "--using", "cloudflare/token maker", "--permission", "DNS Write", "--yes"], { extra })).err, /needs --account/);
     assert.match((await inProcess(s, ["create", "cloudflare/a", ...base], { extra })).err, /at least one --permission/);
     assert.match((await inProcess(s, ["create", "cloudflare/a", ...base, "--permission", "DNS Write", "--expires", "2001-01-01"], { extra })).err, /future date/);
-    for (const o of [r.out, zone.out, del.out]) assert.ok(!o.includes("cfat_TEST") && !o.includes(ADMIN));
+    assert.match((await inProcess(s, ["create", "cloudflare/a", ...base, "--permission", "Workers Scripts Write", "--zone", "z1"], { extra })).err, /--zone applies to zone permissions only/);
+    for (const o of [r.out, zone.out, del.out, readFileSync(join(s.home, ".gemsforge/tokens.json"), "utf8")]) assert.ok(!o.includes("cfat_TEST") && !o.includes(ADMIN));
+    for (const c of s.calls()) assert.ok(!c.args.join(" ").includes("cfat_TEST") && !c.args.join(" ").includes(ADMIN), `a value in ${c.tool} arguments`);
   } finally {
     await api.close();
   }
@@ -543,4 +547,54 @@ test("create refuses GitHub and providers it doesn't know, and needs --using", a
   assert.match((await inProcess(s, ["create", "resend/x", "--using", "resend/x", "--yes"])).err, /names the admin token that makes the key/);
   assert.match((await inProcess(s, ["create", "resend/x", "--using", "resend/admin", "--yes"])).err, /No Keychain item for resend\/admin/);
   assert.match(s.cli(["save", "resend/x", "--using", "resend/admin"]).err, /--using goes with create/);
+  for (const name of ["constructor/x", "tostring/x", "hasownproperty/x"]) {
+    const r = s.cli(["create", name, "--using", "resend/admin", "--yes"]);
+    assert.equal(r.code, 1, name);
+    assert.match(r.err, /create can make keys at resend and cloudflare only/);
+  }
+  assert.equal(s.cli(["list", "extra"]).code, 0, "list still ignores a stray word");
+});
+
+test("exec output shows a prompt with no line break at once, and holds back only what could start a value", async () => {
+  const from = new PassThrough();
+  const to = new PassThrough();
+  let got = "";
+  to.setEncoding("utf8");
+  to.on("data", (c) => (got += c));
+  const done = redactedPipe(from, to, [VALUE]);
+  from.write("Continue? (y/n) ");
+  await new Promise((r) => setImmediate(r));
+  assert.equal(got, "Continue? (y/n) ");
+  from.write(`token ${VALUE.slice(0, 10)}`);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(got, "Continue? (y/n) token ", "a possible start of the value is held");
+  from.write(`${VALUE.slice(10)} done\rtk_ not it`);
+  from.end();
+  await done;
+  assert.equal(got, "Continue? (y/n) token [redacted] done\rtk_ not it");
+});
+
+test("a revoke that worked is recorded, so a delete macOS refuses doesn't revoke twice", async () => {
+  const s = setup();
+  writeFileSync(s.env.FAKE_KEYCHAIN, JSON.stringify({ "gemsforge-resend|admin": ADMIN }));
+  const api = await fakeApi((req) => (req.method === "POST" ? [200, { id: "key_r", token: NEW }] : [200, { deleted: true }]));
+  const extra = { GEMSFORGE_TOKEN_RESEND_API: api.url };
+  try {
+    await inProcess(s, ["create", "resend/twice", "--using", "resend/admin", "--yes"], { extra });
+    // Make the Keychain delete fail once: a fake security that refuses delete-generic-password.
+    const broken = join(s.dir, "broken-bin");
+    mkdirSync(broken);
+    // A new file, never a link: writing through a link would overwrite the shared fake.
+    writeFileSync(join(broken, "security"), `#!/bin/sh\n[ "$1" = delete-generic-password ] && exit 1\nexec "${join(fakes, "security")}" "$@"\n`, { flag: "wx", mode: 0o755 });
+    const first = await inProcess(s, ["delete", "resend/twice", "--revoke", "--yes"], { extra: { ...extra, GEMSFORGE_TOKEN_BIN: broken } });
+    assert.equal(first.code, 1);
+    assert.match(first.out, /Revoked key key_r at resend/);
+    assert.match(first.err, /Keychain didn't delete resend\/twice/);
+    const second = await inProcess(s, ["delete", "resend/twice", "--revoke", "--yes"], { extra });
+    assert.equal(second.code, 0, second.err);
+    assert.ok(!second.out.includes("Revoked") && !second.out.includes("still active"));
+    assert.equal(api.seen.filter((x) => x.method === "DELETE").length, 1);
+  } finally {
+    await api.close();
+  }
 });
