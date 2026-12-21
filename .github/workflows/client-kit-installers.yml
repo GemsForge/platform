@@ -21,6 +21,14 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Run the guard and its setup in Windows PowerShell 5.1
+        # PLAT-246: every guard case, the setup's hooks and boundary, and the installed hook run through cmd.exe as Codex runs it.
+        shell: powershell
+        env:
+          GUARD_POWERSHELL: powershell
+        run: |
+          node --test test/client-guard.test.mjs
+          if ($LASTEXITCODE -ne 0) { throw "Guard tests failed ($LASTEXITCODE)" }
       - name: Install Inno Setup when the runner has none
         shell: pwsh
         run: |
@@ -56,7 +64,8 @@ jobs:
               (Join-Path $ws 'Taxes'), (Join-Path $ws 'To sort\To delete'), (Join-Path $ws 'AGENTS.md'),
               (Join-Path $ws 'Projects\How projects work.md'), (Join-Path $ws 'How my AI helper is set up.md'),
               (Join-Path $ws 'My filing system.md'), (Join-Path $ws 'My workspace type.txt'),
-              (Join-Path $env:USERPROFILE '.codex\AGENTS.md'))
+              (Join-Path $env:USERPROFILE '.codex\AGENTS.md'), (Join-Path $env:USERPROFILE '.codex\my-ai-kit\guard.ps1'),
+              (Join-Path $env:USERPROFILE '.codex\hooks.json'), (Join-Path $env:USERPROFILE '.codex\config.toml'))
             foreach ($p in $need) { if (-not (Test-Path -LiteralPath $p)) { throw "Missing: $p" } }
             # Kit skills only: a skill the client made (its folder starts with "my-") is counted apart (PLAT-241).
             $skills = @(Get-ChildItem (Join-Path $env:USERPROFILE '.agents\skills') -Directory | Where-Object { $_.Name -notlike 'my-*' -and (Test-Path (Join-Path $_.FullName 'SKILL.md')) })
@@ -383,6 +392,7 @@ jobs:
             ws="$HOME/My AI Workspace"
             for p in "$ws/Taxes" "$ws/To sort/To delete" "$ws/AGENTS.md" "$ws/Projects/How projects work.md" "$ws/How my AI helper is set up.md" "$HOME/.codex/AGENTS.md" \
                      "$ws/My filing system.md" "$ws/My workspace type.txt" \
+                     "$HOME/.codex/my-ai-kit/guard.js" "$HOME/.codex/hooks.json" "$HOME/.codex/config.toml" \
                      "$HOME/Library/Application Support/GemsForge/My AI Kit/Start-Here.html"; do
               [ -e "$p" ] || { echo "Missing: $p"; exit 1; }
             done

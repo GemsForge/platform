@@ -316,7 +316,12 @@ test("Mac setup keeps a backup of a rules file it replaces, and never replaces a
   const backups = readdirSync(join(home, ".codex")).filter((f) => f.startsWith("AGENTS.md.backup-"));
   assert.equal(backups.length, 1);
   assert.equal(readFileSync(join(home, ".codex", backups[0]), "utf8"), "my old rules\n");
-  assert.equal(readFileSync(join(home, ".codex", "config.toml"), "utf8"), "keep = true\n");
+  // PLAT-246: her Codex settings keep everything of hers; the boundary is added and the old file kept as a backup.
+  const config = readFileSync(join(home, ".codex", "config.toml"), "utf8");
+  assert.match(config, /^default_permissions = "my-ai-kit"\nkeep = true\n/);
+  assert.match(config, /\n\[permissions\.my-ai-kit\.filesystem\]\n/);
+  const configBackups = readdirSync(join(home, ".codex")).filter((f) => f.startsWith("config.toml.backup-"));
+  assert.deepEqual(configBackups.map((f) => readFileSync(join(home, ".codex", f), "utf8")), ["keep = true\n"]);
   assert.equal(readFileSync(note, "utf8"), "my own note\n");
   // PLAT-238: the setup guide is the kit's own file, so a newer kit replaces it and keeps the old copy.
   const guide = join(home, "My AI Workspace", setupGuide);
@@ -427,7 +432,9 @@ test("clients' files have one folder and three rules, and the old rule is gone",
     for (const line of protections) assert.ok(text.includes("\n" + line + "\n"), `${name}: ${line.slice(0, 40)}`);
   }
   // They are written rules, not a lock, and every place she reads them says so.
-  for (const [name, text] of [["map", map], ["note", note], ["guide", guide], ["README", readme]]) assert.ok(text.includes("\n- **Rules, not a lock:** these are written rules that Codex follows. Nothing locks the folder.\n"), `${name}: not a lock`);
+  // PLAT-246: and the guard enforces two of them, which every place says, with what it can't see.
+  for (const [name, text] of [["map", map], ["note", note], ["guide", guide], ["README", readme]]) assert.ok(text.includes("\n- **Rules and a guard:** these are written rules that Codex follows, and the guard on this computer also stops Codex opening a client's file that wasn't named, or copying one out of `Clients`. The guard can't see apps connected in ChatGPT, so the rules still count.\n"), `${name}: rules and a guard`);
+  for (const [file, text] of kitText()) assert.doesNotMatch(text, /Nothing locks the folder/, file);
   // The ChatGPT setting is her own step, and opening a client's file sends its contents to OpenAI.
   for (const [name, text] of [["note", note], ["guide", guide]]) {
     assert.match(text, /I turn off \*\*Improve the model for everyone\*\*/, `${name}: names the setting`);
@@ -861,12 +868,12 @@ test("the setup steps say what the kit really shows: the folder warning, Ask for
   const check = sectionOf("s4");
   assert.match(visible(check.html), /type "Check my setup"\. Press Enter\./);
   const rows = [...check.html.match(/<div class="notepv" id="goodanswer">(.*?)<\/div>/s)[1].matchAll(/<b>([^<]+)<\/b><span>(.*?)<\/span>(?=<b>|$)/gs)].map((m) => [m[1], visible(m[2])]);
-  assert.deepEqual(rows.map((r) => r[0]), ["Open folder", "Rules", "Skills", "My own skills", "Workspace type", "Folders", "Lists and notes", "Asking first"]);
+  assert.deepEqual(rows.map((r) => r[0]), ["Open folder", "Guard", "Boundary", "Rules", "Skills", "My own skills", "Workspace type", "Folders", "Lists and notes", "Asking first"]);
   const checkup = guide.split("\n## ").find((part) => part.startsWith("Check my setup\n"));
   // Every line of the example is a line of the guide's own check-up; the kit version is part of its Rules line.
   for (const [label] of rows) assert.ok(checkup.includes(`\n- **${label}:** `), `the guide's check-up has a "${label}" line`);
   const kitVersion = readFileSync(join(kit, "VERSION"), "utf8").trim();
-  assert.equal(rows[1][1], `Found in both places, and both show the same kit version, ${kitVersion}.`, "the example shows this kit's version");
+  assert.equal(rows[3][1], `Found in both places, and both show the same kit version, ${kitVersion}.`, "the example shows this kit's version");
   assert.match(checkup, /\n- \*\*Rules:\*\* .+ both show the same kit version\.\n/);
   for (const label of ["Brand file", "Client setting"]) assert.ok(checkup.includes(`\n- **${label}:** `) && check.html.includes(`<b>${label}</b>`), label);
   assert.match(visible(check.html), /Run the setup again\. It only adds what is missing and never deletes anything\./);
@@ -894,7 +901,7 @@ test("the workspace type, clients and brand steps repeat the kit's own words", (
   assert.equal(protections.length, 3);
   const shownProtections = [...sectionOf("s6").html.match(/<ul class="protect" id="protections">(.*?)<\/ul>/s)[1].matchAll(/<li>(.*?)<\/li>/gs)].map((m) => visible(m[1]));
   assert.deepEqual(shownProtections, protections.map(fromMarkdown));
-  assert.ok(clients.includes("\nRules, not a lock: these are written rules that Codex follows. Nothing locks the folder."));
+  assert.ok(clients.includes("\nRules and a guard: these are written rules that Codex follows, and the guard on this computer also stops Codex opening a client's file that wasn't named, or copying one out of Clients. The guard can't see apps connected in ChatGPT, so the rules still count."));
   const opening = readFileSync(join(kit, "README.md"), "utf8").match(/\n- (\*\*What opening means:\*\* .+)\n/)[1];
   assert.ok(clients.includes(fromMarkdown(opening).replace("The setting stops", "The setting above stops")), "what opening a client's file sends");
   assert.match(clients, /Codex can't see or change this setting; it can only remind you\./);
