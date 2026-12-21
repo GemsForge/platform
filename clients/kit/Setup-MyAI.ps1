@@ -691,7 +691,7 @@ Write-Host "4. Turn on your guard: choose 'Review hooks' under the message box (
 Write-Host '5. Send your first message: "Check my setup". Codex only looks and tells you what it found.'
 Write-Host '6. Then try one of these:'
 Write-Host '   - "Help me make a checklist of my tax documents for this year."'
-Write-Host '   - "Look at my Downloads folder and suggest a folder plan. Do not move anything yet."'
+Write-Host '   - "Look at my To sort folder and suggest a folder plan. Do not move anything yet."'
 Write-Host '   - "Write a Facebook Marketplace listing for a wooden side table."'
 Write-Host '   - "Give me 3 TikTok video ideas for this week."'
 Write-Host '   - "Help me set up two-step login on my email, one step at a time."'

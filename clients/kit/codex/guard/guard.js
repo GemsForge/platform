@@ -82,6 +82,32 @@ var READERS = ["cat", "less", "more", "head", "tail", "grep", "egrep", "fgrep", 
 var COPIERS = ["cp", "ditto", "mv", "tar", "zip", "rsync"];
 var WRITERS = ["tee"];
 
+// A cluster of curl's short options (-sSd, -d@body.json): true when one of them sends data or a file. Letters after
+// an option that takes a value are that value.
+function curlSends(cluster) {
+  for (var i = 0; i < cluster.length; i++) {
+    var c = cluster[i];
+    if ("dFT".indexOf(c) !== -1) return true;
+    if (!/[a-zA-Z#:0-9]/.test(c) || "AbcCDeEHKmoPQrtuUwxXyYz".indexOf(c) !== -1) return false;
+  }
+  return false;
+}
+
+// Code given to a script language on its command line (python -c, perl -e, node -e, ...).
+var SCRIPTERS = { python: "c", python3: "c", python2: "c", py: "c", perl: "eE", ruby: "e", node: "ep", nodejs: "ep", deno: "", bun: "e", php: "r", osascript: "e" };
+var CODE_DELETES = /\b(os\.(remove|unlink|rmdir|removedirs)|shutil\.rmtree|send2trash|fs(\.promises)?\.(unlink|unlinksync|rm|rmsync|rmdir|rmdirsync)|fileutils\.rm\w*|file\.delete|dir\.delete|deno\.remove|unlink|rmtree)\b/i;
+var CODE_SENDS = /\b(smtplib|sendmail|send_mail|nodemailer|ftplib|paramiko|boto3|net::smtp|net::ftp|requests\.(post|put|patch)|https?\.request)\b/i;
+function scriptCode(n, a) {
+  var flags = SCRIPTERS[n];
+  if (flags === undefined || !flags) return null;
+  for (var k = 0; k < a.length; k++) {
+    var m = /^-([a-zA-Z]+)$/.exec(a[k]);
+    if (!m) { if (/^-/.test(a[k])) continue; return null; }
+    if (flags.indexOf(m[1].slice(-1)) !== -1) return a[k + 1] === undefined ? "" : a[k + 1];
+  }
+  return null;
+}
+
 // What a simple command does that the guard stops: a reason key, or null.
 function judge(cmd, depth) {
   var n = cmd.name, a = cmd.args, al = a.map(lower);
@@ -93,6 +119,8 @@ function judge(cmd, depth) {
     return a.length ? null : "hidden";
   }
   if (n === "eval") return "hidden";
+  var code = scriptCode(n, a);
+  if (code !== null && n !== "osascript") { if (CODE_DELETES.test(code)) return "del"; if (CODE_SENDS.test(code)) return "send"; }
   if (n === "base64" && al.indexOf("-d") !== -1) return "hidden";
   if (DELETERS.indexOf(n) !== -1) return "del";
   if (n === "find" && al.some(function (x) { return x === "-delete"; })) return "del";
@@ -106,7 +134,7 @@ function judge(cmd, depth) {
       var x = al[k];
       if (/^--(data|form|upload-file|json|post)/.test(x)) return "send";
       if (x === "-x" && a[k] === "-X" || x === "--request") { if (!/^(get|head|options)$/.test(lower(a[k + 1]))) return "send"; }
-      if (/^-[a-zA-Z]+$/.test(a[k]) && /[dFT]/.test(a[k].slice(1))) return "send";
+      if (/^-[a-zA-Z]/.test(a[k]) && curlSends(a[k].slice(1))) return "send";
     }
   }
   if (n === "wget" && al.some(function (x) { return /^--(post-data|post-file|body-data|body-file|method)/.test(x); })) return "send";
@@ -125,6 +153,47 @@ function clientRefs(word) {
   if (!m[1]) return { all: true };
   var rest = m[2] ? m[2].replace(/\/+$/, "") : "";
   return { client: m[1], file: rest ? base(rest) : "" };
+}
+
+// ---- where a command looks ----
+var HOME = String($.NSHomeDirectory().js || "");
+var CUR = "";
+// A word as a full path from the folder the command runs in, with . and .. worked out.
+function resolve(dir, word) {
+  var w = String(word).replace(/\\/g, "/");
+  if (w === "~" || /^~\//.test(w)) w = HOME + w.slice(1);
+  else if (!/^\//.test(w)) w = dir + "/" + w;
+  var out = [];
+  w.split("/").forEach(function (seg) { if (seg === "" || seg === ".") return; if (seg === "..") out.pop(); else out.push(seg); });
+  return "/" + out.join("/");
+}
+function exists(path) { return fm.fileExistsAtPath(path); }
+// True when a folder is a Clients folder or holds one: searching it looks through every client.
+function holdsClients(path) {
+  if (path === "/") return true;
+  var r = clientRefs(path);
+  return (r && r.all) || isDir(path + "/Clients") || isDir(path + "/My AI Workspace/Clients");
+}
+// Options of the search tools that take a value, so the value isn't read as the pattern or a folder.
+var VALUE_OPTS = ["-g", "--glob", "--iglob", "-t", "--type", "-T", "--type-not", "-e", "--regexp", "-f", "--file", "-m", "--max-count", "-A", "-B", "-C", "--context", "-M", "--max-columns", "-j", "--threads", "--max-depth", "-d", "--include", "--exclude", "--exclude-dir", "-name", "-iname", "-path", "-type", "-maxdepth", "-mindepth", "-newer", "-size", "-mtime", "-onlyin", "-L"];
+// The folders a recursive search looks through, or null when the command isn't one.
+function searchPlaces(cmd) {
+  var n = cmd.name, a = cmd.args;
+  var grepR = (n === "grep" || n === "egrep" || n === "fgrep") && a.some(function (x) { return /^-[a-zA-Z]*[rR]/.test(x) || x === "--recursive" || x === "--dereference-recursive"; });
+  var lsR = n === "ls" && a.some(function (x) { return /^-[a-zA-Z]*R/.test(x); });
+  if (["rg", "ag", "ack", "find", "tree", "du", "mdfind"].indexOf(n) === -1 && !grepR && !lsR) return null;
+  var pos = [], patternGiven = false;
+  for (var k = 0; k < a.length; k++) {
+    var x = a[k];
+    if (n === "find" && /^[-(!]/.test(x)) break;
+    if (VALUE_OPTS.indexOf(x) !== -1) { if (x === "-e" || x === "--regexp" || x === "-f" || x === "--file") patternGiven = true; k++; continue; }
+    if (/^-/.test(x)) { if (/^--(regexp|file)=/.test(x)) patternGiven = true; continue; }
+    pos.push(x);
+  }
+  if (n === "mdfind") { var at = a.indexOf("-onlyin"); return at === -1 ? ["~", "/"] : [a[at + 1] || "."]; }
+  var withPattern = ["rg", "ag", "ack"].indexOf(n) !== -1 || grepR;
+  if (withPattern && !patternGiven && a.indexOf("--files") === -1) pos = pos.slice(1);
+  return pos.length ? pos : ["."];
 }
 
 var NAMED = null;
@@ -151,7 +220,22 @@ function checkText(text, depth) {
   }
   for (var j = 0; j < sp.parts.length; j++) {
     var cmd = cmds[j];
-    var refs = sp.parts[j].map(clientRefs);
+    if (["cd", "pushd", "chdir"].indexOf(cmd.name) !== -1) {
+      var to = cmd.args.filter(function (x) { return !/^-/.test(x); })[0];
+      CUR = resolve(CUR, to === undefined ? "~" : to);
+      var into = clientRefs(CUR);
+      if (into && !into.all) { anyClient = true; if (!isNamed(into)) return "unnamed"; }
+      continue;
+    }
+    var places = searchPlaces(cmd);
+    if (places && CUR && places.some(function (p) { return holdsClients(resolve(CUR, p)); })) found = found || "all";
+    // Inside a Clients folder, a word that is a file or folder there is a client's file too.
+    var inClients = CUR && clientRefs(CUR) !== null;
+    var refs = sp.parts[j].map(function (w, wi) {
+      var ref = clientRefs(w);
+      if (!ref && inClients && wi > 0 && !/^-/.test(w) && exists(resolve(CUR, w))) ref = clientRefs(resolve(CUR, w));
+      return ref;
+    });
     for (var r = 0; r < refs.length; r++) {
       var ref = refs[r];
       if (!ref) continue;
@@ -183,6 +267,7 @@ function checkPatch(text) {
     var path = m ? m[2] : mv ? mv[1] : null;
     if (path === null) continue;
     var ref = clientRefs(path.trim());
+    if (!ref && CUR && clientRefs(CUR)) ref = clientRefs(resolve(CUR, path.trim()));
     if (ref && !ref.all && !isNamed(ref)) return "unnamed";
     if (m) fromClient = Boolean(ref);
     if (mv && fromClient && !ref) return "out";
@@ -244,7 +329,16 @@ function loadNamed(event, kitDir) {
 function checkEvent(event, kitDir) {
   loadNamed(event, kitDir);
   var name = String(event.tool_name || ""), input = event.tool_input;
-  var text = input && typeof input === "object" ? (typeof input.command === "string" ? input.command : Array.isArray(input.command) ? input.command.join(" ") : typeof input.input === "string" ? input.input : null) : typeof input === "string" ? input : null;
+  var text = null;
+  if (typeof input === "string") text = input;
+  else if (input && typeof input === "object") {
+    ["command", "cmd", "input", "script"].some(function (key) {
+      var v = input[key];
+      if (typeof v === "string") text = v; else if (Array.isArray(v)) text = v.join(" ");
+      return text !== null;
+    });
+  }
+  CUR = String(event.cwd || "");
   if (/^mcp__/.test(name)) return checkTool(name);
   if (name === "apply_patch") return checkPatch(text === null ? JSON.stringify(input) : text);
   if (text === null) return null;

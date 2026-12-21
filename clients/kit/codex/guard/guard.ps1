@@ -117,6 +117,31 @@ function Test-Param([string]$Arg, [string]$Full, [int]$Least = 2) {
   return ($p.Length -ge $Least -and $Full.ToLowerInvariant().StartsWith($p))
 }
 
+# A cluster of curl's short options (-sSd, -d@body.json): true when one of them sends data or a file. Letters after
+# an option that takes a value are that value.
+function Test-CurlSends([string]$Cluster) {
+  foreach ($c in $Cluster.ToCharArray()) {
+    if ('dFT'.IndexOf($c) -ge 0) { return $true }
+    if ([string]$c -cnotmatch '[a-zA-Z#:0-9]' -or 'AbcCDeEHKmoPQrtuUwxXyYz'.IndexOf($c) -ge 0) { return $false }
+  }
+  return $false
+}
+
+# Code given to a script language on its command line (python -c, perl -e, node -e, ...).
+$Scripters = @{ python = 'c'; python3 = 'c'; py = 'c'; perl = 'eE'; ruby = 'e'; node = 'ep'; bun = 'e'; php = 'r' }
+$CodeDeletes = '(?i)\b(os\.(remove|unlink|rmdir|removedirs)|shutil\.rmtree|send2trash|fs(\.promises)?\.(unlink|unlinksync|rm|rmsync|rmdir|rmdirsync)|fileutils\.rm\w*|file\.delete|dir\.delete|deno\.remove|unlink|rmtree)\b'
+$CodeSends = '(?i)\b(smtplib|sendmail|send_mail|nodemailer|ftplib|paramiko|boto3|net::smtp|net::ftp|requests\.(post|put|patch)|https?\.request)\b'
+function Get-ScriptCode([string]$Name, $Arguments) {
+  if (-not $Scripters.ContainsKey($Name)) { return $null }
+  $flags = $Scripters[$Name]
+  for ($k = 0; $k -lt $Arguments.Count; $k++) {
+    $x = [string]$Arguments[$k]
+    if ($x -cnotmatch '^-([a-zA-Z]+)$') { if ($x.StartsWith('-')) { continue }; return $null }
+    if ($flags.IndexOf($Matches[1].Substring($Matches[1].Length - 1)) -ge 0) { if ($k + 1 -lt $Arguments.Count) { return [string]$Arguments[$k + 1] }; return '' }
+  }
+  return $null
+}
+
 # What a simple command does that the guard stops: a reason key, or $null.
 function Get-Judgement($Cmd, [int]$Depth) {
   $n = $Cmd.Name
@@ -138,6 +163,8 @@ function Get-Judgement($Cmd, [int]$Depth) {
     return $null
   }
   if ($n -eq 'invoke-expression' -or $n -eq 'iex') { return 'hidden' }
+  $code = Get-ScriptCode $n $a
+  if ($null -ne $code) { if ($code -match $CodeDeletes) { return 'del' }; if ($code -match $CodeSends) { return 'send' } }
   if ($Deleters -contains $n) { return 'del' }
   if ($n -eq 'git' -and ($al[0] -eq 'rm' -or $al[0] -eq 'clean')) { return 'del' }
   if ($n -eq 'send-mailmessage') { return 'send' }
@@ -160,7 +187,7 @@ function Get-Judgement($Cmd, [int]$Depth) {
       $x = $al[$k]
       if ($x -match '^--(data|form|upload-file|json|post|body|method)') { return 'send' }
       if ($a[$k] -ceq '-X' -or $x -eq '--request') { if ($k + 1 -lt $a.Count -and $al[$k + 1] -notmatch '^(get|head|options)$') { return 'send' } }
-      if ($a[$k] -cmatch '^-[a-zA-Z]+$' -and $a[$k].Substring(1) -cmatch '[dFT]') { return 'send' }
+      if ($a[$k] -cmatch '^-[a-zA-Z]' -and (Test-CurlSends $a[$k].Substring(1))) { return 'send' }
     }
     return $null
   }
@@ -180,6 +207,49 @@ function Get-ClientRef([string]$Word) {
   $file = ''
   if ($Matches[2]) { $file = Get-Base ($Matches[2] -replace '/+$', '') }
   return @{ All = $false; Client = $client; File = $file }
+}
+
+# ---- where a command looks ----
+$script:Cur = ''
+# A word as a full path from the folder the command runs in, with . and .. worked out.
+function Resolve-KitPath([string]$Dir, [string]$Word) {
+  $w = $Word
+  if ($w -eq '~' -or $w -match '^~[\\/]') { $w = [Environment]::GetFolderPath('UserProfile') + $w.Substring(1) }
+  elseif (-not ($w -match '^[A-Za-z]:[\\/]' -or $w -match '^[\\/]')) { if (-not $Dir) { return $w }; $w = $Dir.TrimEnd('\', '/') + '\' + $w }
+  try { return [IO.Path]::GetFullPath($w) } catch { return $w }
+}
+function Test-Exists([string]$Path) { try { return (Test-Path -LiteralPath $Path) } catch { return $false } }
+# True when a folder is a Clients folder or holds one: searching it looks through every client.
+function Test-HoldsClients([string]$Path) {
+  $r = Get-ClientRef $Path
+  if ($r -and $r.All) { return $true }
+  foreach ($sub in 'Clients', 'My AI Workspace\Clients') { if (Test-Path -LiteralPath (Join-Path $Path $sub) -PathType Container -ErrorAction SilentlyContinue) { return $true } }
+  return $false
+}
+# The folders a recursive search or list looks through, or $null when the command isn't one.
+function Get-SearchPlaces($Cmd) {
+  $n = $Cmd.Name
+  $a = @($Cmd.Args | ForEach-Object { [string]$_ })
+  $recurse = [bool]($a | Where-Object { (Test-Param $_ 'Recurse' 1) -or (Test-Param $_ 'Depth' 2) -or $_ -eq '/s' })
+  $isLister = $Listers -contains $n
+  if (-not (($isLister -and $recurse) -or ($n -eq 'findstr' -and $recurse) -or $n -eq 'tree' -or $n -eq 'rg')) { return $null }
+  if ($n -eq 'findstr') { return @('.') }
+  $pos = @()
+  $patternGiven = $false
+  for ($k = 0; $k -lt $a.Count; $k++) {
+    $x = $a[$k]
+    if ($x.StartsWith('-')) {
+      if ($isLister -and ((Test-Param $x 'Path' 1) -or (Test-Param $x 'LiteralPath' 1))) { if ($k + 1 -lt $a.Count) { $pos += $a[$k + 1] }; $k++; continue }
+      if ($isLister -and ((Test-Param $x 'Filter' 2) -or (Test-Param $x 'Include' 2) -or (Test-Param $x 'Exclude' 2) -or (Test-Param $x 'Depth' 2) -or (Test-Param $x 'Attributes' 2))) { $k++; continue }
+      if ($n -eq 'rg' -and (@('-g', '--glob', '--iglob', '-t', '--type', '-T', '-e', '--regexp', '-f', '--file', '-m', '-A', '-B', '-C', '-M', '-j', '--max-depth', '-d') -ccontains $x)) { if (@('-e', '--regexp', '-f', '--file') -ccontains $x) { $patternGiven = $true }; $k++; continue }
+      continue
+    }
+    $pos += $x
+  }
+  if ($isLister) { $pos = @($pos | Select-Object -First 1) }
+  if ($n -eq 'rg' -and -not $patternGiven -and -not ($a -contains '--files')) { $pos = @($pos | Select-Object -Skip 1) }
+  if ($pos.Count) { return $pos }
+  return @('.')
 }
 
 $script:Named = @{}
@@ -235,8 +305,31 @@ function Test-Text([string]$Text, [int]$Depth) {
   $outside = @()
   for ($j = 0; $j -lt $sp.Parts.Count; $j++) {
     $cmd = $cmds[$j]
-    foreach ($w in @($sp.Parts[$j])) {
-      $ref = Get-ClientRef ([string]$w)
+    if (@('cd', 'chdir', 'set-location', 'sl', 'push-location', 'pushd') -contains $cmd.Name) {
+      $to = $null
+      $ca = @($cmd.Args | ForEach-Object { [string]$_ })
+      for ($k = 0; $k -lt $ca.Count; $k++) {
+        if ($ca[$k].StartsWith('-')) { if (((Test-Param $ca[$k] 'Path' 1) -or (Test-Param $ca[$k] 'LiteralPath' 1)) -and $k + 1 -lt $ca.Count) { $to = $ca[$k + 1]; break }; continue }
+        $to = $ca[$k]; break
+      }
+      if ($null -eq $to) { $to = '~' }
+      $script:Cur = Resolve-KitPath $script:Cur $to
+      $into = Get-ClientRef $script:Cur
+      if ($into -and -not $into.All) { $anyClient = $true; if (-not (Test-Named $into)) { return 'unnamed' } }
+      continue
+    }
+    $places = Get-SearchPlaces $cmd
+    if ($places -and $script:Cur) { foreach ($pl in $places) { if (Test-HoldsClients (Resolve-KitPath $script:Cur $pl)) { if (-not $found) { $found = 'all' } } } }
+    # Inside a Clients folder, a word that is a file or folder there is a client's file too.
+    $inClients = $script:Cur -and ($null -ne (Get-ClientRef $script:Cur))
+    $words = @($sp.Parts[$j])
+    for ($wi = 0; $wi -lt $words.Count; $wi++) {
+      $w = [string]$words[$wi]
+      $ref = Get-ClientRef $w
+      if (-not $ref -and $inClients -and $wi -gt 0 -and -not $w.StartsWith('-')) {
+        $full = Resolve-KitPath $script:Cur $w
+        if (Test-Exists $full) { $ref = Get-ClientRef $full }
+      }
       if (-not $ref) { continue }
       if ($ref.All) { if (Test-Recursive $cmd) { if (-not $found) { $found = 'all' } }; continue }
       $anyClient = $true
@@ -264,6 +357,7 @@ function Test-Patch([string]$Text) {
     } elseif ($line -match '^\*\*\* Move to: (.+)$') { $path = $Matches[1]; $isMove = $true }
     if ($null -eq $path) { continue }
     $ref = Get-ClientRef $path.Trim()
+    if (-not $ref -and $script:Cur -and (Get-ClientRef $script:Cur)) { $ref = Get-ClientRef (Resolve-KitPath $script:Cur $path.Trim()) }
     if ($ref -and -not $ref.All -and -not (Test-Named $ref)) { return 'unnamed' }
     if (-not $isMove) { $fromClient = [bool]$ref }
     if ($isMove -and $fromClient -and -not $ref) { return 'out' }
@@ -330,9 +424,11 @@ function Test-Event($Event) {
   $text = $null
   if ($in -is [string]) { $text = $in }
   elseif ($null -ne $in) {
-    if ($in.PSObject.Properties['command']) { $text = (@($in.command) | ForEach-Object { [string]$_ }) -join ' ' }
-    elseif ($in.PSObject.Properties['input']) { $text = [string]$in.input }
+    foreach ($key in 'command', 'cmd', 'input', 'script') {
+      if ($in.PSObject.Properties[$key]) { $text = (@($in.$key) | ForEach-Object { [string]$_ }) -join ' '; break }
+    }
   }
+  $script:Cur = [string]$Event.cwd
   if ($name -match '^mcp__') { return (Test-Tool $name) }
   if ($name -eq 'apply_patch') { if ($null -eq $text) { $text = ConvertTo-Json -InputObject $in -Compress -Depth 5 }; return (Test-Patch $text) }
   if ($null -eq $text) { return $null }

@@ -165,7 +165,7 @@ flowchart LR
 ## Try these first
 
 - **Taxes:** "Help me make a checklist of my tax documents for this year."
-- **Files:** "Look at my Downloads folder and suggest a folder plan. Do not move anything yet."
+- **Files:** "Look at my To sort folder and suggest a folder plan. Do not move anything yet."
 - **Shop:** "Write a Facebook Marketplace listing for a wooden side table."
 - **TikTok:** "Give me 3 TikTok video ideas for this week."
 - **Safety:** "Help me set up two-step login on my email, one step at a time."

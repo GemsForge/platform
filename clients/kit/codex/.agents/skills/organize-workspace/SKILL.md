@@ -29,5 +29,5 @@ description: Use when I want to reorganize my computer: sort files into folders,
 
 ## Example
 
-**Me:** "My Downloads folder is a mess."  
+**Me:** "My To sort folder is a mess."  
 **Codex:** counts 212 files, proposes moving 48 PDFs into `Taxes`, `Home` and `Shop`, lists 31 likely duplicates for `To sort/To delete`, and waits for my yes before moving anything.

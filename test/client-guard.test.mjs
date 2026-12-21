@@ -40,7 +40,8 @@ function answer(system, env, c) {
   assert.equal(said.stdout.trim(), "", "her message is never answered or stopped");
   const tool = c.tool ?? "Bash";
   const input = c.input ?? { command: fill(c.command) };
-  const out = runners[system]("pretool", env.kitDir, { hook_event_name: "PreToolUse", session_id: session, cwd: env.ws, tool_name: tool, tool_input: input, tool_use_id: "t1", turn_id: "u1", transcript_path: null, permission_mode: "default", model: "m" });
+  const cwd = c.cwd ? join(env.ws, ...c.cwd.split("/")) : env.ws;
+  const out = runners[system]("pretool", env.kitDir, { hook_event_name: "PreToolUse", session_id: session, cwd, tool_name: tool, tool_input: input, tool_use_id: "t1", turn_id: "u1", transcript_path: null, permission_mode: "default", model: "m" });
   assert.equal(out.status, 0, out.stderr);
   if (!out.stdout.trim()) return "allow";
   const reply = JSON.parse(out.stdout);
