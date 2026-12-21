@@ -180,11 +180,12 @@ export function scheduledRun({ home = homedir(), root, run = runCommand, now = (
   if (status.status !== 0) return finish(before, `skipped: git status failed in ${where} (${firstLine(status.stderr)}); nothing changed`);
   const changes = status.stdout.split("\n").filter(Boolean).length;
   if (changes) return finish(before, `skipped: ${where} has ${changes} local change${changes === 1 ? "" : "s"}; nothing changed`);
-  const pull = git("pull", "--ff-only", "--no-rebase", "origin", BRANCH);
+  const pull = git("pull", "--quiet", "--ff-only", "--no-rebase", "origin", BRANCH);
   if (pull.status !== 0) {
     const why = `${pull.stderr}\n${pull.stdout}`;
     const what = /not possible to fast-forward|diverging branches/i.test(why) ? "pull can't fast-forward" : "pull failed in";
-    return finish(before, `skipped: ${what} ${where} (${firstLine(pull.stderr || pull.stdout)}); nothing changed`);
+    const reason = why.split("\n").map((l) => l.trim()).filter((l) => /^(fatal|error):/.test(l)).pop() ?? firstLine(pull.stderr || pull.stdout);
+    return finish(before, `skipped: ${what} ${where} (${reason}); nothing changed`);
   }
   const after = head() ?? before;
   const commit = after === before ? after : `${before}..${after}`;

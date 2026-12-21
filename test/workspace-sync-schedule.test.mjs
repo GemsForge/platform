@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, realpathSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -134,7 +134,7 @@ test("a scheduled run pulls staging, runs the pulled sync with --write, and logs
   const { ok, line } = scheduledRun({ home: dir, root: "/clone", run, now: clock, node: NODE });
   assert.ok(ok);
   assert.deepEqual(keys(), ["git rev-parse", "git symbolic-ref", "git status", "git pull", "git rev-parse", "node"]);
-  assert.deepEqual(calls.find((c) => c.key === "git pull").args, ["-C", "/clone", "pull", "--ff-only", "--no-rebase", "origin", "staging"]);
+  assert.deepEqual(calls.find((c) => c.key === "git pull").args, ["-C", "/clone", "pull", "--quiet", "--ff-only", "--no-rebase", "origin", "staging"]);
   const node = calls.find((c) => c.key === "node");
   assert.equal(node.cmd, NODE);
   assert.deepEqual(node.args, ["/clone/scripts/workspace-sync.mjs", "--write", "--json", "--home", dir]);
@@ -155,7 +155,7 @@ test("a scheduled run changes nothing when the clone has local changes, is on an
     [{ "git status": { stdout: " M skills/new-skill/SKILL.md\n?? notes.md\n" } }, "skipped: /clone has 2 local changes; nothing changed", ["git pull", "node"]],
     [{ "git symbolic-ref": { stdout: "feat/PLAT-1-x\n" } }, "skipped: /clone is on feat/PLAT-1-x, not staging; nothing changed", ["git status", "git pull", "node"]],
     [{ "git symbolic-ref": { status: 1 } }, "skipped: /clone is on a detached HEAD, not staging; nothing changed", ["git pull", "node"]],
-    [{ "git pull": { status: 128, stderr: "hint: Diverging branches can't be fast-forwarded\nfatal: Not possible to fast-forward, aborting.\n" } }, "skipped: pull can't fast-forward /clone (hint: Diverging branches can't be fast-forwarded); nothing changed", ["node"]],
+    [{ "git pull": { status: 128, stderr: "hint: Diverging branches can't be fast-forwarded\nfatal: Not possible to fast-forward, aborting.\n" } }, "skipped: pull can't fast-forward /clone (fatal: Not possible to fast-forward, aborting.); nothing changed", ["node"]],
     [{ "git rev-parse": { status: 128, stderr: "fatal: not a git repository" } }, "skipped: /clone isn't a git clone; nothing changed", ["git pull", "node"]],
   ];
   for (const [answers, reason, never] of cases) {
@@ -236,6 +236,40 @@ test("a real pull that can't fast-forward leaves the clone exactly as it was", (
   assert.deepEqual(nodeCalls, [], "sync never ran");
 });
 
+test("a real fast-forward pull with pull.rebase=true set moves the clone and runs sync", () => {
+  const work = mkdtempSync(join(tmpdir(), "gf-ff-ok-"));
+  const git = (cwd, ...args) => {
+    const r = spawnSync("git", ["-c", "user.name=Example", "-c", "user.email=dev@example.com", "-c", "init.defaultBranch=staging", ...args], { cwd, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" } });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  const origin = join(work, "origin.git");
+  git(work, "init", "-q", "--bare", origin);
+  const upstream = join(work, "upstream");
+  git(work, "clone", "-q", origin, upstream);
+  writeFileSync(join(upstream, "a.txt"), "one\n");
+  git(upstream, "add", ".");
+  git(upstream, "commit", "-qm", "one");
+  git(upstream, "push", "-q", "origin", "HEAD:staging");
+  const clone = join(work, "clone");
+  git(work, "clone", "-q", "-b", "staging", origin, clone);
+  git(clone, "config", "pull.rebase", "true");
+  git(clone, "config", "merge.ff", "false");
+  writeFileSync(join(upstream, "a.txt"), "two\n");
+  git(upstream, "commit", "-qam", "two");
+  git(upstream, "push", "-q", "origin", "HEAD:staging");
+  const remote = git(upstream, "rev-parse", "--short", "HEAD");
+  const dir = home({ platform: clone });
+  const nodeCalls = [];
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" };
+  const run = (cmd, args, options) => (cmd === "git" ? runCommand(cmd, args, { ...options, env: { ...options.env, ...env } }) : (nodeCalls.push(args), { status: 0, stdout: "{}", stderr: "" }));
+  const { line } = scheduledRun({ home: dir, root: clone, run, now: clock, node: NODE });
+  assert.match(line, new RegExp(`\\.\\.${remote} current$`));
+  assert.equal(git(clone, "rev-parse", "--short", "HEAD"), remote, "a fast-forward, not a merge or rebase commit");
+  assert.equal(readFileSync(join(clone, "a.txt"), "utf8"), "two\n");
+  assert.equal(nodeCalls.length, 1);
+});
+
 test("summarize names changed skills and settings, notes an unreadable file, else says current", () => {
   assert.equal(summarize({ rows: [{ name: "a", copies: { x: "missing" } }, { name: "b", copies: { x: "yours" } }], settings: [] }), "updated a");
   assert.equal(summarize({ rows: [], settings: [{ item: "guard hook", status: "unreadable" }] }), "current (a settings file isn't valid JSON, so it was left alone)");
@@ -243,10 +277,14 @@ test("summarize names changed skills and settings, notes an unreadable file, els
 });
 
 test("the CLI's --scheduled-run logs one line and prints it", () => {
-  const dir = home({ platform: mkdtempSync(join(tmpdir(), "gf-not-a-clone-")) });
-  const out = spawnSync(process.execPath, [script, "--scheduled-run", "--home", dir], { encoding: "utf8" });
+  // A copy of the scripts outside any git clone: the run uses its own folder, so it must never pull this checkout.
+  const copy = realpathSync(mkdtempSync(join(tmpdir(), "gf-not-a-clone-")));
+  cpSync(join(root, "scripts"), join(copy, "scripts"), { recursive: true });
+  cpSync(join(root, "skills/workspace-doctor/scripts"), join(copy, "skills/workspace-doctor/scripts"), { recursive: true });
+  const dir = home({ platform: copy });
+  const out = spawnSync(process.execPath, [join(copy, "scripts/workspace-sync.mjs"), "--scheduled-run", "--home", dir], { encoding: "utf8", env: { ...process.env, GIT_CEILING_DIRECTORIES: tmpdir() } });
   assert.equal(out.status, 0, out.stderr);
-  assert.match(out.stdout, /^\S+Z \S+ skipped: .*; nothing changed\n$/);
+  assert.match(out.stdout, /^\S+Z - skipped: .* isn't a git clone; nothing changed\n$/);
   assert.equal(readLog(dir), out.stdout);
   assert.ok(!existsSync(join(dir, LAUNCHD_LOG)), "launchd's own log is launchd's to write");
 });
