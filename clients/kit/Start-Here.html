@@ -261,7 +261,9 @@ figure.small{max-width:420px}
 .nextup .btn{margin-top:10px}
 .steplink{all:unset;box-sizing:border-box;cursor:pointer;font-weight:700;color:var(--acc);text-decoration:underline;text-underline-offset:3px;min-height:32px;display:inline-flex;align-items:center;text-align:left}
 .steplink:focus-visible{outline:3px solid var(--acc);outline-offset:2px;border-radius:6px}
-.checklist li{align-items:center;padding:8px 0}.checklist li>div{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between}
+.checklist li{align-items:center;padding:8px 0}.checklist li>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center}.checklist li>div>.steplink{justify-self:start}.checklist li>div>.lp{justify-self:end;white-space:nowrap}
+/* PLAT-293: once all ten steps are done, the setup list folds to one line. */
+details.more.fold{margin-top:8px}details.more.fold>summary .lp{margin-left:auto;white-space:nowrap}details.fold[data-all="no"]>summary{display:none}details.fold[data-all="no"]{border:0;padding:0;background:none;margin-top:0}
 .checklist .lp{padding:3px 11px}.checklist li.done .num{background:var(--fr);color:var(--card)}
 .donebox{margin:26px 0 0}.donebox label{gap:10px;font-size:16px;padding:8px 18px 8px 12px}
 .donebox .bx{width:24px;height:24px;border:2px solid currentColor;border-radius:7px;display:grid;place-items:center;flex:none}.donebox .bx svg{opacity:0}.donebox input:checked+.bx svg{opacity:1}
@@ -282,6 +284,7 @@ section>p:not([class]){margin-top:8px}
 <p class="sub">The setup made your folder <code>My AI Workspace</code>, your rules and your 9 job skills. Ten short steps get it ready to use. Do them in order, with this page open beside the ChatGPT app.</p>
 <div class="pswhat nextup"><span class="av"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span><div><b>Your next action</b><p id="nexttext">Step 1: open the <b>ChatGPT</b> app and choose <b>Codex</b>.</p><button class="btn" type="button" id="go" data-jump="s1">Start step 1</button></div></div>
 <h3 class="grp"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg>Your 10 setup steps</h3>
+<details class="more fold" id="setupfold" data-all="no" open><summary><span id="foldtext">10 of 10 setup steps done</span> <span class="lp fr">Show the steps</span></summary>
 <ol class="nums checklist" id="checklist">
 <li><span class="num">1</span><div><button type="button" class="steplink" data-jump="s1">Open the ChatGPT app and choose Codex</button> <span class="lp sn" data-state="s1">To do</span></div></li>
 <li><span class="num">2</span><div><button type="button" class="steplink" data-jump="s2">Open your workspace folder itself</button> <span class="lp sn" data-state="s2">To do</span></div></li>
@@ -292,7 +295,7 @@ section>p:not([class]){margin-top:8px}
 <li><span class="num">7</span><div><button type="button" class="steplink" data-jump="s7">Start your brand file</button> <span class="lp sn" data-state="s7">To do</span></div></li>
 <li><span class="num">8</span><div><button type="button" class="steplink" data-jump="s8">Connect an account</button> <span class="lp sn" data-state="s8">To do</span></div></li>
 <li><span class="num">9</span><div><button type="button" class="steplink" data-jump="s9">Know where things are</button> <span class="lp sn" data-state="s9">To do</span></div></li>
-<li><span class="num">10</span><div><button type="button" class="steplink" data-jump="s10">Try your first real task</button> <span class="lp sn" data-state="s10">To do</span></div></li></ol>
+<li><span class="num">10</span><div><button type="button" class="steplink" data-jump="s10">Try your first real task</button> <span class="lp sn" data-state="s10">To do</span></div></li></ol></details>
 <h3 class="grp"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h11l-2 4 2 4H5"/></svg>After setup: make it yours</h3>
 <ol class="nums checklist" id="after">
 <li><span class="num"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h11l-2 4 2 4H5"/></svg></span><div><button type="button" class="steplink" data-jump="brand">Finish your brand</button> <span class="lp sn" data-count="brand">0 of 7 done</span></div></li>
@@ -557,6 +560,8 @@ function progress(){var d=steps.filter(isDone).length,nx=steps.filter(function(x
  [].forEach.call(jump.options,function(o){o.textContent=label(secs[+o.value])});
  document.getElementById('bar').style.width=(d/steps.length*100)+'%';
  document.getElementById('count').textContent=d+' of '+steps.length+' setup steps done';
+ // PLAT-293: fold the setup list when all the steps become done, and unfold it when one is unticked.
+ var fd=document.getElementById('setupfold'),all=d===steps.length?'yes':'no';if(fd.getAttribute('data-all')!==all){fd.setAttribute('data-all',all);fd.open=all==='no'}document.getElementById('foldtext').textContent=d+' of '+steps.length+' setup steps done';
  [].forEach.call(document.querySelectorAll('[data-state]'),function(p){var on=!!data.done[p.getAttribute('data-state')];p.textContent=on?'Done':'To do';p.className='lp '+(on?'fr':'sn');p.closest('li').classList.toggle('done',on)});
  [].forEach.call(document.querySelectorAll('input[data-done]'),function(c){c.checked=!!data.done[c.getAttribute('data-done')]});
  PARTS.forEach(function(p){var t=tally(p.k),c=document.querySelector('[data-count="'+p.k+'"]');if(!c)return;c.textContent=partText(p.k);c.className='lp '+(t.full||t.skipped?'fr':'sn');c.closest('li').classList.toggle('done',t.full||t.skipped)});

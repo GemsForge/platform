@@ -4,7 +4,9 @@
  *
  * Usage: node scripts/workspace-sync.mjs [--profile personal|work] [--write] [--prune] [--force] [--json] [--home <folder>]
  *        [--plugin-root <gemsforge-plugin checkout>]
- * (--home points at another home folder; tests use it.)
+ *        node scripts/workspace-sync.mjs --schedule hourly | --unschedule   (macOS: run it by itself every hour, #298)
+ * (--home points at another home folder; tests use it. --scheduled-run is what the hourly job calls: see
+ * scripts/workspace-sync-schedule.mjs.)
  *
  * - Dry run by default: lists each skill and whether it is current, missing or outdated in ~/.claude/skills (Claude Code)
  *   and ~/.agents/skills (Codex). Nothing is written without --write.
@@ -51,6 +53,8 @@ import { fileURLToPath } from "node:url";
 import { codexHookCheck, listFiles, markManaged, readBlock, scriptHash } from "./install.mjs";
 import { parseAddress, TOOL_MATCHER } from "./hooks/guard.mjs";
 import { loadedPlugins, pluginProvides, skillPlugin } from "../skills/workspace-doctor/scripts/plugins.mjs";
+// A static import on purpose: the schedule module imports this one back, which a top-level await import would deadlock.
+import * as job from "./workspace-sync-schedule.mjs";
 
 const platformRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -645,6 +649,28 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     return i === -1 ? undefined : args[i + 1];
   };
   try {
+    // The hourly job (#298): set it up, take it away, or be it.
+    if (["--schedule", "--unschedule", "--scheduled-run"].some((f) => args.includes(f))) {
+      const home = valueOf("--home") ?? homedir();
+      if (args.includes("--scheduled-run")) {
+        const { ok, line } = job.scheduledRun({ home, root: platformRoot });
+        console.log(line);
+        process.exit(ok ? 0 : 1);
+      }
+      if (args.includes("--unschedule")) {
+        const { path, wasLoaded, removed } = job.unschedule({ home });
+        console.log(wasLoaded || removed ? `**Unscheduled:** ${job.LABEL} ${wasLoaded ? "booted out" : "wasn't loaded"}; ${removed ? `removed ${path}` : "no plist to remove"}.` : `**Nothing to unschedule:** ${job.LABEL} wasn't loaded and ${path} doesn't exist.`);
+        process.exit(0);
+      }
+      const done = job.schedule({ every: valueOf("--schedule"), home, root: platformRoot });
+      console.log([
+        `**Scheduled:** ${done.label} runs every ${done.interval / 60} minutes and once now (${done.replaced ? "replaced the earlier job" : "new job"}).`,
+        `**Plist:** ${done.path}`,
+        `**Each run:** pulls ${job.BRANCH} into ${done.platform} (fast-forward only), then runs its workspace-sync --write with node ${done.node}.`,
+        `**Log:** ${done.log} (one line per run). Check it with: launchctl print ${done.domain}/${done.label}`,
+      ].join("\n"));
+      process.exit(0);
+    }
     let selfEmails = valueOf("--self-email")?.split(",");
     // Asked once, in a terminal, on --write: never printed back, never in the repository.
     if (!selfEmails && args.includes("--write") && process.stdin.isTTY && !readMachine(valueOf("--home") ?? homedir())?.selfEmails) {
