@@ -1,0 +1,20 @@
+{
+  "name": "gemsforge-kit",
+  "interface": {
+    "displayName": "GemsForge Kit extras"
+  },
+  "plugins": [
+    {
+      "name": "gemsforge-kit",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
