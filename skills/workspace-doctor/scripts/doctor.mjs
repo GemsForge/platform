@@ -188,6 +188,8 @@ export async function gather({ home = homedir(), platform } = {}) {
   // Every skill workspace-sync could install here, and the gemsforge-plugin skills it lists (#222).
   let sourceSkills = [];
   let pluginSkillLayers = {};
+  // The plugin those skills ship in, as workspace-sync names it.
+  let pluginName = "gemsforge-ai-kit";
   if (platformOk) {
     try {
       const mod = await import(pathToFileURL(join(root, "scripts/workspace-sync.mjs")).href);
@@ -195,6 +197,7 @@ export async function gather({ home = homedir(), platform } = {}) {
       codexBoundary = merged?.status ?? null;
       codexNote = merged?.status === "left alone" ? merged.note : null;
       pluginSkillLayers = mod.PLUGIN_SKILLS?.skills ?? {};
+      pluginName = mod.PLUGIN_SKILLS?.plugin ?? pluginName;
       sourceSkills = mod.listSkills?.(home, root) ?? [];
     } catch {
       codexBoundary = null;
@@ -228,7 +231,7 @@ export async function gather({ home = homedir(), platform } = {}) {
       const owners = plugins.claude.filter((p) => p.gemsforge && p.skills.includes(s)).map((p) => p.name);
       const hit = sourceSkills.find((k) => k.source !== "gemsforge-plugin" && (k.name === s || (k.plugin && owners.includes(k.plugin.plugin) && k.plugin.skill === s)));
       if (hit) return [s, { from: hit.source, layer: hit.layer }];
-      if (owners.includes("gemsforge") && pluginSkillLayers[s]) return [s, { from: "gemsforge-plugin", layer: pluginSkillLayers[s] }];
+      if (owners.includes(pluginName) && pluginSkillLayers[s]) return [s, { from: "gemsforge-plugin", layer: pluginSkillLayers[s] }];
       return [s, null];
     }),
   );

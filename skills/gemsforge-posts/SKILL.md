@@ -3,7 +3,7 @@ name: gemsforge-posts
 description: Turns the owner's GemsForge activity recaps into two or three draft social posts in the owner's voice, saved to a styled Drive doc for the owner to edit and post. Use for "make posts from my recaps" or "what can I post this week".
 metadata:
   layer: brand
-  plugin: gemsforge/posts
+  plugin: gemsforge-ai-kit/posts
 ---
 
 # GemsForge posts from recaps
