@@ -41,9 +41,12 @@ const firstLine = (text) => String(text ?? "").trim().split("\n").find(Boolean)?
 const tilde = (path, home) => (path === home || path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path);
 const xml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-/** The first `node` on PATH, as a shell finds it (a stable link such as /opt/homebrew/bin/node), else this node. */
-export function findNode(env = process.env) {
-  for (const dir of String(env.PATH ?? "").split(delimiter)) {
+/** Stable places Homebrew links node and git into; they stay put across upgrades, unlike nvm or a tool's bundled node. */
+export const STABLE_BINS = ["/opt/homebrew/bin", "/usr/local/bin"];
+
+/** Homebrew's node link when there is one, else the first `node` on PATH, else this node. */
+export function findNode(env = process.env, stable = STABLE_BINS) {
+  for (const dir of [...stable, ...String(env.PATH ?? "").split(delimiter)]) {
     const path = dir && join(dir, "node");
     if (path && isAbsolute(path) && existsSync(path) && statSync(path).isFile()) return path;
   }
@@ -57,7 +60,7 @@ export function platformOf(machine, fallback) {
 
 /** The launchd plist, in the house style of com.gemsforge.apps-script-drift.plist. `--home` only for another home. */
 export function plistText({ home, node, platform, interval }) {
-  const path = [...new Set([dirname(node), "/usr/bin", "/bin", "/usr/sbin", "/sbin"])].join(":");
+  const path = [...new Set([dirname(node), ...STABLE_BINS, "/usr/bin", "/bin", "/usr/sbin", "/sbin"])].join(":");
   const args = [node, join(platform, SCRIPT), "--scheduled-run", ...(home === homedir() ? [] : ["--home", home])];
   const log = join(home, LAUNCHD_LOG);
   return [
@@ -107,7 +110,11 @@ export function schedule({ every, home = homedir(), root, uid = process.getuid?.
     wait(500);
     loaded = run("launchctl", ["bootstrap", domain, path]);
   }
-  if (loaded.status !== 0) throw new Error(`launchctl bootstrap ${domain} failed: ${firstLine(loaded.stderr || loaded.stdout)}. The plist is at ${path}.`);
+  if (loaded.status !== 0) {
+    // Left in place, launchd would load it at the next login although this run reported a failure.
+    rmSync(path, { force: true });
+    throw new Error(`launchctl bootstrap ${domain} failed: ${firstLine(loaded.stderr || loaded.stdout)}. The plist was removed, so nothing is scheduled.`);
+  }
   return { path, domain, label: LABEL, interval, platform, node, replaced, log: join(home, RUN_LOG) };
 }
 
@@ -134,7 +141,8 @@ export function summarize(result) {
 }
 
 /**
- * One scheduled run: pull `staging` into the saved platform clone (fast-forward only), then run its workspace-sync
+ * One scheduled run: pull `staging` into `root`, the clone whose script launchd runs (the clone saved in machine.json
+ * when the job was scheduled), fast-forward only, then run its workspace-sync
  * --write. Appends one line to ~/.gemsforge/logs/workspace-sync.log and returns { ok, line }. `ok` is false only when
  * the sync itself failed; a clone left alone on purpose is a skip, logged with the reason.
  */
@@ -152,10 +160,12 @@ export function scheduledRun({ home = homedir(), root, run = runCommand, now = (
     return finish("-", `skipped: ~/${MACHINE_FILE} isn't valid JSON; nothing changed`);
   }
   if (!machine?.profile) return finish("-", `skipped: no saved profile in ~/${MACHINE_FILE}; nothing changed`);
-  const platform = platformOf(machine, root);
+  // The job's own clone, not machine.json's `platform`: a hand-run sync from a worktree rewrites that, and the hourly
+  // job must not follow it there. The sync below saves this clone back as `platform`.
+  const platform = root ?? platformOf(machine, root);
   const where = tilde(platform, home);
   // No prompts (a pull must never wait for a password) and a time limit, so an hourly run can't hang.
-  const env = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
+  const env = { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" };
   const git = (...args) => run("git", ["-C", platform, ...args], { env, timeout: 120_000 });
   const head = () => {
     const r = git("rev-parse", "--short", "HEAD");
@@ -170,8 +180,13 @@ export function scheduledRun({ home = homedir(), root, run = runCommand, now = (
   if (status.status !== 0) return finish(before, `skipped: git status failed in ${where} (${firstLine(status.stderr)}); nothing changed`);
   const changes = status.stdout.split("\n").filter(Boolean).length;
   if (changes) return finish(before, `skipped: ${where} has ${changes} local change${changes === 1 ? "" : "s"}; nothing changed`);
-  const pull = git("pull", "--ff-only", "--no-rebase", "origin", BRANCH);
-  if (pull.status !== 0) return finish(before, `skipped: pull can't fast-forward ${where} (${firstLine(pull.stderr || pull.stdout)}); nothing changed`);
+  const pull = git("pull", "--quiet", "--ff-only", "--no-rebase", "origin", BRANCH);
+  if (pull.status !== 0) {
+    const why = `${pull.stderr}\n${pull.stdout}`;
+    const what = /not possible to fast-forward|diverging branches/i.test(why) ? "pull can't fast-forward" : "pull failed in";
+    const reason = why.split("\n").map((l) => l.trim()).filter((l) => /^(fatal|error):/.test(l)).pop() ?? firstLine(pull.stderr || pull.stdout);
+    return finish(before, `skipped: ${what} ${where} (${reason}); nothing changed`);
+  }
   const after = head() ?? before;
   const commit = after === before ? after : `${before}..${after}`;
   // The pulled script, in a new process: this one still holds the code from before the pull.

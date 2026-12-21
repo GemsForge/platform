@@ -89,10 +89,10 @@ launchctl print gui/$(id -u)/com.gemsforge.workspace-sync   # is it loaded?
 tail ~/.gemsforge/logs/workspace-sync.log                 # one line per run
 ```
 
-- **Before it:** save a profile first (`--profile personal --write`). The job runs from the platform clone saved as `platform` in `~/.gemsforge/machine.json` (`~/.gemsforge/platform` by default), whichever folder you scheduled from.
+- **Before it:** save a profile first (`--profile personal --write`). The job uses the platform clone saved as `platform` in `~/.gemsforge/machine.json` when you schedule it (sync saves the folder it ran from), and keeps using that clone even if a later hand-run sync from another folder saves a different one.
 - **The job:** `~/Library/LaunchAgents/com.gemsforge.workspace-sync.plist`, with `StartInterval` 3600 and `RunAtLoad`. Scheduling again replaces it. launchd's own output, such as a crash, goes to `~/Library/Logs/gemsforge-workspace-sync.log`.
 - **Each run:** pulls `staging` into that clone, fast-forward only, then runs the pulled script's `--write` with the saved profile. It never prunes, resets, stashes or forces.
-- **Left alone:** a clone with local changes, on another branch, or whose pull can't fast-forward (or can't reach GitHub) changes nothing; the log says why. Commit, move or discard the change yourself, and the next run catches up.
+- **Left alone:** a clone with local changes (untracked files count), on another branch, or whose pull can't fast-forward or can't reach GitHub changes nothing; the log says which. Commit, move or discard the change yourself, and the next run catches up.
 - **The Mac must be awake:** launchd skips the hours it sleeps through and runs once when it wakes. A Mac that's off gets the change at the next run after start-up.
 - **Guard hook changes:** when a run installs a changed guard hook, Codex asks you to approve the hook once, the next time it starts. The log line says so.
 
