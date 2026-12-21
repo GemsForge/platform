@@ -20,6 +20,10 @@
  *   value), `security dump-keychain`, and interactive `security` given either, also inside `$( )`, `<( )`, backticks
  *   or `eval` (#220). The keychain-tokens helper runs `security` itself and pipes values inside its own process, so its
  *   commands still work.
+ * - **Token exec leaks:** the keychain-tokens helper's `exec … -- <command>` when the command is a shell, inline code
+ *   (`node -e`, `python -c`, an interpreter reading its script from stdin, …) or an environment dump (`env` alone,
+ *   `printenv`, `set`, `export`, `eval`, `source`). Those can print or scramble a token so exec's redaction misses it
+ *   (#273). Running a tool or a script file (`npx wrangler deploy`, `node deploy.mjs`) is allowed.
  *
  * It asks first (Claude Code only; Codex hooks can only deny, so in Codex these print nothing):
  * - **Publishing:** `gh repo create --public`, `gh repo edit --visibility public`, `gh gist create --public`, and a Drive
@@ -637,6 +641,8 @@ export function check(command, cwd = process.cwd(), options = {}) {
     }
     const keychain = keychainRead(words, command);
     if (keychain) return keychainDeny(keychain);
+    const leak = tokenExecLeak(words);
+    if (leak) return deny(`Blocked: token.mjs exec would run ${leak}, which can print or change a token so redaction misses it. Run the tool or a script file itself, such as exec --env CLOUDFLARE_API_TOKEN=<name> -- npx wrangler deploy.`);
     // `eval` runs its words as a command.
     const evalKey = `${known ? dir : cwd}\n${words.slice(1).join(" ")}`;
     if (words[0] === "eval" && words.length > 1 && !evals.has(evalKey)) {
@@ -859,6 +865,66 @@ export function keychainRead(words, whole = "") {
       }
     }
   }
+  return null;
+}
+
+/** Shells: whatever they run, from -c, a file or stdin, can print or change a token. */
+const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "mksh", "fish", "csh", "tcsh", "pwsh"]);
+/** Interpreters and the options that run inline code. With no script file they read code from stdin, which counts too. */
+const INLINE = {
+  node: ["-e", "--eval", "-p", "--print"],
+  bun: ["-e", "--eval", "-p", "--print"],
+  python: ["-c"],
+  python3: ["-c"],
+  perl: ["-e", "-E"],
+  ruby: ["-e"],
+  php: ["-r"],
+  osascript: ["-e"],
+};
+/** Interpreter options whose next word is their value, not the script. */
+const VALUE_OPTIONS = {
+  node: ["-r", "--require", "--import", "-C", "--conditions", "--loader", "--experimental-loader", "--env-file", "--input-type"],
+  bun: ["-r", "--preload", "--env-file", "--cwd", "--tsconfig-override"],
+  python: ["-W", "-X", "-Q"],
+  perl: ["-I", "-M", "-m"],
+  ruby: ["-I", "-r", "-C"],
+};
+/** Commands that print the environment, or run text as shell code. */
+const DUMPS = new Set(["printenv", "set", "declare", "typeset", "export", "eval", "source", "."]);
+
+/**
+ * What a keychain-tokens `exec … -- <command>` would run that could leak a token past its redaction (#273), as text
+ * for the reason, or null. `words` is one simple command; a pipe after it gets already-redacted output.
+ */
+export function tokenExecLeak(words) {
+  const w = unwrap(words);
+  const at = w.findIndex((x, i) => i <= 2 && basename(x) === "token.mjs");
+  if (at === -1 || w[at + 1] !== "exec") return null;
+  const sep = w.indexOf("--", at + 2);
+  if (sep === -1) return null;
+  const inner = w.slice(sep + 1);
+  if (!inner.length) return null;
+  const runs = unwrap(inner);
+  if (!runs.length) return `${basename(inner[0])} with no command, which prints every variable`;
+  const tool = basename(runs[0]);
+  const args = runs.slice(1);
+  if (DUMPS.has(tool)) return tool;
+  if (SHELLS.has(tool)) return `a shell (${tool})`;
+  if (tool === "deno" && args.includes("eval")) return "deno eval";
+  const name = tool.replace(/[\d.]+$/, "") === "python" ? "python" : tool;
+  const inline = INLINE[name] ?? INLINE[tool];
+  if (!inline) return null;
+  const flag = args.find((a) => inline.includes(a) || inline.some((f) => f.length === 2 && a.startsWith(f) && !a.startsWith("--")) || inline.some((f) => f.startsWith("--") && a.startsWith(`${f}=`)));
+  if (flag) return `inline code (${tool} ${flag.slice(0, 2) === "--" ? flag.split("=")[0] : flag.slice(0, 2)})`;
+  // The first word that isn't an option, or an option's value, is the script; `python -m <module>` counts as one.
+  const takesValue = VALUE_OPTIONS[name] ?? [];
+  let script;
+  for (let i = 0; i < args.length && script === undefined; i++) {
+    if (name === "python" && args[i] === "-m") script = args[i + 1] ?? "-";
+    else if (takesValue.includes(args[i])) i++;
+    else if (args[i] === "-" || !args[i].startsWith("-")) script = args[i];
+  }
+  if (script === undefined || script === "-") return `${tool} reading its code from stdin`;
   return null;
 }
 

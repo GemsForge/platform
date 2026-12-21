@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { lookupCommand, parseName } from "../skills/keychain-tokens/scripts/token.mjs";
-import { check, checkTool, keychainRead, commandOf, hasAttribution, isSecretFile, parseAddress, selfEmails, splitCommands, TOOL_MATCHER } from "../scripts/hooks/guard.mjs";
+import { check, checkTool, keychainRead, tokenExecLeak, commandOf, hasAttribution, isSecretFile, parseAddress, selfEmails, splitCommands, TOOL_MATCHER } from "../scripts/hooks/guard.mjs";
 
 const script = fileURLToPath(new URL("../scripts/hooks/guard.mjs", import.meta.url));
 
@@ -589,4 +589,65 @@ test("review 3 (#220): nested eval inside $( ) stays fast", () => {
   const started = Date.now();
   blocked(`${cmd}; security find-generic-password -s x -w`, tmpdir(), /prints a Keychain secret/);
   assert.ok(Date.now() - started < 2000, `took ${Date.now() - started} ms`);
+});
+
+test("Token exec leaks: a shell, inline code or an environment dump under token.mjs exec is blocked (#273)", () => {
+  const dir = tmpdir();
+  const exec = "node ~/.claude/skills/keychain-tokens/scripts/token.mjs exec --env X=cloudflare/deploy --";
+  for (const inner of [
+    `sh -c 'echo $X | rev'`,
+    "bash deploy.sh",
+    "/bin/zsh",
+    "sudo bash -c 'printf %s $X | base64'",
+    "xargs sh -c 'echo $X'",
+    "env",
+    "env -i",
+    "/usr/bin/env bash -c x",
+    "printenv X",
+    "export -p",
+    "eval 'echo $X'",
+    `node -e "console.log(process.env.X)"`,
+    "node -pe process.env.X",
+    "node --eval=1",
+    "node",
+    "node -",
+    "node -r ./preload.cjs",
+    "bun -e 1",
+    "deno eval 1",
+    `python3 -c "import os; print(os.environ['X'])"`,
+    "python3.12 -c 1",
+    "python3 -W ignore",
+    "perl -E 'say $ENV{X}'",
+    "ruby -e 1",
+    "php -r 1",
+    "osascript -e 1",
+  ]) blocked(`${exec} ${inner}`, dir, /^Blocked: token\.mjs exec would run .*redaction misses it\. Run the tool or a script file itself/);
+  blocked(`echo "$(${exec} printenv)"`, dir, /token\.mjs exec would run printenv/);
+  blocked(`token.mjs exec --env X=a/b -- sh -c x`, dir, /a shell \(sh\)/);
+  for (const cmd of [
+    `${exec} npx wrangler deploy`,
+    `${exec} npx wrangler deploy | tail -5`,
+    `${exec} node scripts/deploy.mjs`,
+    `${exec} node -r ./preload.cjs deploy.mjs`,
+    `${exec} node --env-file .env.local deploy.mjs`,
+    `${exec} python3 -m pytest`,
+    `${exec} python3 deploy.py`,
+    `${exec} ./deploy.sh`,
+    `${exec} gh secret list`,
+    "node token.mjs exec --env X=a/b",
+    "node token.mjs list",
+    'node token.mjs save "cloudflare/deploy" --from-clipboard',
+    "node token.mjs delete cloudflare/deploy --yes",
+    "bash -c 'echo hi'",
+    "node -e 1",
+  ]) allowed(cmd, dir);
+  assert.equal(tokenExecLeak(["node", "token.mjs", "exec", "--env", "X=a/b", "--", "env", "FOO=1"]), "env with no command, which prints every variable");
+  assert.equal(tokenExecLeak(["node", "other.mjs", "exec", "--", "sh"]), null);
+});
+
+test("Token exec leaks: blocked through the hook in Claude Code and Codex", () => {
+  const event = { tool_name: "Bash", tool_input: { command: "node token.mjs exec --env X=a/b -- sh -c 'echo $X'" }, cwd: tmpdir() };
+  assert.match(runHook(event).out, /"permissionDecision":"deny"/);
+  const codex = spawnSync(process.execPath, [script, "--codex"], { input: JSON.stringify(event), encoding: "utf8" });
+  assert.match(codex.stdout, /"permissionDecision":"deny"/);
 });
