@@ -1,11 +1,11 @@
 {
-  "name": "gemsforge-kit",
+  "name": "my-ai-kit-extras",
   "interface": {
-    "displayName": "GemsForge Kit extras"
+    "displayName": "My AI Kit extras"
   },
   "plugins": [
     {
-      "name": "gemsforge-kit",
+      "name": "my-ai-kit-extras",
       "source": {
         "source": "local",
         "path": "./clients/plugin"

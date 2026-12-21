@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-// PLAT-245: the client plugin, "GemsForge Kit extras". Skills a client adds in Codex after the kit (owner decision, 20 Dec 2026: plugin only).
+// PLAT-245: the client plugin, "My AI Kit extras". Skills a client adds in Codex after the kit (owner decision, 20 Dec 2026: plugin only).
 const plugin = "clients/plugin";
 const skillsDir = join(plugin, "skills");
 const skills = readdirSync(skillsDir);
@@ -18,11 +18,11 @@ test("the marketplace lists only the client plugin, and the plugin points at its
   // Codex reads a Git marketplace only at the repository's root, so the file lives there and points into clients/plugin.
   const market = JSON.parse(readFileSync(join(".agents", "plugins", "marketplace.json"), "utf8"));
   const manifest = json(join(".codex-plugin", "plugin.json"));
-  assert.equal(market.name, "gemsforge-kit", "never the owner's gemsforge marketplace name");
-  assert.deepEqual(market.plugins.map((p) => p.name), ["gemsforge-kit"]);
+  assert.equal(market.name, "my-ai-kit-extras", "never the owner's gemsforge marketplace name, and named as the client sees it");
+  assert.deepEqual(market.plugins.map((p) => p.name), ["my-ai-kit-extras"]);
   assert.deepEqual(market.plugins[0].source, { source: "local", path: "./" + plugin });
   assert.ok(!existsSync(join(plugin, ".agents")), "one marketplace file only");
-  assert.equal(manifest.name, "gemsforge-kit");
+  assert.equal(manifest.name, "my-ai-kit-extras");
   assert.equal(manifest.skills, "./skills/");
   assert.equal(manifest.version, undefined, "each released commit counts as a new version");
   assert.equal(manifest.repository, "https://github.com/GemsForge/platform", "the public repository, never the owner's private plugin");

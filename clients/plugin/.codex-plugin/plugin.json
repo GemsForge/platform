@@ -1,6 +1,6 @@
 {
-  "name": "gemsforge-kit",
-  "description": "Extra skills for the GemsForge client AI kit, added as they are ready: making reusable templates from your brand.",
+  "name": "my-ai-kit-extras",
+  "description": "Extra skills for the GemsForge My AI Kit, added as they are ready: making reusable templates from your brand.",
   "author": {
     "name": "GemsForge LLC",
     "url": "https://gemsforge.com"
@@ -8,9 +8,9 @@
   "repository": "https://github.com/GemsForge/platform",
   "skills": "./skills/",
   "interface": {
-    "displayName": "GemsForge Kit extras",
-    "shortDescription": "Extra skills for your GemsForge AI kit",
-    "longDescription": "Extra skills for the GemsForge client AI kit, added as they are ready. Today: making reusable templates (letters, checklists, emails, forms) from your brand file.",
+    "displayName": "My AI Kit extras",
+    "shortDescription": "Extra skills for your AI kit",
+    "longDescription": "Extra skills for the GemsForge My AI Kit, added as they are ready. Today: making reusable templates (letters, checklists, emails, forms) from your brand file.",
     "developerName": "GemsForge LLC",
     "category": "Productivity",
     "capabilities": [
