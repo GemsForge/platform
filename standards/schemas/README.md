@@ -32,8 +32,8 @@
 
 | Output | Triggers | Defined in | Status |
 |---|---|---|---|
-| **Recap** | "recap", "catch me up", "what happened", "wrap up" | [recap.md](recap.md) | Draft |
-| **Status update** | "status", "where are we", "what's the status of" | [status-update.md](status-update.md) | Draft |
+| **Recap** | "recap", "catch me up", "what happened", "wrap up" | [recap.md](recap.md) | Approved |
+| **Status update** | "status", "where are we", "what's the status of" | [status-update.md](status-update.md) | Approved |
 | **Story** | "write a story", "create a story" | Shared block, "Work only from a story", and the [refine-story skill](../../skills/refine-story/SKILL.md) | Approved (shared block) |
 | **Delivery report** | the end of any story or build | Shared block, "Communication", and [definition of done](../definition-of-done.md) | Approved (shared block) |
 | **Decision record** | "record this decision", any owner decision | [decisions/README.md](../../decisions/README.md) and [scannability](../scannability.md), page type "Decision record" | Approved |
