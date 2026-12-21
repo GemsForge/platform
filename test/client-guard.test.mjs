@@ -101,7 +101,7 @@ for (const [system, can] of [["mac", osascript], ["win", Boolean(pwsh)]]) {
     assert.equal(config.note, "mine");
     assert.deepEqual(config.hooks.Stop, mine.hooks.Stop);
     assert.deepEqual(config.hooks.PreToolUse[0], mine.hooks.PreToolUse[0], "her own hook comes first and is unchanged");
-    assert.deepEqual(config.hooks.PreToolUse[1].matcher, "Bash|apply_patch|mcp__.*");
+    assert.deepEqual(config.hooks.PreToolUse[1]?.matcher, "Bash|apply_patch|mcp__.*", JSON.stringify(config.hooks).slice(0, 1500));
     assert.equal(kitHooks(config).length, 2);
     assert.ok(readdirSyncSafe(join(home, ".codex")).some((f) => f.startsWith("hooks.json.backup-")), "her hooks file is kept as a backup");
     const toml = readFileSync(join(home, ".codex", "config.toml"), "utf8");
