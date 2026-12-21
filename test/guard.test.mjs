@@ -655,10 +655,19 @@ test("Token exec leaks: a shell, inline code or an environment dump under token.
     "python3 -m code",
     "node --title x",
     "node --inspect-port 9229",
+    // From the re-review.
+    "node token.mjs exec --env Y=c/d -- bash",
+    "npm run env",
+    "yarn node -e 1",
+    "pnpm node -e 1",
+    "node22 -e 1",
+    "pypy3 -c 1",
+    "lua5.4 -e 1",
+    "luajit -e 1",
   ]) blocked(`${exec} ${inner}`, dir, /^Blocked: token\.mjs exec would run .*redaction misses it\. Run the tool or a script file itself/);
   blocked(`echo "$(${exec} printenv)"`, dir, /token\.mjs exec would run printenv/);
-  blocked(`token.mjs exec --env X=a/b -- sh -c x`, dir, /a shell or awk \(sh\)/);
-  blocked("node --a --b token.mjs exec --env A=b -- bash", dir, /a shell or awk \(bash\)/);
+  blocked(`token.mjs exec --env X=a/b -- sh -c x`, dir, /a shell \(sh\)/);
+  blocked("node --a --b token.mjs exec --env A=b -- bash", dir, /a shell \(bash\)/);
   for (const cmd of [
     `${exec} npx wrangler deploy`,
     `${exec} npx wrangler deploy | tail -5`,
@@ -681,6 +690,10 @@ test("Token exec leaks: a shell, inline code or an environment dump under token.
     `${exec} deno task deploy`,
     `${exec} timeout 60 npx wrangler deploy`,
     `${exec} jq -n 1`,
+    `${exec} node -- deploy.mjs`,
+    `${exec} python3 -- deploy.py`,
+    `${exec} npm run deploy`,
+    `${exec} node token.mjs exec --env Y=c/d -- npx wrangler deploy`,
     "node token.mjs exec --env X=a/b",
     "node token.mjs list",
     'node token.mjs save "cloudflare/deploy" --from-clipboard',

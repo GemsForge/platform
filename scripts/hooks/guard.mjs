@@ -923,6 +923,8 @@ function peel(words) {
       rest = w.slice(2);
       while (rest.length && rest[0].startsWith("-") && rest[0] !== "--") rest = rest.slice(1);
       if (rest[0] === "--") rest = rest.slice(1);
+    } else if ((tool === "yarn" || tool === "pnpm") && w[1] === "node") {
+      rest = w.slice(1); // `yarn node …` runs node with the rest
     } else if (tool === "script") {
       rest = w.slice(1);
       while (rest[0]?.startsWith("-")) rest = rest.slice(["-F", "-t", "-T"].includes(rest[0]) ? 2 : 1);
@@ -945,7 +947,8 @@ function peel(words) {
 function interpreterLeak(spec, args) {
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    if (a === "-" || a === "--") return "stdin";
+    if (a === "-") return "stdin";
+    if (a === "--") return args[i + 1] === undefined || args[i + 1] === "-" ? "stdin" : null;
     if (!a.startsWith("-")) return null; // the script: what follows is its own arguments
     if (a.startsWith("--")) {
       const name = a.split("=")[0];
@@ -984,8 +987,11 @@ export function tokenExecLeak(words) {
   if (!runs.length) return `${basename(inner[0])} with no command (it prints every variable)`;
   const tool = basename(runs[0]);
   const args = runs.slice(1);
+  // A second exec inside the first: check what it runs.
+  if (runs.some((x, i) => basename(x) === "token.mjs" && runs[i + 1] === "exec")) return tokenExecLeak(runs);
   if (DUMPS.has(tool)) return tool;
-  if (SHELLS.has(tool)) return `a shell or awk (${tool})`;
+  if (["npm", "yarn", "pnpm", "bun"].includes(tool) && ["run", "run-script"].includes(args[0]) && args[1] === "env") return `${tool} run env (it prints every variable)`;
+  if (SHELLS.has(tool)) return /awk$/.test(tool) ? `awk (${tool})` : `a shell (${tool})`;
   if (tool === "jq" || tool === "gojq") return args.some((a) => /\$ENV|\benv\b/.test(a)) ? `${tool} reading the environment` : null;
   if (tool === "deno") {
     const sub = args.find((a) => !a.startsWith("-"));
@@ -996,7 +1002,9 @@ export function tokenExecLeak(words) {
     }
     return null;
   }
-  const key = /^python[\d.]*$/.test(tool) ? "python" : tool.toLowerCase();
+  // Versioned and alternative names: node22, nodejs, python3.12, pypy3, lua5.4, luajit.
+  const bare = tool.toLowerCase().replace(/[\d.]+$/, "");
+  const key = { nodejs: "node", pypy: "python", luajit: "lua" }[bare] ?? bare;
   if (!Object.hasOwn(INTERPRETERS, key)) return null;
   const leak = interpreterLeak(INTERPRETERS[key], args);
   if (!leak) return null;
