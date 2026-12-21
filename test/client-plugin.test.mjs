@@ -26,6 +26,11 @@ test("the marketplace lists only the client plugin, and the plugin points at its
   assert.equal(manifest.skills, "./skills/");
   assert.equal(manifest.version, undefined, "each released commit counts as a new version");
   assert.equal(manifest.repository, "https://github.com/GemsForge/platform", "the public repository, never the owner's private plugin");
+  // Owner request (21 Dec 2026): the plugin shows the GemsForge logo, the same file the owner's plugin uses.
+  for (const key of ["composerIcon", "logo"]) {
+    assert.equal(manifest.interface[key], "./assets/icon.png", key);
+    assert.equal(readFileSync(join(plugin, "assets", "icon.png")).subarray(1, 4).toString(), "PNG", `${key}: a PNG file`);
+  }
 });
 
 test("every plugin skill has the kit's layout and a name of its own", () => {

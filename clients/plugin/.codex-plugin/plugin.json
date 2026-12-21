@@ -23,6 +23,8 @@
       "Show me my templates"
     ],
     "brandColor": "#365E3C",
+    "composerIcon": "./assets/icon.png",
+    "logo": "./assets/icon.png",
     "screenshots": []
   }
 }
