@@ -32,7 +32,9 @@
  *   token.mjs create cloudflare/PURPOSE --using ADMIN_NAME --account ID --permission "GROUP NAME" [...] [--zone ID]
  *                                       [--expires YYYY-MM-DD] [--yes] [--to TARGET ...]
  *   token.mjs new github/PURPOSE [--to TARGET ...] [--permission contents=read ...] [--owner USER_OR_ORG]
- *                                       [--expires DAYS|YYYY-MM-DD|none] [--description TEXT] [--wait MINUTES] [--no-open]
+ *                                       [--repo NAME ...] [--expires DAYS|YYYY-MM-DD|none] [--description TEXT]
+ *                                       [--wait MINUTES] [--no-open]
+ *   --repo names a repository the fine-grained token must reach (#295), which is often not the one storing the secret.
  *   token.mjs new github/PURPOSE --classic --scope repo [--scope project ...] [--to TARGET ...] [--description TEXT]
  *                                       [--wait MINUTES] [--no-open]
  *   TARGET gh:<owner>/*:<SECRET> means every repository of that owner that already has the secret (looked up by name).
@@ -540,14 +542,28 @@ export const GITHUB_TOKEN = /^(github_pat_[A-Za-z0-9_]{20,255}|ghp_[A-Za-z0-9]{3
 const GITHUB_URL_KEYS = new Set(["name", "description", "target_name", "expires_in"]);
 const DAY_MS = 86_400_000;
 
+/** GitHub owners are case-insensitive: GemsForge-LLC and gemsforge-llc are the same account. */
+const sameOwner = (a, b) => a !== undefined && b !== undefined && a.toLowerCase() === b.toLowerCase();
+
 /**
  * Checks `new`'s options and returns what goes in the URL: name (40 characters), description, target_name (default:
- * the owner of the first gh: target), expires_in (1–366 days or none) and one `<permission>=read|write|admin` each.
+ * the owner of the first `owner/name` --repo, else of the first gh: target), expires_in (1–366 days or none) and one
+ * `<permission>=read|write|admin` each. Also returns `repos`, the repositories the token must reach (#295): each
+ * --repo, as `name` or `owner/name` under the token's owner.
  */
 export function githubOptions(t, opts, targets, now = new Date()) {
   if (opts.scope.length) throw new TokenError("--scope goes with --classic; fine-grained tokens take --permission, such as contents=read.");
-  const owner = opts.owner ?? targets.find((x) => x.kind === "gh")?.repo.split("/")[0];
+  const given = (opts.repo ?? []).map((r) => {
+    const m = /^(?:([A-Za-z0-9][A-Za-z0-9-]{0,38})\/)?([A-Za-z0-9._-]{1,100})$/.exec(r);
+    if (!m || m[2] === "." || m[2] === "..") throw new TokenError("--repo is a repository the token must reach, such as apps-script or GemsForge-LLC/apps-script.");
+    return { owner: m[1], name: m[2] };
+  });
+  const owner = opts.owner ?? given.find((r) => r.owner)?.owner ?? targets.find((x) => x.kind === "gh")?.repo.split("/")[0];
   if (owner !== undefined && !/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(owner)) throw new TokenError("--owner is a GitHub user or organization name.");
+  for (const r of given) {
+    if (r.owner && !sameOwner(r.owner, owner)) throw new TokenError(`--repo ${r.owner}/${r.name} isn't under ${owner}, the token's owner; a fine-grained token reaches one owner's repositories. Pass --owner ${r.owner}, or make one token per owner.`);
+  }
+  const repos = [...new Set(given.map((r) => r.name))];
   const permissions = new Map();
   for (const p of opts.permission) {
     const m = /^([a-z][a-z_]{1,49})=(read|write|admin)$/.exec(p);
@@ -572,7 +588,7 @@ export function githubOptions(t, opts, targets, now = new Date()) {
   if (description.length > 1024 || /[\u0000-\u001f\u007f]/.test(description)) throw new TokenError("--description is one line of up to 1024 characters.");
   const wait = opts.wait === undefined ? 10 : Number(opts.wait);
   if (!(wait > 0 && wait <= 60)) throw new TokenError("--wait is the minutes to wait for the token, up to 60.");
-  return { name: t.name.slice(0, 40), description, owner, expires, permissions: [...permissions], wait };
+  return { name: t.name.slice(0, 40), description, owner, expires, permissions: [...permissions], repos, wait };
 }
 
 /** The pre-filled page. Only names, the owner, the expiry and permissions go in it; never a value. */
@@ -590,6 +606,7 @@ export const GITHUB_NEW_CLASSIC = "https://github.com/settings/tokens/new";
 /** Checks a classic token's options: one --scope each (such as repo, project or admin:org), no fine-grained options. */
 export function classicOptions(t, opts) {
   if (opts.owner !== undefined) throw new TokenError("--owner goes with fine-grained tokens; a classic token covers every repository you can reach.");
+  if (opts.repo?.length) throw new TokenError("--repo goes with fine-grained tokens; a classic token covers every repository you can reach.");
   if (opts.expires !== undefined) throw new TokenError("--expires goes with fine-grained tokens; for --classic pick the expiry in the page.");
   if (opts.permission.length) throw new TokenError("--permission goes with fine-grained tokens; --classic takes --scope, such as --scope repo.");
   if (!opts.scope.length) throw new TokenError("--classic needs at least one --scope, such as --scope repo --scope project.");
@@ -675,7 +692,7 @@ function table(index, env) {
 
 /** Options that take a value; the ones that may repeat collect into a list. */
 const VALUE_OPTIONS = { "--from-file": "fromFile", "--key": "key", "--using": "using", "--domain": "domain", "--account": "account", "--zone": "zone", "--expires": "expires", "--owner": "owner", "--description": "description", "--wait": "wait" };
-const LIST_OPTIONS = { "--to": "to", "--env": "env", "--permission": "permission", "--scope": "scope" };
+const LIST_OPTIONS = { "--to": "to", "--env": "env", "--permission": "permission", "--scope": "scope", "--repo": "repo" };
 const FLAGS = { "--from-clipboard": "fromClipboard", "--stdin": "stdin", "--keep-clipboard": "keepClipboard", "--reapply": "reapply", "--yes": "yes", "--revoke": "revoke", "--no-open": "noOpen", "--classic": "classic" };
 
 export async function run(argv, { env = process.env, home = env.HOME || homedir(), out = (s) => process.stdout.write(`${s}\n`), io, fetch = globalThis.fetch, streams } = {}) {
@@ -685,7 +702,7 @@ export async function run(argv, { env = process.env, home = env.HOME || homedir(
   const split = after.indexOf("--");
   const rest = split === -1 ? after : after.slice(0, split);
   const tail = split === -1 ? [] : after.slice(split + 1);
-  const opts = { to: [], env: [], permission: [], scope: [] };
+  const opts = { to: [], env: [], permission: [], scope: [], repo: [] };
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
     if (FLAGS[a]) opts[FLAGS[a]] = true;
@@ -703,8 +720,8 @@ export async function run(argv, { env = process.env, home = env.HOME || homedir(
   if (createOnly.length && command !== "create") throw new TokenError(`--${createOnly[0]} goes with create.`);
   const createOrNew = ["expires"].filter((k) => opts[k]).concat(opts.permission.length ? ["permission"] : []);
   if (createOrNew.length && !["create", "new"].includes(command)) throw new TokenError(`--${createOrNew[0]} goes with create or new.`);
-  const newOnly = { owner: "--owner", description: "--description", wait: "--wait", noOpen: "--no-open", classic: "--classic", scope: "--scope" };
-  const newGiven = Object.keys(newOnly).find((k) => (k === "scope" ? opts.scope.length : opts[k] !== undefined));
+  const newOnly = { owner: "--owner", repo: "--repo", description: "--description", wait: "--wait", noOpen: "--no-open", classic: "--classic", scope: "--scope" };
+  const newGiven = Object.keys(newOnly).find((k) => (Array.isArray(opts[k]) ? opts[k].length : opts[k] !== undefined));
   if (newGiven && command !== "new") throw new TokenError(`${newOnly[newGiven]} goes with new.`);
   // Checked before anything is stored, so a mistyped target never leaves a half-done save.
   const parsedTargets = opts.to.map(parseTarget);
@@ -829,12 +846,14 @@ export async function run(argv, { env = process.env, home = env.HOME || homedir(
     const g = opts.classic ? classicOptions(t, opts) : githubOptions(t, opts, targets);
     const url = opts.classic ? classicTokenUrl(g) : githubTokenUrl(g);
     const opened = !opts.noOpen && spawnSync(sysBin(env, "open"), [url], { stdio: "ignore", env }).status === 0;
-    const repos = [...new Set(targets.filter((x) => x.kind === "gh").map((x) => x.repo.split("/")[1]))];
+    // The repositories to pick are the ones the token must reach (#295): each --repo, or else a gh: target's repository
+    // only when it's under the token's owner. A secret is often stored in a repository the token never touches.
+    const repos = g.classic ? [] : g.repos.length ? g.repos : [...new Set(targets.filter((x) => x.kind === "gh" && sameOwner(x.repo.split("/")[0], g.owner)).map((x) => x.repo.split("/")[1]))];
     const owners = [...new Set(targets.filter((x) => x.kind === "gh").map((x) => x.repo.split("/")[0]))];
     if (!g.classic && owners.length > 1) out(`A fine-grained token reaches one owner's repositories (${g.owner}); the secrets still go to every target. Use --classic or one token per owner if it must reach ${owners.filter((o) => o !== g.owner).join(", ")} too.`);
     out(`${opened ? "Opened" : "Open"} GitHub's new ${g.classic ? "classic " : ""}token page, pre-filled for ${t.name}: ${url}`);
     if (g.classic) out(`In the page: check the scopes (${g.scopes.join(", ")}), pick the expiry, click Generate token, then Copy.`);
-    else out(`In the page: ${repos.length ? `under Repository access pick Only select repositories and choose ${repos.join(", ")}; ` : ""}${g.permissions.length ? "check the permissions" : "add the permissions it needs"}, click Generate token, then Copy.`);
+    else out(`In the page: under Repository access pick Only select repositories and choose ${repos.length ? repos.join(", ") : "the repositories the token must reach"}; ${g.permissions.length ? "check the permissions" : "add the permissions it needs"}, click Generate token (and again in the summary dialog), then Copy token.`);
     out(`Waiting up to ${g.wait} minute${g.wait === 1 ? "" : "s"} for the token on the clipboard. It won't be shown.`);
     source = { value: await waitForGithubToken(env, g.wait), from: "clipboard" };
   } else {
