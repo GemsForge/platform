@@ -1,11 +1,11 @@
 # Budget tracker schema
 
-- **Status:** Draft, 20 Dec 2026 ([PLAT-250](https://github.com/GemsForge/platform/issues/250), [PLAT-275](https://github.com/GemsForge/platform/issues/275)). Waiting for the owner's approval.
+- **Status:** Approved by the owner, 21 Dec 2026 ([PLAT-287](https://github.com/GemsForge/platform/issues/287)). Drafted in [PLAT-250](https://github.com/GemsForge/platform/issues/250) and [PLAT-275](https://github.com/GemsForge/platform/issues/275).
 - **Kind:** data model. It uses the data-model layout described in the [schema dictionary](README.md), section 1.
 - **Triggers:** "budget tracker", "budget tracker schema", "finance schema", "map my finance folders", any new tracker or finance feature in a GemsForge product.
 - **Purpose:** which fields a GemsForge budget tracker holds, what each one means, and how they link, so the next tracker or finance feature starts from the same model.
 
-**The short answer:** six areas (Dashboard, Accounts, Services, Budget, Transactions, Settings), a hidden Calc tab, and two proposed: Investments and Federal Loans. Accounts carries credit, rate, loan and rewards fields; every field has a key, type, unit and kind. Folders, priorities and source links sit apart from the core fields; every change is dated.
+**The short answer:** eight areas (Dashboard, Accounts, Investments, Federal Loans, Services, Budget, Transactions, Settings) and a hidden Calc tab; Investments and Federal Loans came in tracker 1.10.0. Accounts carries credit, rate, loan and rewards fields; every field has a key, type, unit and kind. Folders, priorities and source links sit apart from the core fields; every change is dated.
 
 ## 1. Sources
 
@@ -14,7 +14,7 @@
 | Source | What it gave | Checked | Status |
 |---|---|---|---|
 | **Build scripts** | Headers, dropdown lists and formulas | 20 Dec 2026, in part | v1.9.1 is in Git in the private GemsForge-LLC/apps-script repository (`budget-tracker/src`). Read for the link columns and account types only; other fields still count as workbook-only until a full check |
-| **Owner's answers** | Investments and Federal Loans fields | 20 Dec 2026 | Proposed in chat ([PLAT-275](https://github.com/GemsForge/platform/issues/275)); not built in the tracker yet |
+| **Owner's answers** | Investments and Federal Loans fields | 20 Dec 2026 | Proposed in chat ([PLAT-275](https://github.com/GemsForge/platform/issues/275)); built in tracker 1.10.0 |
 | **Owner's tracker copy** | Column headers on every tab | 20 Dec 2026 | Headers only; no values recorded |
 | **Tracker template** | Tab names and order | 20 Dec 2026 | Matches the areas below, with Calc hidden |
 | **Finance folders** | Top-level folder layout | 20 Dec 2026 | Observed layout in section 6; proposed folders not created |
@@ -44,7 +44,7 @@ flowchart TB
   classDef muted fill:#ffffff,stroke:#5f6b66,color:#5f6b66
 ```
 
-**Caption:** six areas, a hidden Calc tab and two proposed areas; rewards and source links hang off Accounts.
+**Caption:** eight areas and a hidden Calc tab; rewards and source links hang off Accounts.
 
 | Area | Holds | Row is |
 |---|---|---|
@@ -55,8 +55,8 @@ flowchart TB
 | **Transactions** | Dated income, expenses and transfers | One entry |
 | **Settings** | Preferences and the dropdown lists | One setting or list item |
 | **Calc** | Hidden summary ranges for charts | Not part of the reusable model |
-| **Investments** (proposed) | Totals by type, the investment accounts, holdings and monthly history | A view, plus one row per holding and one per account per month |
-| **Federal Loans** (proposed) | Federal student loans, as StudentAid.gov lists them | One loan |
+| **Investments** | Totals by type, the investment accounts, holdings and monthly history | A view, plus one row per holding and one per account per month |
+| **Federal Loans** | Federal student loans, as StudentAid.gov lists them | One loan |
 
 ## 3. Field tables
 
@@ -221,9 +221,9 @@ flowchart TB
 | **Billing cycle start day** | `cycle_start_day` | day of month | 1 to 31 | Input | | |
 | **Dropdown lists** | `lists.*` | list | | Input | | See section 4 |
 
-### 3.10 Investments (proposed)
+### 3.10 Investments
 
-**Investments view fields** (proposed tab: Investments). Everything here is calculated: balances are typed on Accounts, holdings and history below.
+**Investments view fields** (tab: Investments). Everything here is calculated: balances are typed on Accounts, holdings and history below.
 
 | Field | Key | Type | Unit | Kind | Req | Notes |
 |---|---|---|---|---|---|---|
@@ -234,9 +234,9 @@ flowchart TB
 | **Total by type** | `total_by_type` | money | currency | Calculated | Yes | One per type: Brokerage, Retirement (IRA / 401k), HSA |
 | **Investment accounts** | `investment_accounts` | list | | Calculated | Yes | Accounts rows of those types: institution, account name, type, balance, as of |
 
-### 3.11 Investment holdings and history (proposed)
+### 3.11 Investment holdings and history
 
-**Holding fields** (proposed tab: Investments; one row per fund or stock in an account)
+**Holding fields** (tab: Investments; one row per fund or stock in an account)
 
 | Field | Key | Type | Unit | Kind | Req | Notes |
 |---|---|---|---|---|---|---|
@@ -250,7 +250,7 @@ flowchart TB
 | **Gain** | `unrealized_gain` | money | currency | Calculated | | Value − cost basis, when cost basis is set |
 | **Allocation** | `allocation_pct` | percent | % | Calculated | | Value ÷ all holdings |
 
-**History fields** (proposed tab: Investments; one row per investment account per month). The monthly change and contributions can't be calculated without this record.
+**History fields** (tab: Investments; one row per investment account per month). The monthly change and contributions can't be calculated without this record.
 
 | Field | Key | Type | Unit | Kind | Req | Notes |
 |---|---|---|---|---|---|---|
@@ -264,9 +264,9 @@ flowchart TB
 - **Holdings check:** an account's holdings should add up to its balance. Show the gap as unlisted cash rather than hiding it.
 - **Contributions:** typed here, not taken from Transactions, because an employer match never passes through a bank account.
 
-### 3.12 Federal loans (proposed)
+### 3.12 Federal loans
 
-**Federal loan fields** (proposed tab: Federal Loans; one row per loan, as StudentAid.gov lists them)
+**Federal loan fields** (tab: Federal Loans; one row per loan, as StudentAid.gov lists them)
 
 | Field | Key | Type | Unit | Kind | Req | Notes |
 |---|---|---|---|---|---|---|
@@ -315,13 +315,13 @@ flowchart TB
 | **Rate types** | Purchase, balance transfer, cash advance, penalty, promotional | Observed in the headers |
 | **Spending source** | Transactions, and at least one other option | Values not read |
 | **Account classifications, billing frequencies, service statuses, address labels** | Settings dropdown lists | Values not read |
-| **Rewards unit** | Points, miles, cash back | Proposed |
+| **Rewards unit** | Points, miles, cash back | Approved |
 | **Investment account types** | Brokerage, Retirement (IRA / 401k), HSA | Read from the build scripts |
-| **Asset classes** | US stocks, international stocks, bonds, cash, real estate, other | Proposed |
-| **Federal loan types** | Direct Subsidized, Direct Unsubsidized, Direct PLUS (graduate), Direct PLUS (parent), Direct Consolidation, FFEL, Perkins | Proposed |
-| **Loan statuses** | In school, Grace, Repayment, Deferment, Forbearance, Default, Paid in full | Proposed |
-| **Repayment plans** | Standard, Graduated, Extended and the income-driven plans, kept as a Settings list | Proposed; plan names change with the law, so check StudentAid.gov when building |
-| **Forgiveness programs** | None, PSLF, IDR | Proposed |
+| **Asset classes** | US stocks, international stocks, bonds, cash, real estate, other | Approved; in the tracker since 1.10.0 |
+| **Federal loan types** | Direct Subsidized, Direct Unsubsidized, Direct PLUS (graduate), Direct PLUS (parent), Direct Consolidation, FFEL, Perkins | Approved; in the tracker since 1.10.0 |
+| **Loan statuses** | In school, Grace, Repayment, Deferment, Forbearance, Default, Paid in full | Approved; in the tracker since 1.10.0 |
+| **Repayment plans** | Standard, Graduated, Extended and the income-driven plans, kept as a Settings list | Approved; in the tracker since 1.10.0. Plan names change with the law, so check StudentAid.gov |
+| **Forgiveness programs** | None, PSLF, IDR | Approved; in the tracker since 1.10.0 |
 
 ## 5. Optional references
 
@@ -433,5 +433,6 @@ flowchart TB
 |---|---|---|---|
 | **20 Dec 2026** | Owner's copy headers, template tabs, folder layout | First version ([PLAT-250](https://github.com/GemsForge/platform/issues/250)) | Where the build scripts live in Git; the values of four Settings lists; the transaction amount sign |
 | **20 Dec 2026** | Build scripts v1.9.1 (link columns, account types), owner's answers | Proposed Investments (view, holdings, history) and Federal Loans (one row per loan); Login link became Bank link and Pay link ([PLAT-275](https://github.com/GemsForge/platform/issues/275)) | Current repayment plan names; whether prices come from a lookup formula |
+| **21 Dec 2026** | Owner's approval; tracker 1.10.0 | Approved the entry ([PLAT-287](https://github.com/GemsForge/platform/issues/287)). The Investments and Federal Loans tabs shipped in tracker 1.10.0 with the list values above; prices are typed, not looked up | Current repayment plan names |
 
-**To do:** the owner approves or edits this entry. **To do:** check every field against the build scripts, now in Git, and clear the workbook-only note. **To do:** build the Investments and Federal Loans tabs in the tracker (a GemsForge-LLC/apps-script story).
+**Decided:** the owner approved this entry on 21 Dec 2026. **Decided:** the Investments and Federal Loans tabs are built (tracker 1.10.0). **To do:** check every field against the build scripts, now in Git, and clear the workbook-only note.
