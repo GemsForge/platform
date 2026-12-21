@@ -13,9 +13,12 @@
  * - **Create and delete (#269):** `create` makes a new key at Resend or Cloudflare with an admin token already in the
  *   Keychain and stores it without showing it; `delete` removes a token, and `--revoke` revokes a created key first.
  *   Both ask in a terminal, or need `--yes`, which an agent passes only after the owner said yes in chat.
+ * - **One step (#289):** `save` and `create` take `--to` and apply right after storing. `new` opens GitHub's pre-filled
+ *   token page, waits for the owner to copy the token, then saves and applies it; GitHub has no API to create tokens.
  *
  * Usage:
- *   token.mjs save NAME (--from-clipboard | --stdin | --from-file PATH [--key VAR])   (or a hidden prompt in a terminal)
+ *   token.mjs save NAME (--from-clipboard | --stdin | --from-file PATH [--key VAR]) [--to TARGET ...]
+ *                                       (or a hidden prompt in a terminal)
  *   token.mjs rotate NAME (same sources) [--reapply]
  *   token.mjs apply NAME --to gh:<owner/repo>:<SECRET>[@<environment>]
  *   token.mjs apply NAME --to wrangler:<SECRET>[@<env>][:<folder>]
@@ -25,11 +28,15 @@
  *   token.mjs list
  *   token.mjs exec --env VAR=NAME [--env VAR=NAME ...] -- COMMAND [ARGS...]
  *   token.mjs create resend/PURPOSE --using ADMIN_NAME [--permission full_access|sending_access] [--domain ID] [--yes]
+ *                                       [--to TARGET ...]
  *   token.mjs create cloudflare/PURPOSE --using ADMIN_NAME --account ID --permission "GROUP NAME" [...] [--zone ID]
- *                                       [--expires YYYY-MM-DD] [--yes]
+ *                                       [--expires YYYY-MM-DD] [--yes] [--to TARGET ...]
+ *   token.mjs new github/PURPOSE [--to TARGET ...] [--permission contents=read ...] [--owner USER_OR_ORG]
+ *                                       [--expires DAYS|YYYY-MM-DD|none] [--description TEXT] [--wait MINUTES] [--no-open]
  *   token.mjs delete NAME [--revoke] [--yes]
  */
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { constants, homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -475,8 +482,76 @@ export const PROVIDERS = {
 
 /** What to say for a service `create` can't make keys for. */
 const BY_HAND = {
-  github: "GitHub has no API to create personal access tokens. Make one at github.com/settings/tokens, copy it, then run save --from-clipboard.",
+  github: 'GitHub has no API to create personal access tokens. Run new "github/<purpose>" --to gh:<owner/repo>:<SECRET> to open its pre-filled token page and save and apply the token once you copy it, or make one at github.com/settings/personal-access-tokens, copy it, then run save --from-clipboard.',
 };
+
+// ---- new: GitHub's guided path (#289) ----------------------------------------------------------------------------
+
+/** GitHub's new fine-grained token page. It takes the URL parameters below; repository access can't be pre-filled. */
+export const GITHUB_NEW_TOKEN = "https://github.com/settings/personal-access-tokens/new";
+/** A fine-grained (`github_pat_`) or classic (`ghp_` and the like) GitHub token, and nothing else. */
+export const GITHUB_TOKEN = /^(github_pat_[A-Za-z0-9_]{20,255}|gh[pousr]_[A-Za-z0-9]{30,255})$/;
+const DAY_MS = 86_400_000;
+
+/**
+ * Checks `new`'s options and returns what goes in the URL: name (40 characters), description, target_name (default:
+ * the owner of the first gh: target), expires_in (1–366 days or none) and one `<permission>=read|write|admin` each.
+ */
+export function githubOptions(t, opts, targets, now = new Date()) {
+  const owner = opts.owner ?? targets.find((x) => x.kind === "gh")?.repo.split("/")[0];
+  if (owner !== undefined && !/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(owner)) throw new TokenError("--owner is a GitHub user or organization name.");
+  const permissions = new Map();
+  for (const p of opts.permission) {
+    const m = /^([a-z][a-z_]{1,49})=(read|write|admin)$/.exec(p);
+    if (!m) throw new TokenError("GitHub --permission is <permission>=read, write or admin, such as contents=read or secrets=write.");
+    if (permissions.has(m[1]) && permissions.get(m[1]) !== m[2]) throw new TokenError(`--permission gives ${m[1]} twice.`);
+    permissions.set(m[1], m[2]);
+  }
+  let expires;
+  if (opts.expires) {
+    if (opts.expires === "none") expires = "none";
+    else if (/^\d{1,3}$/.test(opts.expires)) expires = Number(opts.expires);
+    else if (/^\d{4}-\d{2}-\d{2}$/.test(opts.expires) && !Number.isNaN(new Date(opts.expires).getTime())) expires = Math.ceil((new Date(opts.expires) - now) / DAY_MS);
+    if (expires !== "none" && !(Number.isInteger(expires) && expires >= 1 && expires <= 366)) throw new TokenError("GitHub --expires is 1 to 366 days, a date within that, or none.");
+  }
+  const description = opts.description ?? `Saved in the Keychain as ${t.name}`;
+  if (description.length > 1024 || /[\u0000-\u001f\u007f]/.test(description)) throw new TokenError("--description is one line of up to 1024 characters.");
+  const wait = opts.wait === undefined ? 10 : Number(opts.wait);
+  if (!(wait > 0 && wait <= 60)) throw new TokenError("--wait is the minutes to wait for the token, up to 60.");
+  return { name: t.name.slice(0, 40), description, owner, expires, permissions: [...permissions], wait };
+}
+
+/** The pre-filled page. Only names, the owner, the expiry and permissions go in it; never a value. */
+export function githubTokenUrl(g) {
+  const q = new URLSearchParams({ name: g.name, description: g.description });
+  if (g.owner) q.set("target_name", g.owner);
+  if (g.expires !== undefined) q.set("expires_in", String(g.expires));
+  for (const [permission, level] of g.permissions) q.set(permission, level);
+  return `${GITHUB_NEW_TOKEN}?${q}`;
+}
+
+/** Reads the clipboard into memory, never to output. Empty when it can't. */
+function paste(env) {
+  const r = spawnSync(sysBin(env, "pbpaste"), [], { stdio: ["ignore", "pipe", "ignore"], encoding: "utf8", env });
+  return r.status === 0 ? r.stdout.trim() : "";
+}
+
+/**
+ * Waits for a GitHub token that wasn't on the clipboard when it started: only a hash of the starting clipboard is
+ * kept, and anything that isn't a GitHub token is passed over. Returns the value; it is never shown.
+ */
+export async function waitForGithubToken(env, minutes, sleep = (ms) => new Promise((done) => setTimeout(done, ms))) {
+  const hash = (s) => createHash("sha256").update(s).digest("hex");
+  const start = hash(paste(env));
+  const every = Number(env.GEMSFORGE_TOKEN_POLL_MS) || 1000;
+  const until = Date.now() + minutes * 60_000;
+  while (Date.now() < until) {
+    await sleep(every);
+    const value = paste(env);
+    if (GITHUB_TOKEN.test(value) && hash(value) !== start) return value;
+  }
+  throw new TokenError(`No new GitHub token reached the clipboard in ${minutes} minute${minutes === 1 ? "" : "s"}; nothing was saved. Run new again, or copy the token and run save --from-clipboard.`);
+}
 
 async function confirm(io, opts, question, refusal) {
   if (opts.yes) return;
@@ -485,6 +560,26 @@ async function confirm(io, opts, question, refusal) {
 }
 
 // ---- commands ----------------------------------------------------------------------------------------------------
+
+/**
+ * Applies a token that was just stored to each target, recording the ones that worked. One that fails doesn't stop the
+ * rest; the token stays stored and the error names what's left to apply.
+ */
+function applyStored(t, targets, index, home, env, out, stored) {
+  const failed = [];
+  for (const target of targets) {
+    try {
+      const { said, record = true } = applyTo(t, target, env);
+      out(said);
+      if (record) index.tokens[t.name].applied = [...new Set([...(index.tokens[t.name].applied ?? []), targetText(target)])];
+    } catch (error) {
+      failed.push(targetText(target));
+      out(`Couldn't apply to ${targetText(target)}: ${error.message}`);
+    }
+  }
+  writeIndex(home, index);
+  if (failed.length) throw new TokenError(`${stored}, but these didn't get it: ${failed.join(", ")}. Fix them, then run apply "${t.name}" --to for each.`);
+}
 
 function table(index, env) {
   const rows = Object.entries(index.tokens).sort(([a], [b]) => a.localeCompare(b));
@@ -503,9 +598,9 @@ function table(index, env) {
 }
 
 /** Options that take a value; the ones that may repeat collect into a list. */
-const VALUE_OPTIONS = { "--from-file": "fromFile", "--key": "key", "--using": "using", "--domain": "domain", "--account": "account", "--zone": "zone", "--expires": "expires" };
+const VALUE_OPTIONS = { "--from-file": "fromFile", "--key": "key", "--using": "using", "--domain": "domain", "--account": "account", "--zone": "zone", "--expires": "expires", "--owner": "owner", "--description": "description", "--wait": "wait" };
 const LIST_OPTIONS = { "--to": "to", "--env": "env", "--permission": "permission" };
-const FLAGS = { "--from-clipboard": "fromClipboard", "--stdin": "stdin", "--keep-clipboard": "keepClipboard", "--reapply": "reapply", "--yes": "yes", "--revoke": "revoke" };
+const FLAGS = { "--from-clipboard": "fromClipboard", "--stdin": "stdin", "--keep-clipboard": "keepClipboard", "--reapply": "reapply", "--yes": "yes", "--revoke": "revoke", "--no-open": "noOpen" };
 
 export async function run(argv, { env = process.env, home = env.HOME || homedir(), out = (s) => process.stdout.write(`${s}\n`), io, fetch = globalThis.fetch, streams } = {}) {
   io ??= { tty: Boolean(process.stdin.isTTY), hidden: readHidden, yes: askYes };
@@ -524,20 +619,27 @@ export async function run(argv, { env = process.env, home = env.HOME || homedir(
       else opts[VALUE_OPTIONS[a]] = rest[++i];
     } else throw new TokenError(`Unknown option ${a}.`);
   }
-  if (opts.to.length && command !== "apply") throw new TokenError("--to goes with apply; after save or rotate, run apply.");
+  if (opts.to.length && !["apply", "save", "create", "new"].includes(command)) throw new TokenError("--to goes with apply, save, create or new; after rotate, use --reapply or apply.");
   if ((opts.env.length || split !== -1) && command !== "exec") throw new TokenError("--env and -- go with exec.");
   if (opts.yes && !["create", "delete"].includes(command)) throw new TokenError("--yes goes with create or delete.");
   if (opts.revoke && command !== "delete") throw new TokenError("--revoke goes with delete.");
-  const createOnly = ["using", "domain", "account", "zone", "expires"].filter((k) => opts[k]).concat(opts.permission.length ? ["permission"] : []);
+  const createOnly = ["using", "domain", "account", "zone"].filter((k) => opts[k]);
   if (createOnly.length && command !== "create") throw new TokenError(`--${createOnly[0]} goes with create.`);
+  const createOrNew = ["expires"].filter((k) => opts[k]).concat(opts.permission.length ? ["permission"] : []);
+  if (createOrNew.length && !["create", "new"].includes(command)) throw new TokenError(`--${createOrNew[0]} goes with create or new.`);
+  const newOnly = { owner: "--owner", description: "--description", wait: "--wait", noOpen: "--no-open" };
+  const newGiven = Object.keys(newOnly).find((k) => opts[k] !== undefined);
+  if (newGiven && command !== "new") throw new TokenError(`${newOnly[newGiven]} goes with new.`);
+  // Checked before anything is stored, so a mistyped target never leaves a half-done save.
+  const targets = opts.to.map(parseTarget);
 
   if (command === "list") {
     out(table(readIndex(home), env));
     return 0;
   }
   if (command === "exec") return execWith(opts.env.map(parseEnvPair), tail, env, streams);
-  if (!["save", "rotate", "apply", "track", "create", "delete"].includes(command)) {
-    throw new TokenError("Commands: save, rotate, apply, track, list, exec, create, delete. See the header of token.mjs.");
+  if (!["save", "rotate", "apply", "track", "create", "delete", "new"].includes(command)) {
+    throw new TokenError("Commands: save, rotate, apply, track, list, exec, create, new, delete. See the header of token.mjs.");
   }
   const t = parseName(name);
   const index = readIndex(home);
@@ -577,6 +679,7 @@ export async function run(argv, { env = process.env, home = env.HOME || homedir(
     index.tokens[t.name] = { service: t.service, account: t.account, saved: day(), rotated: null, applied: [], created: { provider: providerName, id: made.id, using: adminName.name, ...made.record } };
     writeIndex(home, index);
     out(`Created ${t.name} at ${providerName} (key ID ${made.id}) and saved it in the Keychain (service ${t.service}, account ${t.account}). The value wasn't shown.`);
+    if (targets.length) applyStored(t, targets, index, home, env, out, `Created and saved ${t.name}`);
     return 0;
   }
 
@@ -618,7 +721,6 @@ export async function run(argv, { env = process.env, home = env.HOME || homedir(
 
   if (command === "apply") {
     if (!opts.to.length) throw new TokenError("apply needs --to.");
-    const targets = opts.to.map(parseTarget);
     for (const target of targets) {
       const { said, record = true } = applyTo(t, target, env);
       out(said);
@@ -631,11 +733,25 @@ export async function run(argv, { env = process.env, home = env.HOME || homedir(
     return 0;
   }
 
-  // save or rotate
+  // save, rotate or new
   const exists = Boolean(entry) || hasItem(t, env);
-  if (command === "save" && exists) throw new TokenError(`${t.name} is already saved; use rotate to replace it.`);
+  if (command !== "rotate" && exists) throw new TokenError(`${t.name} is already saved; use rotate to replace it.`);
   if (command === "rotate" && !exists) throw new TokenError(`${t.name} isn't saved yet; use save.`);
-  const source = await readSource(opts, env, io);
+  let source;
+  if (command === "new") {
+    if (t.service !== `${SERVICE_PREFIX}github`) {
+      throw new TokenError("new is for GitHub, which has no API to create tokens. For resend or cloudflare use create --to; for other services make the key in its dashboard, copy it, then run save --from-clipboard --to.");
+    }
+    if (["fromClipboard", "stdin", "fromFile"].some((k) => opts[k])) throw new TokenError("new reads the token from the clipboard itself; for a token you already have, use save.");
+    const g = githubOptions(t, opts, targets);
+    const url = githubTokenUrl(g);
+    const opened = !opts.noOpen && spawnSync(sysBin(env, "open"), [url], { stdio: "ignore", env }).status === 0;
+    const repos = [...new Set(targets.filter((x) => x.kind === "gh").map((x) => x.repo.split("/")[1]))];
+    out(`${opened ? "Opened" : "Open"} GitHub's new token page, pre-filled for ${t.name}: ${url}`);
+    out(`In the page: ${repos.length ? `under Repository access pick Only select repositories and choose ${repos.join(", ")}; ` : ""}${g.permissions.length ? "check the permissions" : "add the permissions it needs"}, click Generate token, then Copy.`);
+    out(`Waiting up to ${g.wait} minute${g.wait === 1 ? "" : "s"} for the token on the clipboard. It won't be shown.`);
+    source = { value: await waitForGithubToken(env, g.wait), from: "clipboard" };
+  } else source = await readSource(opts, env, io);
   checkValue(source.value);
   storeItem(t, source.value, env);
   const today = day();
@@ -661,6 +777,7 @@ export async function run(argv, { env = process.env, home = env.HOME || homedir(
       out(`Deleted ${source.path}.`);
     } else out(`Kept ${source.path}. Delete it once you've checked \`list\`, if you no longer need it.`);
   }
+  if (targets.length) applyStored(t, targets, index, home, env, out, `Saved ${t.name}`);
 
   const applied = index.tokens[t.name].applied;
   if (command === "rotate" && applied.length) {

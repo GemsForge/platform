@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Stand-in for security, pbpaste, pbcopy, gh and wrangler in test/keychain-tokens.test.mjs.
+// Stand-in for security, pbpaste, pbcopy, open, gh and wrangler in test/keychain-tokens.test.mjs.
 // Logs every call's arguments and stdin to $FAKE_LOG, one JSON line each, so tests can check no value is ever an argument.
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 
 const tool = basename(process.argv[1]);
 const args = process.argv.slice(2);
-const stdin = ["security", "pbpaste"].includes(tool) && args[0] !== "-i" ? "" : (() => { try { return readFileSync(0, "utf8"); } catch { return ""; } })();
+const stdin = ["security", "pbpaste", "open"].includes(tool) && args[0] !== "-i" ? "" : (() => { try { return readFileSync(0, "utf8"); } catch { return ""; } })();
 appendFileSync(process.env.FAKE_LOG, `${JSON.stringify({ tool, args, stdin, cwd: process.cwd() })}\n`);
 const store = process.env.FAKE_KEYCHAIN;
 const items = existsSync(store) ? JSON.parse(readFileSync(store, "utf8")) : {};
@@ -39,7 +39,17 @@ if (tool === "security") {
   }
   process.exit(1);
 }
-if (tool === "pbpaste") process.stdout.write(process.env.FAKE_CLIPBOARD ?? "");
+if (tool === "pbpaste") {
+  // FAKE_CLIPBOARD_SEQ names a JSON list: each read takes the next item, and the last one stays, like a clipboard the
+  // owner copies to while the helper waits.
+  const seq = process.env.FAKE_CLIPBOARD_SEQ;
+  if (seq && existsSync(seq)) {
+    const list = JSON.parse(readFileSync(seq, "utf8"));
+    process.stdout.write(list[0] ?? "");
+    if (list.length > 1) writeFileSync(seq, JSON.stringify(list.slice(1)));
+  } else process.stdout.write(process.env.FAKE_CLIPBOARD ?? "");
+}
+if (tool === "open" && process.env.FAKE_FAIL === "open") process.exit(1);
 if (tool === "pbcopy") {
   if (process.env.FAKE_FAIL === "pbcopy") process.exit(1);
   writeFileSync(`${store}.clipboard`, stdin);
