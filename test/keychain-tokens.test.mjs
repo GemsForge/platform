@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { createServer } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkValue, day, parseName, parseTarget, redact, run, TokenError, writeEnvLine } from "../skills/keychain-tokens/scripts/token.mjs";
+import { checkValue, day, parseEnvPair, parseName, parseTarget, redact, redactAll, run, TokenError, writeEnvLine } from "../skills/keychain-tokens/scripts/token.mjs";
 import { skillLayer } from "../scripts/workspace-sync.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -321,8 +322,225 @@ test("keychain-tokens is a core skill with the never-show rule, evals and a READ
   assert.match(text, /^name: keychain-tokens$/m);
   assert.match(text, /\*\*Never:\*\* read, print, echo or paste a token's value/);
   assert.match(text, /<service>\/<purpose>/);
+  for (const command of ["exec --env", "create", "delete", "--revoke", "--yes"]) assert.ok(text.includes(command), `SKILL.md covers ${command}`);
+  assert.match(text, /GitHub has no API/);
   const cases = readdirSync(join(skill, "evals"));
   assert.ok(cases.length >= 2 && cases.length <= 3);
   for (const name of cases) assert.match(readFileSync(join(skill, "evals", name, "case.yaml"), "utf8"), new RegExp(`^schema_version: "1.1"\\nname: ${name}\\n`));
   assert.match(readFileSync(join(root, "README.md"), "utf8"), /`keychain-tokens`/);
+});
+
+// ---- delete, exec and create (#269) --------------------------------------------------------------------------------
+
+const ADMIN = "tk_TEST_admin_9876543210qwertyuiop";
+const NEW = "re_TEST_created_abcdefghij0123456789";
+
+/** A stand-in provider API on localhost. `answer(req, body)` returns [status, json]; every request is recorded. */
+async function fakeApi(answer) {
+  const seen = [];
+  const server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      const parsed = body ? JSON.parse(body) : null;
+      seen.push({ method: req.method, url: req.url, auth: req.headers.authorization, body: parsed });
+      const [status, json] = answer(req, parsed);
+      res.writeHead(status, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(json));
+    });
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  return { url: `http://127.0.0.1:${server.address().port}`, seen, close: () => new Promise((done) => server.close(done)) };
+}
+
+/** run() in this process, so the fake API can answer; no terminal unless asked. */
+async function inProcess(s, argv, { extra = {}, tty = false, answer = false } = {}) {
+  const said = [];
+  try {
+    const code = await run(argv, { env: { ...s.env, ...extra }, home: s.home, out: (x) => said.push(x), io: { tty, hidden: async () => "", yes: async () => answer } });
+    return { code, out: said.join("\n"), err: "" };
+  } catch (error) {
+    if (!(error instanceof TokenError)) throw error;
+    return { code: 1, out: said.join("\n"), err: error.message };
+  }
+}
+
+test("delete removes the Keychain item and index entry on a yes, names where it was applied, and refuses otherwise", async () => {
+  const s = setup();
+  s.cli(["save", "github/actions", "--from-clipboard"]);
+  s.cli(["apply", "github/actions", "--to", "gh:o/r:TOKEN"]);
+  const refused = s.cli(["delete", "github/actions"]);
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /delete removes github\/actions from the Keychain, which can't be undone\. Ask the owner, then run again with --yes/);
+  assert.equal(s.keychain()["gemsforge-github|actions"], VALUE);
+  const no = await inProcess(s, ["delete", "github/actions"], { tty: true, answer: false });
+  assert.match(no.err, /Stopped; nothing changed/);
+  assert.equal(s.keychain()["gemsforge-github|actions"], VALUE);
+  const before = s.calls().length;
+  const r = s.cli(["delete", "github/actions", "--yes"]);
+  assert.equal(r.code, 0, r.err);
+  assert.ok(s.calls().slice(before).every((c) => !c.args.includes("-w")), "delete never reads the value");
+  assert.ok(s.calls().slice(before).some((c) => c.args[0] === "delete-generic-password"));
+  assert.match(r.out, /Deleted github\/actions from the Keychain\./);
+  assert.match(r.out, /These still hold it: gh:o\/r:TOKEN\. Remove or replace it there\./);
+  assert.deepEqual(s.keychain(), {});
+  assert.deepEqual(JSON.parse(readFileSync(join(s.home, ".gemsforge/tokens.json"), "utf8")).tokens, {});
+  assert.match(s.cli(["delete", "github/actions", "--yes"]).err, /No token github\/actions/);
+  s.cli(["save", "github/plain", "--from-clipboard"]);
+  assert.match(s.cli(["delete", "github/plain", "--revoke", "--yes"]).err, /wasn't made by create/);
+  assert.match(s.cli(["save", "github/x", "--from-clipboard", "--yes"]).err, /--yes goes with create or delete/);
+  neverShown(s, r.out, r.err, refused.err);
+});
+
+test("exec passes tokens as environment variables only, redacts them in stdout and stderr, and keeps the exit code", () => {
+  const s = setup();
+  s.cli(["save", "cloudflare/deploy", "--from-clipboard"]);
+  s.cli(["save", "resend/api", "--stdin"], { input: "re_TEST_second_value_0000000000" });
+  const script = [
+    "console.log('cf=' + process.env.CF_API_TOKEN + ' resend=' + process.env.RESEND_API_KEY);",
+    "console.error('err ' + process.env.CF_API_TOKEN);",
+    "process.stdout.write('tail:' + process.env.CF_API_TOKEN);",
+    "process.exit(3);",
+  ].join("");
+  const r = s.cli(["exec", "--env", "CF_API_TOKEN=cloudflare/deploy", "--env", "RESEND_API_KEY=resend/api", "--", process.execPath, "-e", script]);
+  assert.equal(r.code, 3, r.err);
+  assert.equal(r.out, "cf=[redacted] resend=[redacted]\ntail:[redacted]");
+  assert.equal(r.err, "err [redacted]\n");
+  assert.ok(!r.out.includes("re_TEST_second_value"));
+  assert.equal(s.cli(["exec", "--env", "X=cloudflare/deploy", "--", process.execPath, "-e", "process.exit(0)"]).code, 0);
+  assert.match(s.cli(["exec", "--env", "X=cloudflare/deploy"]).err, /needs the command after --/);
+  assert.match(s.cli(["exec", "--", "true"]).err, /needs at least one --env/);
+  assert.match(s.cli(["exec", "--env", "X=cloudflare/missing", "--", "true"]).err, /No Keychain item for cloudflare\/missing/);
+  assert.match(s.cli(["exec", "--env", "1X=a/b", "--", "true"]).err, /--env is VAR=/);
+  assert.match(s.cli(["apply", "cloudflare/deploy", "--env", "X=a/b"]).err, /--env and -- go with exec/);
+  assert.deepEqual(parseEnvPair("CF=cloudflare/workers deploy").token.account, "workers deploy");
+  assert.equal(redactAll("ab abc", ["ab", "abc"]), "[redacted] [redacted]");
+  neverShown(s, r.out, r.err);
+});
+
+test("create at Resend sends the admin token only as a header, stores the new key unseen, and delete --revoke revokes it", async () => {
+  const s = setup();
+  writeFileSync(s.env.FAKE_KEYCHAIN, JSON.stringify({ "gemsforge-resend|admin": ADMIN }));
+  const api = await fakeApi((req) => (req.method === "POST" ? [200, { id: "key_123", token: NEW }] : [200, { object: "api_key", id: "key_123", deleted: true }]));
+  const extra = { GEMSFORGE_TOKEN_RESEND_API: api.url };
+  try {
+    const refused = await inProcess(s, ["create", "resend/inbox agent", "--using", "resend/admin", "--domain", "dom_1"], { extra });
+    assert.match(refused.err, /create makes a real key at resend: a resend key "resend\/inbox agent" \(sending_access for domain dom_1\) with resend\/admin\. Ask the owner, then run again with --yes/);
+    assert.equal(api.seen.length, 0);
+    const r = await inProcess(s, ["create", "resend/inbox agent", "--using", "resend/admin", "--domain", "dom_1", "--yes"], { extra });
+    assert.equal(r.code, 0, r.err);
+    assert.match(r.out, /Created resend\/inbox agent at resend \(key ID key_123\) and saved it in the Keychain/);
+    assert.deepEqual(api.seen[0], { method: "POST", url: "/api-keys", auth: `Bearer ${ADMIN}`, body: { name: "resend/inbox agent", permission: "sending_access", domain_id: "dom_1" } });
+    assert.equal(s.keychain()["gemsforge-resend|inbox agent"], NEW);
+    const entry = JSON.parse(readFileSync(join(s.home, ".gemsforge/tokens.json"), "utf8")).tokens["resend/inbox agent"];
+    assert.deepEqual(entry.created, { provider: "resend", id: "key_123", using: "resend/admin" });
+    assert.match((await inProcess(s, ["create", "resend/inbox agent", "--using", "resend/admin", "--yes"], { extra })).err, /already saved/);
+    const del = await inProcess(s, ["delete", "resend/inbox agent", "--revoke", "--yes"], { extra });
+    assert.equal(del.code, 0, del.err);
+    assert.match(del.out, /Revoked key key_123 at resend\.\nDeleted resend\/inbox agent from the Keychain\./);
+    assert.deepEqual(api.seen.at(-1), { method: "DELETE", url: "/api-keys/key_123", auth: `Bearer ${ADMIN}`, body: null });
+    assert.equal(s.keychain()["gemsforge-resend|inbox agent"], undefined);
+    for (const o of [r.out, refused.err, del.out, readFileSync(join(s.home, ".gemsforge/tokens.json"), "utf8")]) assert.ok(!o.includes(NEW) && !o.includes(ADMIN));
+    assert.match((await inProcess(s, ["create", "resend/x", "--using", "resend/admin", "--permission", "owner", "--yes"], { extra })).err, /full_access or sending_access/);
+    assert.match((await inProcess(s, ["create", "resend/x", "--using", "resend/admin", "--permission", "full_access", "--domain", "d", "--yes"], { extra })).err, /only with sending_access/);
+    assert.match((await inProcess(s, ["create", "resend/x", "--using", "resend/admin", "--account", "a", "--yes"], { extra })).err, /--account doesn't apply to resend/);
+  } finally {
+    await api.close();
+  }
+});
+
+test("a failed revoke keeps the local copy, and a provider error never shows a token", async () => {
+  const s = setup();
+  writeFileSync(s.env.FAKE_KEYCHAIN, JSON.stringify({ "gemsforge-resend|admin": ADMIN }));
+  let fail = false;
+  const api = await fakeApi((req) => (fail ? [401, { message: `bad key ${ADMIN}` }] : [200, { id: "key_9", token: NEW }]));
+  const extra = { GEMSFORGE_TOKEN_RESEND_API: api.url };
+  try {
+    await inProcess(s, ["create", "resend/kept", "--using", "resend/admin", "--yes"], { extra });
+    fail = true;
+    const r = await inProcess(s, ["delete", "resend/kept", "--revoke", "--yes"], { extra });
+    assert.equal(r.code, 1);
+    assert.match(r.err, /refused DELETE \(HTTP 401\): bad key \[redacted\]/);
+    assert.equal(s.keychain()["gemsforge-resend|kept"], NEW, "the local copy stays when revoking fails");
+    const c = await inProcess(s, ["create", "resend/other", "--using", "resend/admin", "--yes"], { extra });
+    assert.match(c.err, /refused POST \(HTTP 401\): bad key \[redacted\]/);
+    assert.ok(!r.err.includes(ADMIN) && !c.err.includes(ADMIN));
+  } finally {
+    await api.close();
+  }
+});
+
+test("a created key the Keychain can't take is revoked at once", async () => {
+  const s = setup();
+  writeFileSync(s.env.FAKE_KEYCHAIN, JSON.stringify({ "gemsforge-resend|admin": ADMIN }));
+  const api = await fakeApi((req) => (req.method === "POST" ? [200, { id: "key_bad", token: "re TEST has a space" }] : [200, { deleted: true }]));
+  try {
+    const r = await inProcess(s, ["create", "resend/odd", "--using", "resend/admin", "--yes"], { extra: { GEMSFORGE_TOKEN_RESEND_API: api.url } });
+    assert.equal(r.code, 1);
+    assert.match(r.err, /has a space.*The new key was revoked, so nothing is left behind\./);
+    assert.deepEqual(api.seen.map((x) => `${x.method} ${x.url}`), ["POST /api-keys", "DELETE /api-keys/key_bad"]);
+    assert.equal(s.keychain()["gemsforge-resend|odd"], undefined);
+  } finally {
+    await api.close();
+  }
+});
+
+test("create at Cloudflare looks up permission groups by name and scopes account and zone groups to the account", async () => {
+  const s = setup();
+  writeFileSync(s.env.FAKE_KEYCHAIN, JSON.stringify({ "gemsforge-cloudflare|token maker": ADMIN }));
+  const groups = [
+    { id: "g_workers", name: "Workers Scripts Write", scopes: ["com.cloudflare.api.account"] },
+    { id: "g_dns", name: "DNS Write", scopes: ["com.cloudflare.api.account.zone"] },
+    { id: "g_r2", name: "Workers R2 Storage Bucket Item Write", scopes: ["com.cloudflare.edge.r2.bucket"] },
+    { id: "g_locked", name: "Billing Write", scopes: ["com.cloudflare.api.account"], is_selectable: false },
+  ];
+  const api = await fakeApi((req) => {
+    const url = new URL(req.url, "http://x");
+    if (req.method === "GET") return [200, { success: true, errors: [], messages: [], result: groups.filter((g) => g.name === url.searchParams.get("name")) }];
+    return [200, { success: true, errors: [], messages: [], result: { id: "tok_1", name: "x", value: "cfat_TEST_value_0123456789abcdefghijklmnopqrstu" } }];
+  });
+  const extra = { GEMSFORGE_TOKEN_CLOUDFLARE_API: api.url };
+  const base = ["--using", "cloudflare/token maker", "--account", "acc1", "--yes"];
+  try {
+    const r = await inProcess(s, ["create", "cloudflare/workers deploy", ...base, "--permission", "Workers Scripts Write", "--permission", "DNS Write", "--expires", "2099-06-30"], { extra });
+    assert.equal(r.code, 0, r.err);
+    const post = api.seen.find((x) => x.method === "POST");
+    assert.equal(post.url, "/accounts/acc1/tokens");
+    assert.equal(post.auth, `Bearer ${ADMIN}`);
+    assert.deepEqual(post.body, {
+      name: "cloudflare/workers deploy",
+      policies: [
+        { effect: "allow", resources: { "com.cloudflare.api.account.acc1": "*" }, permission_groups: [{ id: "g_workers" }] },
+        { effect: "allow", resources: { "com.cloudflare.api.account.acc1": { "com.cloudflare.api.account.zone.*": "*" } }, permission_groups: [{ id: "g_dns" }] },
+      ],
+      expires_on: "2099-06-30T00:00:00Z",
+    });
+    assert.match(api.seen[0].url, /^\/accounts\/acc1\/tokens\/permission_groups\?name=Workers%20Scripts%20Write$/);
+    assert.ok(s.keychain()["gemsforge-cloudflare|workers deploy"].startsWith("cfat_TEST"));
+    const zone = await inProcess(s, ["create", "cloudflare/dns one zone", ...base, "--permission", "DNS Write", "--zone", "z1"], { extra });
+    assert.equal(zone.code, 0, zone.err);
+    assert.deepEqual(api.seen.at(-1).body.policies[0].resources, { "com.cloudflare.api.account.zone.z1": "*" });
+    const del = await inProcess(s, ["delete", "cloudflare/workers deploy", "--revoke", "--yes"], { extra });
+    assert.equal(del.code, 0, del.err);
+    assert.equal(api.seen.at(-1).url, "/accounts/acc1/tokens/tok_1");
+    assert.match((await inProcess(s, ["create", "cloudflare/a", ...base, "--permission", "Nope"], { extra })).err, /no permission group you can pick named "Nope"/);
+    assert.match((await inProcess(s, ["create", "cloudflare/a", ...base, "--permission", "Billing Write"], { extra })).err, /no permission group you can pick/);
+    assert.match((await inProcess(s, ["create", "cloudflare/a", ...base, "--permission", "Workers R2 Storage Bucket Item Write"], { extra })).err, /applies to com\.cloudflare\.edge\.r2\.bucket; create that token in the dashboard/);
+    assert.match((await inProcess(s, ["create", "cloudflare/a", "--using", "cloudflare/token maker", "--permission", "DNS Write", "--yes"], { extra })).err, /needs --account/);
+    assert.match((await inProcess(s, ["create", "cloudflare/a", ...base], { extra })).err, /at least one --permission/);
+    assert.match((await inProcess(s, ["create", "cloudflare/a", ...base, "--permission", "DNS Write", "--expires", "2001-01-01"], { extra })).err, /future date/);
+    for (const o of [r.out, zone.out, del.out]) assert.ok(!o.includes("cfat_TEST") && !o.includes(ADMIN));
+  } finally {
+    await api.close();
+  }
+});
+
+test("create refuses GitHub and providers it doesn't know, and needs --using", async () => {
+  const s = setup();
+  assert.match((await inProcess(s, ["create", "github/actions", "--using", "github/admin", "--yes"])).err, /GitHub has no API to create personal access tokens\. Make one at github\.com\/settings\/tokens/);
+  assert.match((await inProcess(s, ["create", "openai/evals", "--using", "openai/admin", "--yes"])).err, /create can make keys at resend and cloudflare only\. Make the openai key in its dashboard/);
+  assert.match((await inProcess(s, ["create", "resend/x", "--yes"])).err, /create needs --using/);
+  assert.match((await inProcess(s, ["create", "resend/x", "--using", "resend/x", "--yes"])).err, /names the admin token that makes the key/);
+  assert.match((await inProcess(s, ["create", "resend/x", "--using", "resend/admin", "--yes"])).err, /No Keychain item for resend\/admin/);
+  assert.match(s.cli(["save", "resend/x", "--using", "resend/admin"]).err, /--using goes with create/);
 });

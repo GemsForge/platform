@@ -30,6 +30,13 @@ if (tool === "security") {
     else process.stdout.write(`keychain: "login.keychain-db"\n`);
     process.exit(0);
   }
+  if (args[0] === "delete-generic-password") {
+    const key = `${opt(args, "-s")}|${opt(args, "-a")}`;
+    if (!(key in items)) process.exit(44);
+    delete items[key];
+    writeFileSync(store, JSON.stringify(items));
+    process.exit(0);
+  }
   process.exit(1);
 }
 if (tool === "pbpaste") process.stdout.write(process.env.FAKE_CLIPBOARD ?? "");
