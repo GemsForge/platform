@@ -15,11 +15,13 @@ const pluginText = () => [join(plugin, "README.md"), join(plugin, ".codex-plugin
   .map((f) => [f, readFileSync(f, "utf8")]);
 
 test("the marketplace lists only the client plugin, and the plugin points at its skills", () => {
-  const market = json(join(".agents", "plugins", "marketplace.json"));
+  // Codex reads a Git marketplace only at the repository's root, so the file lives there and points into clients/plugin.
+  const market = JSON.parse(readFileSync(join(".agents", "plugins", "marketplace.json"), "utf8"));
   const manifest = json(join(".codex-plugin", "plugin.json"));
   assert.equal(market.name, "gemsforge-kit", "never the owner's gemsforge marketplace name");
   assert.deepEqual(market.plugins.map((p) => p.name), ["gemsforge-kit"]);
-  assert.deepEqual(market.plugins[0].source, { source: "local", path: "./" });
+  assert.deepEqual(market.plugins[0].source, { source: "local", path: "./" + plugin });
+  assert.ok(!existsSync(join(plugin, ".agents")), "one marketplace file only");
   assert.equal(manifest.name, "gemsforge-kit");
   assert.equal(manifest.skills, "./skills/");
   assert.equal(manifest.version, undefined, "each released commit counts as a new version");

@@ -8,7 +8,7 @@
       "name": "gemsforge-kit",
       "source": {
         "source": "local",
-        "path": "./"
+        "path": "./clients/plugin"
       },
       "policy": {
         "installation": "AVAILABLE",
