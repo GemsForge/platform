@@ -11,6 +11,7 @@ The playbook for every GemsForge repository: how work is done, by people and by 
 | `templates/design/` | The design brief template and design prompt |
 | `templates/project/` | `STACK.md`, the tech stack profile a project fills before building |
 | `clients/kit/` | The client AI kit (#144): a client's own Codex rules, 9 job skills, a filing system for a personal, business or both workspace, the Windows and Mac setup scripts and installers, and its guide. Client-safe: no GemsForge-internal rules, no client details. Copied for a client, never installed by `install.mjs` |
+| `clients/plugin/` | The client plugin, "GemsForge Kit extras" (#245): skills a client adds in Codex after the kit, starting with `make-a-template`, and her guide to adding and updating it. Client-safe like the kit; a skill lives in the kit or here, never both |
 | `scripts/install.mjs` | The installer |
 | `scripts/workspace-sync.mjs` | Installs the skills at user level on a computer, by machine profile (#200) |
 | `profiles/` | Machine profiles: which skill layers each computer gets (`personal`, `work`) |

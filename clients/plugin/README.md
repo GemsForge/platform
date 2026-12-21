@@ -1,0 +1,65 @@
+# GemsForge Kit extras: adding new skills to your AI helper
+
+**What this is:** a plugin for Codex, the AI helper in the ChatGPT app, that adds extra skills to your GemsForge AI kit. GemsForge adds a skill here when it's ready and emails you when there is something new. You add the plugin once; updates come through it.
+
+**What's in it today:**
+
+| Skill | What it does | Try asking |
+|---|---|---|
+| `make-a-template` | Makes templates you reuse (letters, checklists, emails, forms) from your brand file, checks your `Templates` folder first, and keeps a list of them in `Templates/My templates.md` | "Make me a template for thank-you letters." |
+
+**What it never does:** it saves nothing without your yes, never invents a piece of your brand (such as a logo or phone number), never uses a real client's details in a sample, and never sends anything for you.
+
+**Before you start:** your AI kit is set up (see the walkthrough that came with it). Templates work best in a business workspace, which has the `Templates` and `Brand kit` folders.
+
+## Add the plugin
+
+**This step goes online:** the kit setup itself never goes online, but this step does. Codex downloads the plugin from GemsForge's public page on GitHub. You do these clicks yourself; Codex can't do them for you.
+
+**Adding the GemsForge Kit extras:**
+```mermaid
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Comfortaa, Verdana, sans-serif","fontSize":"15px","background":"#ffffff","textColor":"#1f2a22","primaryColor":"#f4f4f2","primaryTextColor":"#1f2a22","primaryBorderColor":"#365e3c","secondaryColor":"#ffffff","secondaryTextColor":"#1f2a22","secondaryBorderColor":"#5f6b66","tertiaryColor":"#ffffff","tertiaryTextColor":"#1f2a22","tertiaryBorderColor":"#5f6b66","lineColor":"#365e3c","clusterBkg":"#ffffff","clusterBorder":"#5f6b66","titleColor":"#1f2a22","edgeLabelBackground":"#ffffff","nodeTextColor":"#1f2a22","cScale0":"#365e3c","cScaleLabel0":"#ffffff","cScale1":"#e3ede4","cScaleLabel1":"#1f2a22","cScale2":"#f4f4f2","cScaleLabel2":"#1f2a22","cScale3":"#e3ede4","cScaleLabel3":"#1f2a22","cScale4":"#f4f4f2","cScaleLabel4":"#1f2a22","cScale5":"#e3ede4","cScaleLabel5":"#1f2a22","cScale6":"#f4f4f2","cScaleLabel6":"#1f2a22","cScale7":"#e3ede4","cScaleLabel7":"#1f2a22","cScale8":"#f4f4f2","cScaleLabel8":"#1f2a22","cScale9":"#e3ede4","cScaleLabel9":"#1f2a22","cScale10":"#f4f4f2","cScaleLabel10":"#1f2a22","cScale11":"#e3ede4","cScaleLabel11":"#1f2a22","cScalePeer0":"#365e3c","cScalePeer1":"#365e3c","cScalePeer2":"#365e3c","cScalePeer3":"#365e3c","cScalePeer4":"#365e3c","cScalePeer5":"#365e3c","cScalePeer6":"#365e3c","cScalePeer7":"#365e3c","cScalePeer8":"#365e3c","cScalePeer9":"#365e3c","cScalePeer10":"#365e3c","cScalePeer11":"#365e3c","cScaleInv0":"#365e3c","cScaleInv1":"#365e3c","cScaleInv2":"#365e3c","cScaleInv3":"#365e3c","cScaleInv4":"#365e3c","cScaleInv5":"#365e3c","cScaleInv6":"#365e3c","cScaleInv7":"#365e3c","cScaleInv8":"#365e3c","cScaleInv9":"#365e3c","cScaleInv10":"#365e3c","cScaleInv11":"#365e3c"},"flowchart":{"curve":"linear","padding":14,"nodeSpacing":36,"rankSpacing":44,"htmlLabels":true,"wrappingWidth":300,"useMaxWidth":false},"themeCSS":".cluster-label, .cluster-label span, .titleText, .section text, b, strong { font-family: Georgia, 'Times New Roman', serif; } .cluster-label span { font-weight: 700; } .edgeLabel { color: #5f6b66; } .eventWrapper { filter: none; }","timeline":{"useMaxWidth":false,"padding":8}}}%%
+%% title: Adding the GemsForge Kit extras
+%% caption: Four steps, about 2 minutes, once. Updates come through the same plugin.
+flowchart LR
+  A[<b>Open Plugins</b><br/>ChatGPT app, Codex]:::key --> B[<b>Add the marketplace</b><br/>GemsForge/platform]
+  B --> C[<b>Install the extras</b><br/>GemsForge Kit extras]
+  C --> D[<b>Ask for a template</b><br/>in a new chat]:::done
+  classDef key fill:#365e3c,stroke:#365e3c,color:#ffffff,font-weight:bold
+  classDef done fill:#e3ede4,stroke:#365e3c,color:#1f2a22
+```
+
+1. **Open Plugins:** open the ChatGPT app, choose **Codex**, then **Plugins**. Some screens say **Apps**.
+2. **Add the marketplace:** choose **Add plugin marketplace** and fill in:
+   - **Source:** `GemsForge/platform`
+   - **Git ref:** `master`
+   - **Sparse paths:** `clients/plugin`
+3. **Install the extras:** find **GemsForge Kit extras** in the list and choose **Install**.
+4. **Start a new chat:** open your workspace folder as usual and ask "Make me a template for thank-you letters." Codex sees a new skill only in a new chat.
+
+**Example:** after step 3, the plugin list shows **GemsForge Kit extras** as installed, and asking "Show me my templates" in a new chat lists what is in `Templates/My templates.md`, or offers to start the list.
+
+**Screens change:** if your screen looks different, ask Codex "Where do I add a plugin marketplace?" and tell it what you see.
+
+## Get updates
+
+**After a GemsForge email:** when GemsForge emails you about a new skill, open **Codex › Plugins**, find the **GemsForge** marketplace and choose **Update** (or **Refresh**). Then start a new chat.
+
+- **If it updates itself:** there is nothing to do; the new skill is there in your next new chat.
+- **To check:** ask Codex "Which GemsForge Kit extras do I have?" It lists the skills the plugin gave it.
+
+## Your files stay yours
+
+**What an update never touches:** the plugin holds only skills. Updating or removing it never changes your workspace, your templates, your `Templates/My templates.md` list, your brand file or your rules.
+
+- **Removing it:** in **Codex › Plugins**, choose **Uninstall** on **GemsForge Kit extras**. Your templates stay where they are.
+- **Your own skills:** skills you made with `make-a-skill` (names starting with `my-`) are separate and stay as they are.
+
+## For GemsForge
+
+**Where the parts live:** the marketplace file is `.agents/plugins/marketplace.json` and the plugin file `.codex-plugin/plugin.json`, both in this folder; skills are in `skills/`. `test/client-plugin.test.mjs` checks them.
+
+- **Adding a skill:** add `skills/<name>/SKILL.md` in the kit's skill layout (frontmatter, What I can ask for, How you work, Never, Example), add a row to "What's in it today" above, then email clients once it reaches `master`.
+- **Names:** never a kit skill's name and never starting with `my-`, which is kept for the client's own skills. Keep the marketplace and plugin `name` as `gemsforge-kit`, or installed copies stop matching.
+- **One copy:** a skill lives either in the kit or here, never in both (GemsForge/platform#245).
+- **Versions:** `plugin.json` has no `version`, so each released commit on `master` counts as a new version.
