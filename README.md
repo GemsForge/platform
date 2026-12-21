@@ -13,7 +13,8 @@ The playbook for every GemsForge repository: how work is done, by people and by 
 | `clients/kit/` | The client AI kit (#144): a client's own Codex rules, 9 job skills, a filing system for a personal, business or both workspace, the Windows and Mac setup scripts and installers, and its guide. Client-safe: no GemsForge-internal rules, no client details. Copied for a client, never installed by `install.mjs` |
 | `clients/plugin/` | The client plugin, "My AI Kit extras" (#245): skills a client adds in Codex after the kit, starting with `make-a-template`, and her guide to adding and updating it. Its marketplace file is `.agents/plugins/marketplace.json` at the top of this repository. Client-safe like the kit; a skill lives in the kit or here, never both |
 | `scripts/install.mjs` | The installer |
-| `scripts/workspace-sync.mjs` | Installs the skills at user level on a computer, by machine profile (#200) |
+| `scripts/workspace-sync.mjs` | Installs the skills at user level on a computer, by machine profile (#200); `--schedule hourly` runs it every hour on a Mac (#298) |
+| `scripts/workspace-sync-schedule.mjs` | The hourly job: writes and loads the launchd plist, pulls `staging` and syncs on each run, and logs one line (#298) |
 | `profiles/` | Machine profiles: which skill layers each computer gets (`personal`, `work`) |
 | `scripts/hooks/guard.mjs` | The guard hook: stops a commit or push to `staging`, `master` or `main`, AI attribution in commits and PRs, committing secrets files, and deleting the home folder, Drive, tool folders or a repository as a whole, in Claude Code and Codex. workspace-sync installs it on every computer |
 | `scripts/hooks/rules-used.mjs` | The Claude Code hook that logs the role files, skills and standards an agent loads, and prints the `Rules used:` line (`decisions/0010`) |
@@ -76,6 +77,49 @@ node scripts/workspace-sync.mjs                              # later runs read t
 - **Your own addresses:** pass `--self-email you@example.com,…` (plain addresses; a typo stops sync and keeps the saved list) (or answer the question on `--write` in a terminal) so email only to you sends without asking. They're kept in `~/.gemsforge/machine.json`.
 
 **Example:** on a new work laptop, `node scripts/workspace-sync.mjs --profile work` lists only `core` and `general` skills, such as the workspace tools from #201 and #202, and counts the rest as left out. No `gemsforge-*` skill appears. Adding `--write` installs the listed ones into both folders.
+
+### Hourly sync on a Mac
+
+**What it does:** `--schedule hourly` makes a macOS launchd job run workspace-sync by itself every hour (#298), so a skill or guard hook change merged into `staging` reaches this Mac without anyone running sync by hand.
+
+```sh
+node scripts/workspace-sync.mjs --schedule hourly   # write the job and load it (it also runs once now)
+node scripts/workspace-sync.mjs --unschedule        # stop it and remove the job
+launchctl print gui/$(id -u)/com.gemsforge.workspace-sync   # is it loaded?
+tail ~/.gemsforge/logs/workspace-sync.log                 # one line per run
+```
+
+- **Before it:** save a profile first (`--profile personal --write`). The job runs from the platform clone saved as `platform` in `~/.gemsforge/machine.json` (`~/.gemsforge/platform` by default), whichever folder you scheduled from.
+- **The job:** `~/Library/LaunchAgents/com.gemsforge.workspace-sync.plist`, with `StartInterval` 3600 and `RunAtLoad`. Scheduling again replaces it. launchd's own output, such as a crash, goes to `~/Library/Logs/gemsforge-workspace-sync.log`.
+- **Each run:** pulls `staging` into that clone, fast-forward only, then runs the pulled script's `--write` with the saved profile. It never prunes, resets, stashes or forces.
+- **Left alone:** a clone with local changes, on another branch, or whose pull can't fast-forward (or can't reach GitHub) changes nothing; the log says why. Commit, move or discard the change yourself, and the next run catches up.
+- **The Mac must be awake:** launchd skips the hours it sleeps through and runs once when it wakes. A Mac that's off gets the change at the next run after start-up.
+- **Guard hook changes:** when a run installs a changed guard hook, Codex asks you to approve the hook once, the next time it starts. The log line says so.
+
+**Each hourly run:**
+
+```mermaid
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Comfortaa, Verdana, sans-serif","fontSize":"15px","background":"#ffffff","textColor":"#1f2a22","primaryColor":"#f4f4f2","primaryTextColor":"#1f2a22","primaryBorderColor":"#365e3c","secondaryColor":"#ffffff","secondaryTextColor":"#1f2a22","secondaryBorderColor":"#5f6b66","tertiaryColor":"#ffffff","tertiaryTextColor":"#1f2a22","tertiaryBorderColor":"#5f6b66","lineColor":"#365e3c","clusterBkg":"#ffffff","clusterBorder":"#5f6b66","titleColor":"#1f2a22","edgeLabelBackground":"#ffffff","nodeTextColor":"#1f2a22","cScale0":"#365e3c","cScaleLabel0":"#ffffff","cScale1":"#e3ede4","cScaleLabel1":"#1f2a22","cScale2":"#f4f4f2","cScaleLabel2":"#1f2a22","cScale3":"#e3ede4","cScaleLabel3":"#1f2a22","cScale4":"#f4f4f2","cScaleLabel4":"#1f2a22","cScale5":"#e3ede4","cScaleLabel5":"#1f2a22","cScale6":"#f4f4f2","cScaleLabel6":"#1f2a22","cScale7":"#e3ede4","cScaleLabel7":"#1f2a22","cScale8":"#f4f4f2","cScaleLabel8":"#1f2a22","cScale9":"#e3ede4","cScaleLabel9":"#1f2a22","cScale10":"#f4f4f2","cScaleLabel10":"#1f2a22","cScale11":"#e3ede4","cScaleLabel11":"#1f2a22","cScalePeer0":"#365e3c","cScalePeer1":"#365e3c","cScalePeer2":"#365e3c","cScalePeer3":"#365e3c","cScalePeer4":"#365e3c","cScalePeer5":"#365e3c","cScalePeer6":"#365e3c","cScalePeer7":"#365e3c","cScalePeer8":"#365e3c","cScalePeer9":"#365e3c","cScalePeer10":"#365e3c","cScalePeer11":"#365e3c","cScaleInv0":"#365e3c","cScaleInv1":"#365e3c","cScaleInv2":"#365e3c","cScaleInv3":"#365e3c","cScaleInv4":"#365e3c","cScaleInv5":"#365e3c","cScaleInv6":"#365e3c","cScaleInv7":"#365e3c","cScaleInv8":"#365e3c","cScaleInv9":"#365e3c","cScaleInv10":"#365e3c","cScaleInv11":"#365e3c"},"flowchart":{"curve":"linear","padding":14,"nodeSpacing":36,"rankSpacing":44,"htmlLabels":true,"wrappingWidth":300,"useMaxWidth":false},"themeCSS":".cluster-label, .cluster-label span, .titleText, .section text, b, strong { font-family: Georgia, 'Times New Roman', serif; } .cluster-label span { font-weight: 700; } .edgeLabel { color: #5f6b66; } .eventWrapper { filter: none; }","timeline":{"useMaxWidth":false,"padding":8}}}%%
+flowchart TB
+  A["<b>launchd starts the job</b><br/>every hour, and at load"]:::key --> B{"<b>Clone clean and on staging?</b>"}
+  B -- no --> L["<b>Log the reason</b><br/>nothing changed"]
+  B -- yes --> C{"<b>Pull fast-forwards?</b>"}
+  C -- no --> L
+  C -- yes --> D["<b>Run the pulled sync</b><br/>--write, saved profile"]
+  D --> E["<b>Log what changed</b><br/>or current"]:::done
+  classDef key fill:#365e3c,stroke:#365e3c,color:#ffffff,font-weight:bold
+  classDef done fill:#e3ede4,stroke:#365e3c,color:#1f2a22
+```
+
+**Caption:** a run that can't pull cleanly changes nothing and logs why; the next hour tries again.
+
+**Example:** after a skill PR merges, the log on a synthetic Mac reads:
+
+```text
+2026-12-21T09:00:04.512Z 5912b45..b421bd3 updated keychain-tokens, guard script (Codex asks once to approve the changed guard hook)
+2026-12-21T10:00:03.877Z b421bd3 current
+2026-12-21T11:00:02.104Z b421bd3 skipped: ~/.gemsforge/platform has 1 local change; nothing changed
+```
 
 ### Automatic rollout
 
