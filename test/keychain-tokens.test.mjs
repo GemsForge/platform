@@ -634,6 +634,54 @@ test("save --to stores and applies in one run, and a bad --to stops it before an
   assert.equal(s.calls().filter((c) => c.tool === "pbpaste").length, 1, "the clipboard isn't read for a bad --to");
 });
 
+test("env: and wrangler: targets are checked before anything is read, created, opened or stored (#301)", async () => {
+  const s = setup();
+  const repo = join(s.dir, "repo");
+  mkdirSync(repo);
+  execFileSync("git", ["init", "-q", repo]);
+  mkdirSync(join(s.dir, "loose"));
+  symlinkSync(join(repo, "x.txt"), join(s.dir, "loose", ".env.link"));
+  const bad = [
+    [`env:${join(s.dir, "loose", "live.env")}:K`, /live\.env isn't an env file/],
+    [`env:${join(s.dir, "missing", ".env")}:K`, /No folder/],
+    [`env:${join(repo, ".env")}:K`, /isn't git-ignored/],
+    [`env:${join(s.dir, "loose", ".env.link")}:K`, /is a link; give the file itself/],
+    [`wrangler:S:${join(s.dir, "no-worker")}`, /No folder .*no-worker/],
+  ];
+  const tools = (name) => s.calls().filter((c) => c.tool === name).length;
+  // The live check of #295: new with a mistyped env file name opened GitHub's page and saved the token first.
+  const seq = join(s.dir, "clipboard.json");
+  writeFileSync(seq, JSON.stringify(["", GH_NEW]));
+  for (const [to, message] of bad) {
+    for (const argv of [["save", "github/x", "--from-clipboard", "--to", to], ["new", "github/x", "--wait", "0.002", "--to", to]]) {
+      const r = s.cli(argv, { extra: { FAKE_CLIPBOARD_SEQ: seq, GEMSFORGE_TOKEN_POLL_MS: "5" } });
+      assert.equal(r.code, 1, argv.join(" "));
+      assert.match(r.err, message, argv.join(" "));
+    }
+  }
+  assert.equal(tools("open") + tools("pbpaste"), 0, "no page opened and no clipboard read");
+  assert.deepEqual(s.keychain(), {});
+  // create stops before the provider, even after the owner's yes.
+  writeFileSync(s.env.FAKE_KEYCHAIN, JSON.stringify({ "gemsforge-resend|admin": ADMIN }));
+  const api = await fakeApi(() => [200, { id: "key_1", token: NEW }]);
+  try {
+    for (const [to, message] of bad) {
+      const r = await inProcess(s, ["create", "resend/x", "--using", "resend/admin", "--to", to, "--yes"], { extra: { GEMSFORGE_TOKEN_RESEND_API: api.url } });
+      assert.equal(r.code, 1, to);
+      assert.match(r.err, message, to);
+    }
+    assert.equal(api.seen.length, 0, "no key created");
+  } finally {
+    await api.close();
+  }
+  // A good target still works, and apply still refuses the same file.
+  const ok = s.cli(["save", "resend/api", "--from-clipboard", "--to", `env:${join(s.dir, "loose", ".env")}:K`]);
+  assert.equal(ok.code, 0, ok.err);
+  assert.match(ok.out, /Added K in .*\.env \(outside a repository, owner-only\)/);
+  assert.match(s.cli(["apply", "resend/api", "--to", bad[0][0]]).err, bad[0][1]);
+  neverShown(s, ok.out, ok.err);
+});
+
 test("save --to keeps the token when an apply fails, records what worked and names what didn't", () => {
   const s = setup();
   const r = s.cli(["save", "cloudflare/deploy", "--from-clipboard", "--to", "gh:o/r:A", "--to", "wrangler:B"], { extra: { FAKE_FAIL: "wrangler" } });
