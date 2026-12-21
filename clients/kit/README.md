@@ -9,6 +9,7 @@
 **One file, one wizard:** instead of the zip, you can get one installer file: `GemsForge-My-AI-Kit-Setup.exe` for Windows or `GemsForge-My-AI-Kit.pkg` for Mac. Double-click it and click through the GemsForge wizard. It runs the same setup as below, needs no admin password, and opens the walkthrough (`Start-Here.html`) at the end.
 
 - **The walkthrough picks up from there:** it opens on "You're installed" and leads through ten setup steps, one at a time: open Codex, open your workspace folder itself, choose **Ask for approval**, send "Check my setup", then your workspace type, clients' files, brand file, accounts, where things are and a first task. It shows which steps are done.
+- **After setup, it keeps track:** the first screen also lists **Finish your brand** (seven brand-file fields), **Try your skills** (one box on each skill) and **Stay safe** (three safety checks), each with a count. After step 10, the next action points to the next unfinished part. The marks stay in her browser; nothing is sent.
 - **Not installed yet?** The same page has the install steps; follow "Haven't installed yet?" on its first screen.
 
 - **Windows warning:** the installer isn't signed yet, so Windows may say "Windows protected your PC". Click **More info**, then **Run anyway**.
@@ -69,7 +70,7 @@ flowchart LR
 | `.agents\skills` | **Your 9 job skills:** Codex picks the right one for each request. Skills you make yourself live here too, in folders that start with `my-` |
 
 - **Which kit version do I have?** Ask Codex "Which kit version do I have?" The number is in the first lines of your rules (`AGENTS.md`). Tell GemsForge that number when you ask for help.
-- **Example:** Codex answers "Your kit is version 1.5.1", the number in `.codex\AGENTS.md`.
+- **Example:** Codex answers "Your kit is version 1.6.0", the number in `.codex\AGENTS.md`.
 
 **Already had rules?** If you had your own Codex rules file, the setup keeps it as `AGENTS.md.backup-<date>` next to the new one.
 

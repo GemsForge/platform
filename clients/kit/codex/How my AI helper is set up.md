@@ -21,7 +21,7 @@
 - **`%USERPROFILE%` and `~`:** both mean my own user folder, the one with my name on it. `%LOCALAPPDATA%` is a hidden folder inside it that Windows keeps for apps.
 - **Getting to a hidden folder:** on Windows I paste the place into the address bar at the top of File Explorer and press Enter. On a Mac, in Finder, I choose **Go**, then **Go to Folder**, and paste it.
 - **Start menu (Windows installer):** the GemsForge group has "My AI helper guide" and "My AI Workspace". The second opens my workspace where it is now.
-- **The picture guide:** `Start-Here.html` walks me through ten setup steps and shows which ones I have done. Those marks are kept in my web browser, not in my workspace.
+- **The picture guide:** `Start-Here.html` walks me through ten setup steps and shows which ones I have done. After them it tracks my brand fields, the skills I have tried and three safety checks. Those marks are kept in my web browser, not in my workspace.
 - **Zip, not the installer:** if I used the zip, the kit is wherever I unzipped it, and there is no kit copy or log in the places above.
 
 ## Skills I made myself
