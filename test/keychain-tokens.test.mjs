@@ -665,9 +665,11 @@ test("env: and wrangler: targets are checked before anything is read, created, o
   writeFileSync(s.env.FAKE_KEYCHAIN, JSON.stringify({ "gemsforge-resend|admin": ADMIN }));
   const api = await fakeApi(() => [200, { id: "key_1", token: NEW }]);
   try {
-    const r = await inProcess(s, ["create", "resend/x", "--using", "resend/admin", "--to", bad[0][0], "--yes"], { extra: { GEMSFORGE_TOKEN_RESEND_API: api.url } });
-    assert.equal(r.code, 1);
-    assert.match(r.err, bad[0][1]);
+    for (const [to, message] of bad) {
+      const r = await inProcess(s, ["create", "resend/x", "--using", "resend/admin", "--to", to, "--yes"], { extra: { GEMSFORGE_TOKEN_RESEND_API: api.url } });
+      assert.equal(r.code, 1, to);
+      assert.match(r.err, message, to);
+    }
     assert.equal(api.seen.length, 0, "no key created");
   } finally {
     await api.close();
