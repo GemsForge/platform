@@ -1,11 +1,11 @@
 # Budget tracker schema
 
-- **Status:** Draft, 20 Dec 2026 ([PLAT-250](https://github.com/GemsForge/platform/issues/250)). Waiting for the owner's approval.
+- **Status:** Draft, 20 Dec 2026 ([PLAT-250](https://github.com/GemsForge/platform/issues/250), [PLAT-275](https://github.com/GemsForge/platform/issues/275)). Waiting for the owner's approval.
 - **Kind:** data model. It uses the data-model layout described in the [schema dictionary](README.md), section 1.
 - **Triggers:** "budget tracker", "budget tracker schema", "finance schema", "map my finance folders", any new tracker or finance feature in a GemsForge product.
 - **Purpose:** which fields a GemsForge budget tracker holds, what each one means, and how they link, so the next tracker or finance feature starts from the same model.
 
-**The short answer:** the tracker has six areas (Dashboard, Accounts, Services, Budget, Transactions, Settings) and a hidden Calc tab. Accounts carries credit, rate, loan and rewards fields, and every field has a key, type, unit and kind. Folders, priorities and links to source documents are kept apart from the core fields, and every change is dated in the change log.
+**The short answer:** six areas (Dashboard, Accounts, Services, Budget, Transactions, Settings), a hidden Calc tab, and two proposed: Investments and Federal Loans. Accounts carries credit, rate, loan and rewards fields; every field has a key, type, unit and kind. Folders, priorities and source links sit apart from the core fields; every change is dated.
 
 ## 1. Sources
 
@@ -13,7 +13,8 @@
 
 | Source | What it gave | Checked | Status |
 |---|---|---|---|
-| **Build scripts** | Headers, dropdown lists and formulas | Not read | The scripts are attached to the tracker template (its `GemsForge` menu), but no copy is in Git. Until they are read, every field below counts as workbook-only |
+| **Build scripts** | Headers, dropdown lists and formulas | 20 Dec 2026, in part | v1.9.1 is in Git in the private GemsForge-LLC/apps-script repository (`budget-tracker/src`). Read for the link columns and account types only; other fields still count as workbook-only until a full check |
+| **Owner's answers** | Investments and Federal Loans fields | 20 Dec 2026 | Proposed in chat ([PLAT-275](https://github.com/GemsForge/platform/issues/275)); not built in the tracker yet |
 | **Owner's tracker copy** | Column headers on every tab | 20 Dec 2026 | Headers only; no values recorded |
 | **Tracker template** | Tab names and order | 20 Dec 2026 | Matches the areas below, with Calc hidden |
 | **Finance folders** | Top-level folder layout | 20 Dec 2026 | Observed layout in section 6; proposed folders not created |
@@ -35,13 +36,15 @@ flowchart TB
   R --> T["<b>Transactions</b><br/>one row per entry"]
   R --> G["<b>Settings</b><br/>preferences, dropdown lists"]
   R --> C["<b>Calc</b><br/>hidden chart ranges"]:::muted
+  R --> I["<b>Investments</b><br/>totals, holdings, monthly history"]
+  R --> FL["<b>Federal Loans</b><br/>one row per loan"]
   A --> RW["<b>Rewards</b><br/>columns on the account"]
   A --> RF["<b>Optional references</b><br/>linked source documents"]:::muted
   classDef key fill:#365e3c,stroke:#365e3c,color:#ffffff,font-weight:bold
   classDef muted fill:#ffffff,stroke:#5f6b66,color:#5f6b66
 ```
 
-**Caption:** six areas and a hidden Calc tab; rewards and source links hang off Accounts.
+**Caption:** six areas, a hidden Calc tab and two proposed areas; rewards and source links hang off Accounts.
 
 | Area | Holds | Row is |
 |---|---|---|
@@ -52,6 +55,8 @@ flowchart TB
 | **Transactions** | Dated income, expenses and transfers | One entry |
 | **Settings** | Preferences and the dropdown lists | One setting or list item |
 | **Calc** | Hidden summary ranges for charts | Not part of the reusable model |
+| **Investments** (proposed) | Totals by type, the investment accounts, holdings and monthly history | A view, plus one row per holding and one per account per month |
+| **Federal Loans** (proposed) | Federal student loans, as StudentAid.gov lists them | One loan |
 
 ## 3. Field tables
 
@@ -84,8 +89,8 @@ flowchart TB
 | **Class** | `account_class` | enum | | Input | | Asset or liability grouping |
 | **Group** | `account_group` | enum | | Input | | Dashboard bucket: cash, invested, revolving, loan |
 | **Last 4** | `last4` | text | | Input | | Never more than 4 digits |
-| **Website** | `website` | url | | Reference | | |
-| **Login link** | `login_url` | url | | Reference | | A link only, never a password |
+| **Website** | `website` | url | | Reference | | Folded away in v1.9.1; the logo uses it only when Bank link is blank |
+| **Bank link** (was Login link) | `login_url` | url | | Reference | | Opens the institution's page and supplies the logo. A link only, never a password |
 | **Logo, logo URL, logo override URL** | `logo`, `logo_url`, `logo_override_url` | image, url | | Calculated, Input | | The override wins when set |
 | **Balance** | `balance` | money | currency | Input | Yes | As the institution shows it |
 | **As of** | `balance_as_of` | date | | Input | Yes | Drives the balance freshness check |
@@ -165,7 +170,7 @@ flowchart TB
 | **Status** | `status` | enum | | Input | | From the service statuses list |
 | **Pay from** | `pay_from` | ref | | Input | | An account name |
 | **Since date** | `since_on` | date | | Input | | |
-| **Website, login link** | `website`, `login_url` | url | | Reference | | Links only |
+| **Website, pay link** (was login link) | `website`, `login_url` | url | | Reference | | Pay link opens the payment page and supplies the logo. Links only |
 | **Associated address** | `address_label` | enum | | Input | | A label from the address labels list, never the address |
 | **Logo, logo URL, logo override URL** | `logo`, `logo_url`, `logo_override_url` | image, url | | Calculated, Input | | |
 | **Notes** | `notes` | text | | Input | | |
@@ -216,6 +221,72 @@ flowchart TB
 | **Billing cycle start day** | `cycle_start_day` | day of month | 1 to 31 | Input | | |
 | **Dropdown lists** | `lists.*` | list | | Input | | See section 4 |
 
+### 3.10 Investments (proposed)
+
+**Investments view fields** (proposed tab: Investments). Everything here is calculated: balances are typed on Accounts, holdings and history below.
+
+| Field | Key | Type | Unit | Kind | Req | Notes |
+|---|---|---|---|---|---|---|
+| **Total invested** | `total_invested` | money | currency | Calculated | Yes | Brokerage, Retirement and HSA balances; matches the Dashboard's Invested tile |
+| **Monthly balance change** | `balance_change_month` | money | currency | Calculated | Yes | This month's ending balances − last month's, from history |
+| **Market change** | `market_change_month` | money | currency | Calculated | | Balance change − contributions + withdrawals |
+| **Year-to-date contributions** | `contributions_ytd` | money | currency | Calculated | Yes | History contributions since 1 January |
+| **Total by type** | `total_by_type` | money | currency | Calculated | Yes | One per type: Brokerage, Retirement (IRA / 401k), HSA |
+| **Investment accounts** | `investment_accounts` | list | | Calculated | Yes | Accounts rows of those types: institution, account name, type, balance, as of |
+
+### 3.11 Investment holdings and history (proposed)
+
+**Holding fields** (proposed tab: Investments; one row per fund or stock in an account)
+
+| Field | Key | Type | Unit | Kind | Req | Notes |
+|---|---|---|---|---|---|---|
+| **Account** | `account_name` | ref | | Input | Yes | An investment account on Accounts |
+| **Holding** | `holding_name` | text | | Input | Yes | Fund or stock name |
+| **Symbol** | `symbol` | text | | Input | | Blank for funds without one, such as a 401(k) target-date fund |
+| **Asset class** | `asset_class` | enum | | Input | Yes | From the asset classes list |
+| **Shares, price, price as of** | `shares`, `price`, `price_as_of` | number, money, date | shares, currency per share | Input | Yes | A price lookup formula may fill the price; keep its date either way |
+| **Value** | `holding_value` | money | currency | Calculated | | Shares × price |
+| **Cost basis** | `cost_basis` | money | currency | Input | | Optional |
+| **Gain** | `unrealized_gain` | money | currency | Calculated | | Value − cost basis, when cost basis is set |
+| **Allocation** | `allocation_pct` | percent | % | Calculated | | Value ÷ all holdings |
+
+**History fields** (proposed tab: Investments; one row per investment account per month). The monthly change and contributions can't be calculated without this record.
+
+| Field | Key | Type | Unit | Kind | Req | Notes |
+|---|---|---|---|---|---|---|
+| **Month** | `month` | month | | Input | Yes | Month end; one row per account per month |
+| **Account** | `account_name` | ref | | Input | Yes | An investment account on Accounts |
+| **Ending balance** | `balance_end` | money | currency | Input | Yes | From the statement, or Accounts' balance at month end |
+| **Contributions** | `contributions` | money | currency | Input | Yes | Money added, employer match included; 0 when none |
+| **Withdrawals** | `withdrawals` | money | currency | Input | | |
+| **Balance change** | `balance_change` | money | currency | Calculated | | Ending balance − the previous month's |
+
+- **Holdings check:** an account's holdings should add up to its balance. Show the gap as unlisted cash rather than hiding it.
+- **Contributions:** typed here, not taken from Transactions, because an employer match never passes through a bank account.
+
+### 3.12 Federal loans (proposed)
+
+**Federal loan fields** (proposed tab: Federal Loans; one row per loan, as StudentAid.gov lists them)
+
+| Field | Key | Type | Unit | Kind | Req | Notes |
+|---|---|---|---|---|---|---|
+| **Servicer account** | `account_name` | ref | | Input | Yes | The servicer's Student Loan row on Accounts |
+| **Loan** | `loan_label` | text | | Input | Yes | A short label, such as "Unsubsidized 2019"; never the full loan number |
+| **Loan type** | `federal_loan_type` | enum | | Input | Yes | From the federal loan types list |
+| **Disbursed** | `disbursed_on` | date | | Input | | First disbursement |
+| **Original principal, principal** | `original_principal`, `principal` | money | currency | Input | Yes for principal | Principal is what is owed now, before interest |
+| **Accrued interest** | `interest_accrued` | money | currency | Input | | Unpaid interest |
+| **Balance** | `balance` | money | currency | Calculated | | Principal + accrued interest |
+| **Interest rate** | `interest_rate` | percent | % per year | Input | Yes | Fixed for Direct loans |
+| **Repayment plan** | `repayment_plan` | enum | | Input | Yes | From the repayment plans list |
+| **Status, status ends** | `loan_status`, `status_ends_on` | enum, date | | Input | Yes for status | The end date for grace, deferment or forbearance |
+| **Monthly payment** | `payment_amount` | money | currency | Input | | This loan's share, when the servicer shows one |
+| **Forgiveness program, qualifying payments** | `forgiveness_program`, `qualifying_payments` | enum, count | payments | Input | | Payments counted toward the program |
+| **As of** | `balance_as_of` | date | | Input | Yes | From StudentAid.gov or the servicer |
+
+- **Roll-up:** the servicer's Accounts balance is the sum of its loans' balances, and its interest rate is their balance-weighted average.
+- **One bill:** the servicer bills one payment, so its due day and amount stay on its Services row.
+
 ## 4. Links and allowed values
 
 **Relationships table.** How rows point at each other. The workbook links by name; a product should use stable ids.
@@ -229,6 +300,9 @@ flowchart TB
 | **Services** | Accounts | `pay_from` | Optional |
 | **Rewards** | Accounts | `account_name` | One program per account in the workbook |
 | **Optional references** | Any row | `record_key` | Optional |
+| **Investment holdings** | Accounts | `account_name` | Must be a Brokerage, Retirement or HSA account |
+| **Investment history** | Accounts | `account_name`, `month` | One row per account per month |
+| **Federal loans** | Accounts | `account_name` | The servicer's Student Loan row; its balance is the sum of its loans |
 
 **Allowed values table.** Lists marked *values not read* come from Settings and are checked when the scripts are read.
 
@@ -242,6 +316,12 @@ flowchart TB
 | **Spending source** | Transactions, and at least one other option | Values not read |
 | **Account classifications, billing frequencies, service statuses, address labels** | Settings dropdown lists | Values not read |
 | **Rewards unit** | Points, miles, cash back | Proposed |
+| **Investment account types** | Brokerage, Retirement (IRA / 401k), HSA | Read from the build scripts |
+| **Asset classes** | US stocks, international stocks, bonds, cash, real estate, other | Proposed |
+| **Federal loan types** | Direct Subsidized, Direct Unsubsidized, Direct PLUS (graduate), Direct PLUS (parent), Direct Consolidation, FFEL, Perkins | Proposed |
+| **Loan statuses** | In school, Grace, Repayment, Deferment, Forbearance, Default, Paid in full | Proposed |
+| **Repayment plans** | Standard, Graduated, Extended and the income-driven plans, kept as a Settings list | Proposed; plan names change with the law, so check StudentAid.gov when building |
+| **Forgiveness programs** | None, PSLF, IDR | Proposed |
 
 ## 5. Optional references
 
@@ -272,6 +352,7 @@ flowchart TB
 | **05 Reconciliation** | `Institution / Year`: source exports and review notes | Proposed |
 | **06 Rewards** | Rewards statements and redemption records | Proposed |
 | **07 Credit and Loans** | `Credit Cards / Institution / Account` and `Loans / Lender / Account`: terms, agreements, payoff quotes | Proposed |
+| **08 Investments** | `Institution / Account`: statements, contribution and tax forms | Proposed |
 | **99 Archive** | Superseded exports and closed accounts | Proposed |
 
 - **One original:** keep each document once, and use a shortcut where it supports a second record.
@@ -329,6 +410,16 @@ flowchart TB
 
 - **Why it passes:** every link resolves (the service and the transaction both name an existing account and category), the utilization and rewards value follow their formulas, and nothing is real.
 
+**Example: investments and loans** (synthetic data). Example Brokerage is an Accounts row of type Brokerage, and Example Servicer one of type Student Loan.
+
+| Area | Row |
+|---|---|
+| **Holdings** | `account_name` Example Brokerage · `holding_name` Total Market Index Fund · `asset_class` US stocks · `shares` 10 · `price` 250.00 · `price_as_of` 2026-12-31 · `holding_value` 2,500.00 |
+| **History** | `month` 2026-12 · `account_name` Example Brokerage · `balance_end` 2,500.00 · `contributions` 200.00 · `balance_change` 260.00 (November ended at 2,240.00) |
+| **Federal loans** | `account_name` Example Servicer · `loan_label` Unsubsidized 2019 · `federal_loan_type` Direct Unsubsidized · `principal` 5,000.00 · `interest_accrued` 120.00 · `balance` 5,120.00 · `interest_rate` 4.53 · `repayment_plan` Standard · `loan_status` Repayment · `balance_as_of` 2027-01-05 |
+
+- **Why it passes:** the holding's value equals the account's balance, so nothing is unlisted. December's market change is 260.00 − 200.00 = 60.00. The loan's balance is principal plus interest, and Example Servicer's Accounts balance would be 5,120.00 if this is its only loan.
+
 ## 10. Never and change log
 
 - **Never** store passwords, full account numbers, card numbers, security codes or street addresses in a field, folder name or example.
@@ -341,5 +432,6 @@ flowchart TB
 | Date | Source | Change | Open questions |
 |---|---|---|---|
 | **20 Dec 2026** | Owner's copy headers, template tabs, folder layout | First version ([PLAT-250](https://github.com/GemsForge/platform/issues/250)) | Where the build scripts live in Git; the values of four Settings lists; the transaction amount sign |
+| **20 Dec 2026** | Build scripts v1.9.1 (link columns, account types), owner's answers | Proposed Investments (view, holdings, history) and Federal Loans (one row per loan); Login link became Bank link and Pay link ([PLAT-275](https://github.com/GemsForge/platform/issues/275)) | Current repayment plan names; whether prices come from a lookup formula |
 
-**To do:** the owner approves or edits this entry. **To do:** once the build scripts are in Git, check every field against them and clear the workbook-only note.
+**To do:** the owner approves or edits this entry. **To do:** check every field against the build scripts, now in Git, and clear the workbook-only note. **To do:** build the Investments and Federal Loans tabs in the tracker (a GemsForge-LLC/apps-script story).
