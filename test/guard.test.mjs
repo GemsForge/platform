@@ -621,9 +621,44 @@ test("Token exec leaks: a shell, inline code or an environment dump under token.
     "ruby -e 1",
     "php -r 1",
     "osascript -e 1",
+    // From the review: runners, combined flags, wrappers and tools that read the environment.
+    "npx bash -c x",
+    "npx node -e 1",
+    "bunx bash -c x",
+    "bun x bash -c y",
+    "npm exec -- node -e 1",
+    "pnpm exec node -e 1",
+    "uv run python -c 1",
+    "perl -ne 1",
+    "perl -lne 1",
+    "perl -Mstrict -e 1",
+    "ruby -ne 1",
+    "python -Ic 1",
+    "timeout -s KILL 5 bash",
+    "env -S 'bash -c x'",
+    "caffeinate bash",
+    "arch -arm64 bash",
+    "busybox sh",
+    "script -q /dev/null bash",
+    "watch -n1 env",
+    "find . -exec bash -c x ';'",
+    `awk 'BEGIN{print ENVIRON["X"]}'`,
+    "jq -n '$ENV'",
+    "jq -n env.X",
+    "tsx -e 1",
+    "ts-node -e 1",
+    "lua -e 1",
+    "Rscript -e 1",
+    "deno run -",
+    "deno repl",
+    "deno",
+    "python3 -m code",
+    "node --title x",
+    "node --inspect-port 9229",
   ]) blocked(`${exec} ${inner}`, dir, /^Blocked: token\.mjs exec would run .*redaction misses it\. Run the tool or a script file itself/);
   blocked(`echo "$(${exec} printenv)"`, dir, /token\.mjs exec would run printenv/);
-  blocked(`token.mjs exec --env X=a/b -- sh -c x`, dir, /a shell \(sh\)/);
+  blocked(`token.mjs exec --env X=a/b -- sh -c x`, dir, /a shell or awk \(sh\)/);
+  blocked("node --a --b token.mjs exec --env A=b -- bash", dir, /a shell or awk \(bash\)/);
   for (const cmd of [
     `${exec} npx wrangler deploy`,
     `${exec} npx wrangler deploy | tail -5`,
@@ -634,6 +669,18 @@ test("Token exec leaks: a shell, inline code or an environment dump under token.
     `${exec} python3 deploy.py`,
     `${exec} ./deploy.sh`,
     `${exec} gh secret list`,
+    // A script's own arguments are never read as the interpreter's options.
+    `${exec} node deploy.mjs -e production`,
+    `${exec} python3 deploy.py -c config.yml`,
+    `${exec} node scripts/release.mjs --print`,
+    `${exec} ruby deploy.rb -e staging`,
+    `${exec} deno run deploy.ts eval`,
+    `${exec} perl -Mstrict deploy.pl`,
+    `${exec} npm exec -- wrangler deploy`,
+    `${exec} uv run deploy.py`,
+    `${exec} deno task deploy`,
+    `${exec} timeout 60 npx wrangler deploy`,
+    `${exec} jq -n 1`,
     "node token.mjs exec --env X=a/b",
     "node token.mjs list",
     'node token.mjs save "cloudflare/deploy" --from-clipboard',
@@ -641,7 +688,7 @@ test("Token exec leaks: a shell, inline code or an environment dump under token.
     "bash -c 'echo hi'",
     "node -e 1",
   ]) allowed(cmd, dir);
-  assert.equal(tokenExecLeak(["node", "token.mjs", "exec", "--env", "X=a/b", "--", "env", "FOO=1"]), "env with no command, which prints every variable");
+  assert.equal(tokenExecLeak(["node", "token.mjs", "exec", "--env", "X=a/b", "--", "env", "FOO=1"]), "env with no command (it prints every variable)");
   assert.equal(tokenExecLeak(["node", "other.mjs", "exec", "--", "sh"]), null);
 });
 
