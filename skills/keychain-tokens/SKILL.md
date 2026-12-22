@@ -53,8 +53,8 @@ flowchart LR
    - **Checked first (#301):** every target's form, an `env:` file's name, folder, link and git status, and a `wrangler:` folder, before anything is read, created, opened or stored. GitHub or Wrangler can still refuse it.
    - **GitHub:** `gh:<owner/repo>:<SECRET>[@<environment>]`, a repository or environment secret through `gh secret set`.
    - **Every GitHub repository with it:** `gh:<owner>/*:<SECRET>` sets it in each of the owner's repositories (archived ones left out) that already has that secret. It reads only repository and secret names, and records each repository, so `rotate --reapply` reaches them all.
-   - **Cloudflare:** `wrangler:<SECRET>[@<env>][:<folder>]`, a Worker secret through `wrangler secret put`, run in the folder.
-   - **Local file:** `env:<path>:<VAR>`, one line in `.env`, `.env.<name>` or `.dev.vars`, only if git ignores it or it's outside a repository. Links are refused, and the file is left owner-only.
+   - **Cloudflare:** `wrangler:<SECRET>[@<env>][:<folder>]`, a Worker secret through `wrangler secret put`, run in the folder (the current one if you leave it out) with that folder's own Wrangler if it has one. The folder is recorded, so `rotate --reapply` reaches the same Worker from anywhere (#312).
+   - **Local file:** `env:<path>:<VAR>`, one line in `.env`, `.env.<name>` or `.dev.vars`, only if git ignores it or it's outside a repository. Links are refused, a value over several lines isn't replaced (#312), and the file is left owner-only.
    - **Run time:** `lookup` prints the `security find-generic-password … -w` command a tool or script runs at run time. Put that command in the tool's config, not its output.
 4. **Check:** `node token.mjs list` shows each token's service, account, dates, whether the Keychain has it and where it was applied.
 5. **Rotate:** `node token.mjs rotate "<name>" --from-clipboard` (or any source), then `--reapply` to update everywhere it was applied.

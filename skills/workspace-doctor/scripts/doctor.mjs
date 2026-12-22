@@ -61,6 +61,18 @@ function skillsIn(dir) {
   );
 }
 
+/** Every file in a skill folder with its content, except Finder's .DS_Store: path → base64 text. */
+function filesIn(dir, prefix = "") {
+  return readdirSync(dir).sort().flatMap((n) => {
+    const path = join(dir, n);
+    if (n === ".DS_Store" || !existsSync(path)) return [];
+    return isDir(path) ? filesIn(path, `${prefix}${n}/`) : [[`${prefix}${n}`, readFileSync(path, "base64")]];
+  });
+}
+
+/** Whether two copies of a skill hold the same files with the same content, scripts included (#312). */
+const sameSkill = (a, b) => JSON.stringify(filesIn(a)) === JSON.stringify(filesIn(b));
+
 const hasDescription = (text) => /^description:[ \t]*\S/m.test(/^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? "");
 /**
  * Names under a TOML prefix, such as `[mcp_servers.notion]`, `[ mcp_servers."my server" ]` or a dotted key
@@ -142,7 +154,7 @@ export async function gather({ home = homedir(), platform } = {}) {
   const gemsforgeNames = new Set([...plugins.claude, ...plugins.codex].filter((p) => p.gemsforge).map((p) => p.name));
   const gemsforgeSourced = (n) => !platformOk || existsSync(localSource(n)) || existsSync(platformSource(n)) || gemsforgeNames.has(refOf(n)?.plugin) || /^gemsforge(-|$)/i.test(refOf(n)?.plugin ?? "");
   const otherOneTool = [...onlyClaude, ...onlyCodex].filter((n) => !gemsforgeSourced(n)).sort();
-  const drift = names.filter((n) => skills.claude.has(n) && skills.codex.has(n) && skills.claude.get(n) !== skills.codex.get(n));
+  const drift = names.filter((n) => skills.claude.has(n) && skills.codex.has(n) && !sameSkill(join(home, SKILL_HOMES.claude, n), join(home, SKILL_HOMES.codex, n)));
   const noDescription = names.filter((n) => !hasDescription(skills.claude.get(n) ?? skills.codex.get(n)));
   // Loose skills that a plugin of the same tool also carries, by name or by record.
   const duplicates = [...new Set([

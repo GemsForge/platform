@@ -297,6 +297,12 @@ const targetText = (t) =>
   : t.kind === "env" ? `env:${t.path}:${t.variable}`
   : "lookup";
 
+/** Adds a target to a token's record. A Worker recorded before with no folder (#312) gives way to one with its folder. */
+const withTarget = (applied, target) => {
+  const old = target.kind === "wrangler" ? targetText({ ...target, folder: null }) : null;
+  return [...new Set([...(applied ?? []).filter((x) => x !== old), targetText(target)])];
+};
+
 /** The command a tool runs to read the token at run time. It prints the value to that tool, never to us. */
 export const lookupCommand = (t) => `security find-generic-password -s ${shellQuote(t.service)} -a ${shellQuote(t.account)} -w`;
 
@@ -314,13 +320,14 @@ export function checkEnvFile(path) {
   const real = join(dir, basename(path));
   if (isLink(real)) throw new TokenError(`${path} is a link; give the file itself.`);
   const git = (...args) => {
-    const r = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const r = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, LC_ALL: "C" } });
     if (r.error) throw new TokenError("git isn't available, so whether the file is ignored can't be checked.");
     return r;
   };
-  // git exits 128 outside a repository; any other failure (a broken git or a shim) can't vouch for the file.
+  // git exits 128 outside a repository, but also when it refuses one (another owner, say), so its message decides
+  // (#312). Any other failure (a broken git or a shim) can't vouch for the file.
   const inside = git("rev-parse", "--is-inside-work-tree");
-  if (inside.status === 128) return { path: real, why: "outside a repository" };
+  if (inside.status === 128 && /not a git repository \(or any/.test(inside.stderr)) return { path: real, why: "outside a repository" };
   if (inside.status !== 0 || inside.stdout?.trim() !== "true") throw new TokenError("git didn't answer, so whether the file is ignored can't be checked.");
   if (git("ls-files", "--error-unmatch", "--", real).status === 0) throw new TokenError(`${path} is tracked by git; put the token in a git-ignored file.`);
   if (git("check-ignore", "-q", "--", real).status !== 0) throw new TokenError(`${path} isn't git-ignored; add it to .gitignore first.`);
@@ -335,7 +342,19 @@ function isLink(path) {
   }
 }
 
-/** Writes or replaces VAR= in the file, keeps the other lines, and leaves it readable by the owner only. */
+/** Whether a .env line opens a quoted value that ends on a later line. */
+function opensMultiLine(line) {
+  const value = line.slice(line.indexOf("=") + 1).trim();
+  const quote = /^["'`]/.exec(value)?.[0];
+  if (!quote) return false;
+  const rest = value.slice(1);
+  return !(quote === '"' ? rest.replace(/\\./g, "") : rest).includes(quote);
+}
+
+/**
+ * Writes or replaces VAR= in the file, keeps the other lines, and leaves it readable by the owner only. It refuses to
+ * replace a value that spans lines, since replacing its first line would leave the rest of the old secret (#312).
+ */
 export function writeEnvLine(path, variable, value) {
   // Single quotes are literal for dotenv, Wrangler and shells alike; checkValue rules out spaces and backslashes.
   if (value.includes("'")) throw new TokenError("The token has a single quote, which a .env line can't hold safely; use lookup instead.");
@@ -343,6 +362,9 @@ export function writeEnvLine(path, variable, value) {
   const line = `${variable}=${quoted}`;
   const lines = existsSync(path) ? readFileSync(path, "utf8").split("\n") : [];
   if (lines.at(-1) === "") lines.pop();
+  if (lines.some((l) => new RegExp(`^\\s*(export\\s+)?${variable}\\s*=`).test(l) && opensMultiLine(l))) {
+    throw new TokenError(`${variable} in ${path} has a value over several lines; remove it from the file yourself, then apply again.`);
+  }
   const at = lines.findIndex((l) => new RegExp(`^\\s*(export\\s+)?${variable}\\s*=`).test(l));
   if (at === -1) lines.push(line);
   else lines.splice(at, 1, line);
@@ -372,8 +394,10 @@ function applyTo(t, target, env) {
   if (target.kind === "wrangler") {
     const cwd = target.folder ?? process.cwd();
     if (!existsSync(cwd)) throw new TokenError(`No folder ${cwd}.`);
-    pipeTo("wrangler", ["secret", "put", target.secret, ...(target.env ? ["--env", target.env] : [])], value, { env, cwd });
-    return { said: `Set Worker secret ${target.secret}${target.env ? ` (env ${target.env})` : ""} from ${cwd}.` };
+    // The Worker's own Wrangler first, as npx would, then the one on PATH (#312).
+    const local = join(cwd, "node_modules/.bin/wrangler");
+    pipeTo(existsSync(local) ? local : "wrangler", ["secret", "put", target.secret, ...(target.env ? ["--env", target.env] : [])], value, { env, cwd });
+    return { said: `Set Worker secret ${target.secret}${target.env ? ` (env ${target.env})` : ""} from ${cwd}.`, target: { ...target, folder: cwd } };
   }
   const { path, why } = checkEnvFile(target.path);
   const how = writeEnvLine(path, target.variable, value);
@@ -673,9 +697,9 @@ function applyStored(t, targets, index, home, env, out, stored) {
   const failed = [];
   for (const target of targets) {
     try {
-      const { said, record = true } = applyTo(t, target, env);
+      const { said, record = true, target: used = target } = applyTo(t, target, env);
       out(said);
-      if (record) index.tokens[t.name].applied = [...new Set([...(index.tokens[t.name].applied ?? []), targetText(target)])];
+      if (record) index.tokens[t.name].applied = withTarget(index.tokens[t.name].applied, used);
     } catch (error) {
       failed.push(targetText(target));
       out(`Couldn't apply to ${targetText(target)}: ${error.message}`);
@@ -833,14 +857,14 @@ export async function run(argv, { env = process.env, home = env.HOME || homedir(
     if (!opts.to.length) throw new TokenError("apply needs --to.");
     expand();
     for (const target of targets) {
-      const { said, record = true } = applyTo(t, target, env);
+      const { said, record = true, target: used = target } = applyTo(t, target, env);
       out(said);
       if (record) {
         const e = (index.tokens[t.name] ??= { service: t.service, account: t.account, saved: "before tracking", rotated: null, applied: [] });
-        e.applied = [...new Set([...(e.applied ?? []), targetText(target)])];
+        e.applied = withTarget(e.applied, used);
+        writeIndex(home, index); // After each one, so a later failure can't lose it (#312).
       }
     }
-    if (index.tokens[t.name]) writeIndex(home, index);
     return 0;
   }
 
@@ -905,7 +929,9 @@ export async function run(argv, { env = process.env, home = env.HOME || homedir(
       const failed = [];
       for (const text of applied) {
         try {
-          out(applyTo(t, parseTarget(text), env).said);
+          const target = parseTarget(text);
+          if (target.kind === "wrangler" && !target.folder) throw new TokenError(`its folder wasn't recorded; run apply "${t.name}" --to ${text}:<folder>.`);
+          out(applyTo(t, target, env).said);
         } catch (error) {
           failed.push(text);
           out(`Couldn't update ${text}: ${error.message}`);
