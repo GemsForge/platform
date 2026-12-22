@@ -345,7 +345,7 @@ export function writeEnvLine(path, variable, value) {
   if (lines.at(-1) === "") lines.pop();
   const at = lines.findIndex((l) => new RegExp(`^\\s*(export\\s+)?${variable}\\s*=`).test(l));
   if (at === -1) lines.push(line);
-  else lines.splice(at, 1, line);
+  else lines.splice(at, 1, /^\s*export\s/.test(lines[at]) ? `export ${line}` : line); // An exported line stays exported (#314).
   for (let i = lines.length - 1; i > at && at !== -1; i--) if (new RegExp(`^\\s*(export\\s+)?${variable}\\s*=`).test(lines[i])) lines.splice(i, 1);
   // Through a new file renamed into place, so a link put there meanwhile is replaced, not followed.
   const tmp = join(dirname(path), `.${basename(path)}.tmp-${process.pid}`);
@@ -892,6 +892,7 @@ export async function run(argv, { env = process.env, home = env.HOME || homedir(
   }
   if (source.from === "file") {
     if (isLink(source.path)) out(`Kept ${source.path}: it's a link, and the token is in the file it points to. Delete that file yourself if you no longer need it.`);
+    else if (opts.key) out(`Kept ${source.path}: only ${opts.key} was saved, and the file may hold other settings.`); // #314
     else if (io.tty && (await io.yes(`Delete ${source.path} now that it's in the Keychain? [y/N] `))) {
       unlinkSync(source.path);
       out(`Deleted ${source.path}.`);
