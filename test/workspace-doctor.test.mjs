@@ -92,6 +92,19 @@ test("one row per slot, rating skill drift, legacy folders, rules and missing pr
   assert.equal(by[7].rating, "judge");
 });
 
+test("a skill whose script differs or is missing in one tool is drift, even with the same SKILL.md (#312)", async () => {
+  const home = mkdtempSync(join(tmpdir(), "gf-doctor-scripts-"));
+  const text = "---\nname: x\ndescription: x\n---\n";
+  for (const tool of [".claude/skills", ".agents/skills"]) for (const n of ["same", "changed", "missing"]) put(home, `${tool}/${n}/SKILL.md`, text);
+  for (const tool of [".claude/skills", ".agents/skills"]) put(home, `${tool}/same/scripts/run.mjs`, "v1\n");
+  put(home, ".claude/skills/same/.DS_Store", "finder");
+  put(home, ".claude/skills/changed/scripts/run.mjs", "v1\n");
+  put(home, ".agents/skills/changed/scripts/run.mjs", "v2\n");
+  put(home, ".claude/skills/missing/scripts/run.mjs", "v1\n");
+  const facts = await gather({ home, platform: root });
+  assert.deepEqual(facts.skills.drift, ["changed", "missing"]);
+});
+
 test("after workspace-sync --write, slot 11 is good and slot 3 has no gaps", async () => {
   const home = mkdtempSync(join(tmpdir(), "gf-doctor-synced-"));
   sync({ home, profileName: "personal", root, dryRun: false });

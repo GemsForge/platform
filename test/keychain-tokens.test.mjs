@@ -916,3 +916,81 @@ test("gh:<owner>/*: under create is looked up only after the owner's yes, and ne
   const n = s.cli(["new", "github/two", "--no-open", "--wait", "0.002", "--to", "gh:GemsForge/a:X", "--to", "gh:Other/b:X"], { extra: { FAKE_CLIPBOARD_SEQ: seq, GEMSFORGE_TOKEN_POLL_MS: "5" } });
   assert.match(n.out, /A fine-grained token reaches one owner's repositories \(GemsForge\); the secrets still go to every target\. Use --classic or one token per owner if it must reach Other too\./);
 });
+
+// ---- review findings (#312) --------------------------------------------------------------------------------------
+
+const realpath = (path) => execFileSync("realpath", [path], { encoding: "utf8" }).trim();
+const appliedOf = (s, name) => JSON.parse(readFileSync(join(s.home, ".gemsforge/tokens.json"), "utf8")).tokens[name].applied;
+
+test("a Worker applied from its folder is recorded with it, so reapply from elsewhere reaches the same Worker (#312)", () => {
+  const s = setup();
+  for (const d of ["a", "b"]) mkdirSync(join(s.dir, d));
+  const a = realpath(join(s.dir, "a"));
+  s.cli(["save", "cloudflare/x", "--from-clipboard"]);
+  assert.equal(s.cli(["apply", "cloudflare/x", "--to", "wrangler:KEY"], { cwd: join(s.dir, "a") }).code, 0);
+  assert.deepEqual(appliedOf(s, "cloudflare/x"), [`wrangler:KEY:${a}`]);
+  const r = s.cli(["rotate", "cloudflare/x", "--from-clipboard", "--reapply"], { cwd: join(s.dir, "b") });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(s.calls().filter((c) => c.tool === "wrangler").at(-1).cwd, a);
+  // An entry from before the folder was recorded is refused, then replaced by applying again.
+  const index = join(s.home, ".gemsforge/tokens.json");
+  writeFileSync(index, readFileSync(index, "utf8").replace(`wrangler:KEY:${a}`, "wrangler:KEY"));
+  const before = s.calls().filter((c) => c.tool === "wrangler").length;
+  const old = s.cli(["rotate", "cloudflare/x", "--from-clipboard", "--reapply"], { cwd: join(s.dir, "b") });
+  assert.equal(old.code, 1);
+  assert.match(old.out, /its folder wasn't recorded; run apply "cloudflare\/x" --to wrangler:KEY:<folder>/);
+  assert.equal(s.calls().filter((c) => c.tool === "wrangler").length, before);
+  s.cli(["apply", "cloudflare/x", "--to", `wrangler:KEY:${a}`]);
+  assert.deepEqual(appliedOf(s, "cloudflare/x"), [`wrangler:KEY:${a}`]);
+  neverShown(s, r.out, old.out, old.err);
+});
+
+test("apply records each target as it succeeds, so a later failure doesn't lose it (#312)", () => {
+  const s = setup();
+  s.cli(["save", "github/x", "--from-clipboard"]);
+  const r = s.cli(["apply", "github/x", "--to", "gh:o/r:KEY", "--to", `wrangler:KEY:${s.dir}`], { extra: { FAKE_FAIL: "wrangler" } });
+  assert.equal(r.code, 1);
+  assert.deepEqual(appliedOf(s, "github/x"), ["gh:o/r:KEY"]);
+});
+
+test("env: refuses a repository git won't read, such as one with another owner (#312)", () => {
+  const s = setup();
+  const repo = join(s.dir, "repo");
+  execFileSync("git", ["init", "-q", repo]);
+  writeFileSync(join(repo, ".env"), "KEY=old\n");
+  execFileSync("git", ["-C", repo, "add", ".env"]);
+  s.cli(["save", "github/x", "--from-clipboard"]);
+  // GitHub's Linux runners trust every folder in the system git config, so that file is left out.
+  const r = s.cli(["apply", "github/x", "--to", `env:${join(repo, ".env")}:KEY`], { extra: { GIT_TEST_ASSUME_DIFFERENT_OWNER: "1", GIT_CONFIG_NOSYSTEM: "1" } });
+  assert.equal(r.code, 1);
+  assert.match(r.err, /whether the file is ignored can't be checked/);
+  assert.equal(readFileSync(join(repo, ".env"), "utf8"), "KEY=old\n");
+});
+
+test("a Worker's own Wrangler is used before the one on PATH (#312)", () => {
+  const s = setup();
+  const bin = join(s.dir, "worker/node_modules/.bin");
+  mkdirSync(bin, { recursive: true });
+  // The one on PATH is the fake that fails here, so only the local one can succeed.
+  writeFileSync(join(bin, "wrangler"), "#!/bin/sh\ncat > /dev/null\n", { mode: 0o755 });
+  s.cli(["save", "cloudflare/x", "--from-clipboard"]);
+  const r = s.cli(["apply", "cloudflare/x", "--to", `wrangler:KEY:${join(s.dir, "worker")}`], { extra: { FAKE_FAIL: "wrangler" } });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(s.calls().filter((c) => c.tool === "wrangler").length, 0);
+});
+
+test("a .env value over several lines is not replaced, and quoted one-line values still are (#312)", () => {
+  const s = setup();
+  const file = join(s.dir, ".env");
+  for (const q of ['"', "'", "`"]) {
+    const text = `A=1\nKEY=${q}line1\nline2\nline3${q}\nB=2\n`;
+    writeFileSync(file, text);
+    assert.throws(() => writeEnvLine(file, "KEY", VALUE), (e) => e instanceof TokenError && /over several lines/.test(e.message) && !e.message.includes("line1"));
+    assert.equal(readFileSync(file, "utf8"), text);
+  }
+  for (const one of ['"old"', "'old' # note", '"a\\"b"', "old", ""]) {
+    writeFileSync(file, `KEY=${one}\nB=2\n`);
+    assert.equal(writeEnvLine(file, "KEY", VALUE), "replaced", one);
+    assert.equal(readFileSync(file, "utf8"), `KEY=${VALUE}\nB=2\n`);
+  }
+});
