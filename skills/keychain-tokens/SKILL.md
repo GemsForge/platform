@@ -46,7 +46,7 @@ flowchart LR
 1. **Pick the name** with the owner if the service or purpose isn't clear.
 2. **Save it,** adding the step 3 `--to` targets to apply it in the same run:
    - **Just copied:** ask the owner to copy the token, then run `node token.mjs save "<name>" --from-clipboard [--to …]`. It clears the clipboard afterwards; add `--keep-clipboard` to leave it.
-   - **In a file:** `node token.mjs save "<name>" --from-file <path>`, with `--key VAR` for one line of a `.env`. The helper keeps the file; once `list` shows the token, delete it if the owner asked, or ask first. A link is kept, since the token is in the file it points to.
+   - **In a file:** `node token.mjs save "<name>" --from-file <path>`, with `--key VAR` for one line of a `.env`. The helper keeps the file; once `list` shows the token, delete it if the owner asked, or ask first. Never delete a file read with `--key`: it may hold other settings. A link is kept, since the token is in the file it points to.
    - **From another tool:** pipe it, as in `op read … | node token.mjs save "<name>" --stdin`.
    - **Owner at a terminal:** with no source, the helper shows a hidden prompt.
 3. **Apply it** with one or more `--to`, on `save`, `create` or `new` so it happens as the token is stored, or later with `apply "<name>" --to …`. If one fails, the token stays saved and the helper names the targets left for `apply`.

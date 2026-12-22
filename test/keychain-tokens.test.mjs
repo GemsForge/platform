@@ -270,6 +270,30 @@ test("writeEnvLine quotes values a shell would change, and drops duplicate lines
   assert.throws(() => writeEnvLine(f, "K", "it's"), /single quote/);
 });
 
+test("replacing an exported .env line keeps its export, and only then (#314)", () => {
+  const file = join(setup().dir, ".env");
+  for (const [before, after] of [
+    ["export KEY=old\nB=2\n", `export KEY=${VALUE}\nB=2\n`],
+    ["KEY=old\nexport B=2\n", `KEY=${VALUE}\nexport B=2\n`],
+  ]) {
+    writeFileSync(file, before);
+    assert.equal(writeEnvLine(file, "KEY", VALUE), "replaced");
+    assert.equal(readFileSync(file, "utf8"), after);
+  }
+});
+
+test("save --key never offers to delete the file, which may hold other settings (#314)", async () => {
+  const s = setup();
+  const file = join(s.dir, ".env");
+  const text = `OTHER=1\nAPI_KEY=${VALUE}\n`;
+  writeFileSync(file, text);
+  const r = await inProcess(s, ["save", "openai/x", "--from-file", file, "--key", "API_KEY"], { tty: true, answer: true });
+  assert.equal(r.code, 0);
+  assert.match(r.out, /only API_KEY was saved/);
+  assert.equal(readFileSync(file, "utf8"), text);
+  neverShown(s, r.out);
+});
+
 test("lookup prints the command a tool runs at run time, never the value, and needs no Keychain read", () => {
   const s = setup();
   s.cli(["save", "notebooks/notebook MCP bridge", "--from-clipboard"]);
