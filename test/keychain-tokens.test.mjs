@@ -960,7 +960,8 @@ test("env: refuses a repository git won't read, such as one with another owner (
   writeFileSync(join(repo, ".env"), "KEY=old\n");
   execFileSync("git", ["-C", repo, "add", ".env"]);
   s.cli(["save", "github/x", "--from-clipboard"]);
-  const r = s.cli(["apply", "github/x", "--to", `env:${join(repo, ".env")}:KEY`], { extra: { GIT_TEST_ASSUME_DIFFERENT_OWNER: "1" } });
+  // GitHub's Linux runners trust every folder in the system git config, so that file is left out.
+  const r = s.cli(["apply", "github/x", "--to", `env:${join(repo, ".env")}:KEY`], { extra: { GIT_TEST_ASSUME_DIFFERENT_OWNER: "1", GIT_CONFIG_NOSYSTEM: "1" } });
   assert.equal(r.code, 1);
   assert.match(r.err, /whether the file is ignored can't be checked/);
   assert.equal(readFileSync(join(repo, ".env"), "utf8"), "KEY=old\n");
