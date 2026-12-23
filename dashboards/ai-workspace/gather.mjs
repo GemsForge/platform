@@ -83,8 +83,10 @@ const evidence = {
   howConnects: prq('"How it connects"'),
   installPrs: prq('"install shared agent rules" in:title'),
 };
-const skills = ['verify-ui', 'refine-story', 'UI self-check', 'design-brief', 'setup-repo-board', 'gemsforge-visuals']
+const skills = ['verify-ui', 'refine-story', 'UI self-check', 'design-brief', 'setup-repo-board']
   .map(s => [s, prq(`"${s}"`)]);
+// "visuals" alone is a common word, so count it only in PRs that report skills (renamed from gemsforge-visuals, PLAT-323).
+skills.push(['visuals', prq('"Rules used" "visuals"')]);
 
 // "Rules used:" lines (platform decisions/0010, block v0.17.0+): which role, skills and agent each PR reports.
 // Format: Rules used: block vX · role <r> · skills <a, b|none> [· standards <s>] · agent <tool>

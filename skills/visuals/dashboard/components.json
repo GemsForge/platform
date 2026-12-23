@@ -1,7 +1,7 @@
 {
- "$comment": "Catalog of the GemsForge dashboard kit components (gemsforge-visuals skill, platform #156). One entry per GF helper in kit.js. Each arg has a JSON Schema; \"example\" is the argument list for a real call. Change kit.js and this file together, then run: node build-catalog.mjs. Tests fail when they differ.",
+ "$comment": "Catalog of the GemsForge dashboard kit components (visuals skill, platform #156). One entry per GF helper in kit.js. Each arg has a JSON Schema; \"example\" is the argument list for a real call. Change kit.js and this file together, then run: node build-catalog.mjs. Tests fail when they differ.",
  "version": 1,
- "kit": "skills/gemsforge-visuals/dashboard",
+ "kit": "skills/visuals/dashboard",
  "use": {
   "files": [
    "kit.css",

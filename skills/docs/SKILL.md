@@ -1,5 +1,5 @@
 ---
-name: gemsforge-docs
+name: docs
 description: Drafts any GemsForge document or non-email message from the Drive template library (TEMPLATES index, BRAND Google Doc, GemsForge_Notes_TEMPLATE) and saves new or updated templates back with an index row. Use for proposals, plans, notes, guides, PDFs and Google Docs.
 metadata:
   layer: brand
@@ -9,8 +9,8 @@ metadata:
 # GemsForge docs
 
 - **What this is:** the procedure every agent (Claude Code, Codex or another) follows to make a GemsForge document. Every document starts from the template library, never a blank page.
-- **Pair:** the owner's Claude account has the same skill, `gemsforge-docs`; change both together. This copy is tool-neutral.
-- **Style sources:** listed in `standards/style.md` (GemsForge/platform). Email goes to the `gemsforge-email` skill.
+- **Pair:** the owner's AI Workspace Kit plugin has the same skill, `ai-workspace-kit:docs`; change both together. This copy is tool-neutral.
+- **Style sources:** listed in `standards/style.md` (GemsForge/platform). Email goes to the `email` skill.
 
 ## 1. Find the template
 
@@ -63,7 +63,7 @@ metadata:
 
 - **PDF** for anything fixed (proposal, guide, invoice, handoff). Render where the brand fonts are installed, then check the embedded fonts (`pdffonts`): only the brand fonts may appear. If others appear, say the PDF still needs rendering with the right fonts; never deliver it as done.
 - **Editable** (Google Doc, Sheet or Canva) only when the owner or the client will keep editing it.
-- **Where it goes:** the client's or project's folder, never inside GemsForge Templates. Show the owner a preview. Sending it to anyone needs the owner's yes, through `gemsforge-email`.
+- **Where it goes:** the client's or project's folder, never inside GemsForge Templates. Show the owner a preview. Sending it to anyone needs the owner's yes, through `email`.
 - **Before handing over:** run `CHECKLIST.md` from the library.
 
 ## 5. Save or update a template

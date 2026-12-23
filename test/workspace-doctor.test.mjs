@@ -155,6 +155,16 @@ function pluginHome() {
   return home;
 }
 
+/** Adds the owner's gemsforge-promo upload: the one plugin that ships a platform skill (`promo`) under another name. */
+function addPromoPlugin(home) {
+  const rpm = "Library/Application Support/Claude/local-agent-mode-sessions/acct/org/rpm";
+  const manifest = JSON.parse(readFileSync(join(home, rpm, "manifest.json"), "utf8"));
+  manifest.plugins.push({ id: "plugin_c", displayName: "GemsForge promo" });
+  put(home, `${rpm}/manifest.json`, JSON.stringify(manifest));
+  put(home, `${rpm}/plugin_c/.claude-plugin/plugin.json`, JSON.stringify({ name: "gemsforge-promo" }));
+  put(home, `${rpm}/plugin_c/skills/gemsforge-promo/SKILL.md`, "---\nname: gemsforge-promo\ndescription: x\n---\n");
+}
+
 test("plugins are counted from the desktop app, settings and Codex config, by name", async () => {
   const f = await gather({ home: pluginHome() });
   assert.deepEqual(f.plugins.claude.map((p) => p.name), ["ai-workspace-kit", "anthropic-skills", "cloudflare", "rename-chat"]);
@@ -268,14 +278,14 @@ test("a loose copy beside the plugin skill it records is a duplicate, and slot 1
   sync({ home, profileName: "personal", root, dryRun: false, plugins: { claude: [], codex: [] } });
   const f = await gather({ home });
   assert.ok(f.skills.alsoInPlugin.some((d) => d.startsWith("refine-story (Claude Code: ~/.claude/skills and plugin ai-workspace-kit")));
-  assert.ok(f.skills.alsoInPlugin.some((d) => d === "gemsforge-posts (Claude Code: ~/.claude/skills and plugin ai-workspace-kit (as posts))"));
+  assert.ok(f.skills.alsoInPlugin.some((d) => d === "posts (Claude Code: ~/.claude/skills and plugin ai-workspace-kit)"));
   const slot11 = rate(f).find((r) => r.n === 11);
   assert.equal(slot11.rating, "weak");
   assert.match(slot11.found, /2 duplicate of plugin/);
   // After a pruning sync, nothing is duplicated and the skills are counted as via plugin.
   sync({ home, profileName: "personal", root, dryRun: false, prune: true });
   const after = await gather({ home });
-  assert.ok(!after.skills.alsoInPlugin.some((d) => /^(refine-story|gemsforge-posts) /.test(d)));
+  assert.ok(!after.skills.alsoInPlugin.some((d) => /^(refine-story|posts) /.test(d)));
   assert.match(rate(after).find((r) => r.n === 11).found, /2 via plugin/);
 });
 
@@ -383,15 +393,15 @@ test("slot 3: only GemsForge plugin skills count toward parity; third-party ones
 
 test("slot 3: a copy installed before its plugin record existed is matched through the platform source", async () => {
   const home = pluginHome();
-  put(home, "Library/Application Support/Claude/local-agent-mode-sessions/acct/org/rpm/plugin_a/skills/visuals/SKILL.md", "---\nname: visuals\ndescription: x\n---\n");
+  addPromoPlugin(home);
   // An older install: no metadata.plugin in the copy itself.
-  put(home, ".claude/skills/gemsforge-visuals/SKILL.md", "---\nname: gemsforge-visuals\ndescription: x\nmetadata:\n  layer: brand\n---\n");
-  put(home, ".agents/skills/gemsforge-visuals/SKILL.md", "---\nname: gemsforge-visuals\ndescription: x\nmetadata:\n  layer: brand\n---\n");
+  put(home, ".claude/skills/promo/SKILL.md", "---\nname: promo\ndescription: x\nmetadata:\n  layer: brand\n---\n");
+  put(home, ".agents/skills/promo/SKILL.md", "---\nname: promo\ndescription: x\nmetadata:\n  layer: brand\n---\n");
   const without = await gather({ home });
-  assert.ok(!without.skills.alsoInPlugin.some((d) => d.startsWith("gemsforge-visuals")), "no platform checkout: no record to go on");
+  assert.ok(!without.skills.alsoInPlugin.some((d) => d.startsWith("promo ")), "no platform checkout: no record to go on");
   const f = await gather({ home, platform: root });
-  assert.ok(f.skills.alsoInPlugin.includes("gemsforge-visuals (Claude Code: ~/.claude/skills and plugin ai-workspace-kit (as visuals))"));
-  assert.ok(!f.skills.gemsforgeOnlyClaude.includes("visuals"), "Codex has it as gemsforge-visuals");
+  assert.ok(f.skills.alsoInPlugin.includes("promo (Claude Code: ~/.claude/skills and plugin gemsforge-promo (as gemsforge-promo))"));
+  assert.ok(!f.skills.gemsforgeOnlyClaude.includes("gemsforge-promo"), "Codex has it as promo");
 });
 
 const PLUGIN_A = "Library/Application Support/Claude/local-agent-mode-sessions/acct/org/rpm/plugin_a";
@@ -460,14 +470,14 @@ test("slot 3: a skill with one synced and one hand-made copy beside a plugin get
 
 test("slot 3: local-skills' record wins over the platform's, as in workspace-sync", async () => {
   const home = pluginHome();
-  put(home, `${PLUGIN_A}/skills/posts/SKILL.md`, "---\nname: posts\ndescription: x\n---\n");
-  const mine = "---\nname: gemsforge-posts\ndescription: mine\nmetadata:\n  layer: brand\n---\n";
-  put(home, ".claude/skills/gemsforge-posts/SKILL.md", mine);
+  addPromoPlugin(home);
+  const mine = "---\nname: promo\ndescription: mine\nmetadata:\n  layer: brand\n---\n";
+  put(home, ".claude/skills/promo/SKILL.md", mine);
   const flagged = await gather({ home, platform: root });
-  assert.ok(flagged.skills.duplicates.includes("gemsforge-posts"), "the platform records gemsforge/posts");
-  put(home, ".gemsforge/local-skills/gemsforge-posts/SKILL.md", mine);
+  assert.ok(flagged.skills.duplicates.includes("promo"), "the platform records gemsforge-promo/gemsforge-promo");
+  put(home, ".gemsforge/local-skills/promo/SKILL.md", mine);
   const f = await gather({ home, platform: root });
-  assert.ok(!f.skills.duplicates.includes("gemsforge-posts"), "the owner's own skill records no plugin");
+  assert.ok(!f.skills.duplicates.includes("promo"), "the owner's own skill records no plugin");
 });
 
 test("GemsForge plugins are found by upload, marketplace, author and Codex manifest", () => {

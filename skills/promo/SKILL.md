@@ -1,5 +1,5 @@
 ---
-name: gemsforge-promo
+name: promo
 description: Make a square GemsForge-branded promo graphic that celebrates a new feature, built from real app screenshots. Use for promo post, launch graphic, announce this feature or social image requests.
 metadata:
   layer: brand
@@ -30,7 +30,7 @@ metadata:
 - **Screenshots:** reuse the story's verify-ui evidence (desktop 1280×800 and phone 390×844, light) when it exists. Otherwise run the app locally on synthetic data and capture both views.
 - **Crop:** take the new feature's title and main cards, so the numbers read at phone size. Never use a whole page.
 - **Safe shots:** never use real names, emails, tokens or account IDs. Look at each shot before using it.
-- **Logo:** use the transparent 1024px `gemsforge-logo-1024.png` (Drive › Brand Kit), or the data URI in the gemsforge-visuals skill at `dashboard/logo.datauri.txt` for small sizes. Place it straight on the green background, never on a white tile (owner request, 21 Dec 2026).
+- **Logo:** use the transparent 1024px `gemsforge-logo-1024.png` (Drive › Brand Kit), or the data URI in the visuals skill at `dashboard/logo.datauri.txt` for small sizes. Place it straight on the green background, never on a white tile (owner request, 21 Dec 2026).
 
 ## 2. Build the HTML (fixed 1080×1080 page)
 
@@ -82,4 +82,4 @@ await b.close();
 - **Drive (required):** upload the PNG and the JPG to Drive › Marketing, with "promo" in both file names. The work recap email shows new promos from that folder, and it can't read files on a computer (owner request, 22 Dec 2026, #316). **Example:** `budget-tracker-1.12-promo.jpg`.
 - **No Drive access:** say so and give the owner the files to upload.
 - **Posting:** never post it anywhere. Posting is the owner's job.
-- **Captions:** if the owner wants a caption, hand off to the gemsforge-posts skill.
+- **Captions:** if the owner wants a caption, hand off to the posts skill.
