@@ -3,7 +3,7 @@ name: design-brief
 description: Make or update a project's design brief by having the owner react to side-by-side options, then record only explicit picks as decisions. Use before the first design work in a project, or when its look, fonts, colours or layout rules change.
 metadata:
   layer: engine
-  plugin: gemsforge-ai-kit/design-brief
+  plugin: ai-workspace-kit/design-brief
 ---
 
 # Design brief by reaction
