@@ -40,6 +40,7 @@ metadata:
   - **Name:** "GemsForge" in Georgia/Gelasio bold 46px, with the product name below it in Comfortaa 21px, `#e3ede4`.
   - **Site:** gemsforge.com in Georgia, right-aligned.
 - **Headline:** Georgia/Gelasio bold 62px in white, about six words, on one line if it fits. Put one word in italic `#e3ede4`. Example: "Track investments *and* loans."
+  - **Say what it is:** someone who has never heard of the feature can tell what it is from the headline (owner correction, 22 Dec 2026, #316). **Example:** "Meet your *AI* life coach.", not "Plans that *fit* your real life."
 - **Product image:** one or two large screenshots, about 880px wide, tilted 1 to 2 degrees. Never show a real hostname.
 - **Highlight on the new feature:**
   - **Glow:** a white border with an outer `#e3ede4` glow (`box-shadow: 0 0 70px 14px #e3ede4`).
@@ -78,6 +79,7 @@ await b.close();
 
 - **Files:** save the PNG, a 1080px JPG copy (quality 90) for email and text, and the HTML source (with the screenshots beside it) in a `promo/` folder outside any repository (the Claude project's files or a scratch folder), or where the owner says, and show the owner the image.
 - **Repositories:** never commit them to a repository unless the owner asks.
-- **Drive (optional):** upload a copy to Drive › Marketing.
+- **Drive (required):** upload the PNG and the JPG to Drive › Marketing, with "promo" in both file names. The work recap email shows new promos from that folder, and it can't read files on a computer (owner request, 22 Dec 2026, #316). **Example:** `budget-tracker-1.12-promo.jpg`.
+- **No Drive access:** say so and give the owner the files to upload.
 - **Posting:** never post it anywhere. Posting is the owner's job.
 - **Captions:** if the owner wants a caption, hand off to the gemsforge-posts skill.
