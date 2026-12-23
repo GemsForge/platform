@@ -83,6 +83,26 @@ test("a dry run reports changes and writes nothing", () => {
   assert.deepEqual(readdirSync(dir), []);
 });
 
+test("a renamed skill's old folder is removed only when the installer wrote it", () => {
+  const dir = fresh();
+  const note = "<!-- Managed by GemsForge/platform v0.24.0 (skills/gemsforge-docs/SKILL.md). Edit it there, not here. -->";
+  for (const root of [".claude/skills", ".agents/skills"]) {
+    mkdirSync(join(dir, root, "gemsforge-visuals/dashboard"), { recursive: true });
+    writeFileSync(join(dir, root, "gemsforge-visuals/SKILL.md"), `---\nname: gemsforge-visuals\n---\n${note}\n`);
+    writeFileSync(join(dir, root, "gemsforge-visuals/dashboard/kit.css"), "a{}\n");
+  }
+  mkdirSync(join(dir, ".claude/skills/gemsforge-docs"), { recursive: true });
+  writeFileSync(join(dir, ".claude/skills/gemsforge-docs/SKILL.md"), "a skill this repository wrote itself\n");
+  const { changed } = apply(dir);
+  assert.ok(changed.includes(".agents/skills/gemsforge-visuals/dashboard/kit.css (removed)"));
+  for (const root of [".claude/skills", ".agents/skills"]) {
+    assert.ok(!existsSync(join(dir, root, "gemsforge-visuals")), root);
+    assert.ok(existsSync(join(dir, root, "visuals/dashboard/kit.css")), root);
+  }
+  assert.ok(existsSync(join(dir, ".claude/skills/gemsforge-docs/SKILL.md")), "the repository's own skill stays");
+  assert.deepEqual(apply(dir).changed, []);
+});
+
 test("retired role files are removed only when the installer wrote them", () => {
   const dir = fresh();
   mkdirSync(join(dir, ".github/agents"), { recursive: true });

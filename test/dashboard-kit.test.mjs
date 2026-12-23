@@ -6,7 +6,7 @@ import { test } from "node:test";
 import vm from "node:vm";
 import { apply } from "../scripts/install.mjs";
 
-const kit = "skills/gemsforge-visuals/dashboard";
+const kit = "skills/visuals/dashboard";
 const read = (p) => readFileSync(p, "utf8");
 const css = read(join(kit, "kit.css"));
 const js = read(join(kit, "kit.js"));
@@ -23,10 +23,10 @@ test("the installer copies the dashboard kit for Claude Code and Codex", () => {
   apply(dir);
   for (const root of [".claude/skills", ".agents/skills"]) {
     for (const f of ["dashboard/kit.css", "dashboard/kit.js", "dashboard/example.html", "references/dashboards.md"]) {
-      assert.ok(read(join(dir, root, "gemsforge-visuals", f)).length > 0, `${root}/${f}`);
+      assert.ok(read(join(dir, root, "visuals", f)).length > 0, `${root}/${f}`);
     }
     // The logo travels as text because the installer copies files as UTF-8.
-    assert.match(read(join(dir, root, "gemsforge-visuals/dashboard/logo.datauri.txt")).trim(), /^data:image\/png;base64,[A-Za-z0-9+/=]+$/);
+    assert.match(read(join(dir, root, "visuals/dashboard/logo.datauri.txt")).trim(), /^data:image\/png;base64,[A-Za-z0-9+/=]+$/);
   }
 });
 

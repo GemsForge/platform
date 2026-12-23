@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { apply } from "../scripts/install.mjs";
-import { PALETTE, checkDiagram, extract } from "../skills/gemsforge-visuals/scripts/check-visual.mjs";
+import { PALETTE, checkDiagram, extract } from "../skills/visuals/scripts/check-visual.mjs";
 
-const skill = "skills/gemsforge-visuals";
+const skill = "skills/visuals";
 const read = (p) => readFileSync(p, "utf8");
 const diagrams = [
   ...readdirSync(join(skill, "patterns")).map((f) => join(skill, "patterns", f)),
@@ -19,11 +19,11 @@ test("the installer gives Claude Code and Codex the visuals skill", () => {
   apply(dir);
   for (const root of [".claude/skills", ".agents/skills"]) {
     for (const f of ["SKILL.md", "theme/gemsforge-mermaid.json", "theme/init.mmd", "scripts/render.mjs", "scripts/check-visual.mjs", "templates/BrandMermaid.tsx"]) {
-      assert.ok(read(join(dir, root, "gemsforge-visuals", f)).length > 0, `${root}/${f}`);
+      assert.ok(read(join(dir, root, "visuals", f)).length > 0, `${root}/${f}`);
     }
   }
   // JSON is copied byte for byte, so it still parses.
-  JSON.parse(read(join(dir, ".agents/skills/gemsforge-visuals/theme/gemsforge-mermaid.json")));
+  JSON.parse(read(join(dir, ".agents/skills/visuals/theme/gemsforge-mermaid.json")));
 });
 
 test("init.mmd is generated from the theme JSON and every diagram starts with it", () => {

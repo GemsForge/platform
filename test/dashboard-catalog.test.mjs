@@ -1,12 +1,12 @@
-// The dashboard kit's component catalog (skills/gemsforge-visuals/dashboard/components.json) stays true to kit.js.
+// The dashboard kit's component catalog (skills/visuals/dashboard/components.json) stays true to kit.js.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import vm from "node:vm";
-import { buildCatalog } from "../skills/gemsforge-visuals/dashboard/build-catalog.mjs";
+import { buildCatalog } from "../skills/visuals/dashboard/build-catalog.mjs";
 
-const kit = "skills/gemsforge-visuals/dashboard";
+const kit = "skills/visuals/dashboard";
 const read = (f) => readFileSync(join(kit, f), "utf8");
 const catalog = JSON.parse(read("components.json"));
 const window = {};
@@ -92,5 +92,5 @@ test("the new helpers escape their text", () => {
 });
 
 test("catalog.html is what build-catalog.mjs produces", () => {
-  assert.equal(read("catalog.html"), buildCatalog(), "run: node skills/gemsforge-visuals/dashboard/build-catalog.mjs");
+  assert.equal(read("catalog.html"), buildCatalog(), "run: node skills/visuals/dashboard/build-catalog.mjs");
 });

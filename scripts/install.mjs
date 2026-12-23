@@ -13,6 +13,8 @@
  *   still carry the managed note are deleted; a file without the note is the repository's own and is kept.
  * - .claude/skills/<name>/ and .agents/skills/<name>/: the shared skills, marked as managed. Claude Code reads
  *   the first and Codex the second; both get the same files.
+ *   Folders of retired skill names (RETIRED_SKILLS) that still carry the managed note are deleted, so a renamed skill
+ *   doesn't stay under both names; a folder without the note is the repository's own and is kept.
  * - design/: the brief template and skeleton, created only when missing; never overwritten.
  * - .claude/settings.json: sets `attribution` so Claude Code adds no AI attribution, and adds the "Rules used"
  *   PostToolUse hook (decisions/0010). Other keys and other hooks are kept.
@@ -29,7 +31,7 @@
  * For skills at user level on a computer (not in a repository), use scripts/workspace-sync.mjs, which reuses these helpers.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -99,6 +101,12 @@ export const RETIRED_ROLES = [
   "steward.agent.md",
   "ux.agent.md",
 ];
+
+/**
+ * Skill folders earlier versions installed and that no longer ship under that name.
+ * Five skills dropped the company name on 22 Dec 2026 (#323): gemsforge-docs is now docs, and so on.
+ */
+export const RETIRED_SKILLS = ["gemsforge-docs", "gemsforge-email", "gemsforge-posts", "gemsforge-promo", "gemsforge-visuals"];
 
 const MANAGED_NOTE = "<!-- Managed by GemsForge/platform";
 
@@ -271,6 +279,14 @@ export function plan(target, root = platformRoot) {
     // Only delete what the installer wrote: a role file without the managed note belongs to the repository.
     if (existsSync(path) && readFileSync(path, "utf8").includes(MANAGED_NOTE)) writes.push({ path, remove: true });
   }
+  for (const name of RETIRED_SKILLS) {
+    for (const dir of SKILL_DIRS) {
+      const folder = join(target, dir, name);
+      const skill = join(folder, "SKILL.md");
+      if (!existsSync(skill) || !readFileSync(skill, "utf8").includes(MANAGED_NOTE)) continue;
+      for (const path of listFiles(folder)) writes.push({ path, remove: true });
+    }
+  }
   const createOnly = [
     [join(target, "design/DESIGN-BRIEF.md"), readFileSync(join(root, "templates/design/DESIGN-BRIEF.md"), "utf8")],
     [join(target, "design/design-prompt.md"), readFileSync(join(root, "templates/design/design-prompt.md"), "utf8")],
@@ -287,7 +303,11 @@ export function apply(target, { dryRun = false, root = platformRoot } = {}) {
   for (const { path, content, remove } of writes) {
     if (remove) {
       changed.push(`${relative(target, path)} (removed)`);
-      if (!dryRun) unlinkSync(path);
+      if (!dryRun) {
+        unlinkSync(path);
+        // Git doesn't track empty folders, but an agent tool would still list a leftover one.
+        for (let dir = dirname(path); dir !== target && readdirSync(dir).length === 0; dir = dirname(dir)) rmdirSync(dir);
+      }
       continue;
     }
     if (existsSync(path) && readFileSync(path, "utf8") === content) continue;

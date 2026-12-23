@@ -188,9 +188,9 @@ flowchart TD
 | Setup | What to do | What it unlocks |
 |---|---|---|
 | **Notion** | Add `[mcp_servers.notion]` with `url = "https://mcp.notion.com/mcp"` to `~/.codex/config.toml`, then run `codex mcp login notion` | Reading and updating Notion pages, the Doc Catalog and the page criteria |
-| **Google Drive, Docs, Sheets** | Create an OAuth client for an AI agent in a Google Cloud project, enable the Drive, Docs and Sheets MCP services, then add `drivemcp`, `docsmcp` and `sheetsmcp` (`https://<name>.googleapis.com/mcp/v1`) to `~/.codex/config.toml` with that client ID and run `codex mcp login` for each | Copying the Notes template and editing Docs and Sheets, as the `gemsforge-docs` skill expects |
+| **Google Drive, Docs, Sheets** | Create an OAuth client for an AI agent in a Google Cloud project, enable the Drive, Docs and Sheets MCP services, then add `drivemcp`, `docsmcp` and `sheetsmcp` (`https://<name>.googleapis.com/mcp/v1`) to `~/.codex/config.toml` with that client ID and run `codex mcp login` for each | Copying the Notes template and editing Docs and Sheets, as the `docs` skill expects |
 | **Skills outside a repository** | Run `node scripts/workspace-sync.mjs --profile <personal or work> --write` from a platform checkout; it fills `~/.agents/skills/` and `~/.claude/skills/` (#200) | The same skills when Codex runs in a folder that isn't a GemsForge repository |
-| **Without connectors** | Nothing to set up | The `gemsforge-docs` skill falls back to a styled `.docx` the owner uploads; Codex says it couldn't update the live document |
+| **Without connectors** | Nothing to set up | The `docs` skill falls back to a styled `.docx` the owner uploads; Codex says it couldn't update the live document |
 
 **Never in these files:** client secrets or tokens. OAuth sign-in stores them in Codex, not in `config.toml`, and none of it goes into a repository.
 

@@ -20,9 +20,9 @@
 | **Notes template** | Every plan, note, standard or reference Google Doc starts as a copy of it | [GemsForge_Notes_TEMPLATE](https://docs.google.com/document/d/1TOePI2r00BuZmKdaYnnAhp6wvPbkHpby3EQ4CLtcMUE/edit) |
 | **Page criteria** | The 11 checks a Google Doc passes before handoff | [Notion page criteria](https://app.notion.com/p/434aeadaba77813a9d08f3daf753e4b5) |
 | **Scannability standard** | Labels, paragraph length, emphasis key, flowcharts, examples | [standards/scannability.md](scannability.md) |
-| **Email master** | Every styled email: signature-greens card, signature inside the card | [Email master](https://drive.google.com/file/d/1XbtIofmg2ZhmZBMYiDNBpN7LixwlYRm7/view) and [Gmail-safe signature v2](https://drive.google.com/file/d/1HIJsbVxx1YLqQtCadHXAmmi7DOqXxQoF/view); the `gemsforge-email` skill |
-| **Email, docs and posts skills** | The step-by-step procedures for email, documents and social post drafts, for every agent | [skills/gemsforge-email](../skills/gemsforge-email/SKILL.md), [skills/gemsforge-docs](../skills/gemsforge-docs/SKILL.md) and [skills/gemsforge-posts](../skills/gemsforge-posts/SKILL.md) |
-| **Visuals skill** | Mermaid theme, diagrams, dashboard kit | [skills/gemsforge-visuals](../skills/gemsforge-visuals/SKILL.md) |
+| **Email master** | Every styled email: signature-greens card, signature inside the card | [Email master](https://drive.google.com/file/d/1XbtIofmg2ZhmZBMYiDNBpN7LixwlYRm7/view) and [Gmail-safe signature v2](https://drive.google.com/file/d/1HIJsbVxx1YLqQtCadHXAmmi7DOqXxQoF/view); the `email` skill |
+| **Email, docs and posts skills** | The step-by-step procedures for email, documents and social post drafts, for every agent | [skills/email](../skills/email/SKILL.md), [skills/docs](../skills/docs/SKILL.md) and [skills/posts](../skills/posts/SKILL.md) |
+| **Visuals skill** | Mermaid theme, diagrams, dashboard kit | [skills/visuals](../skills/visuals/SKILL.md) |
 
 ## 2. Rules by output
 
@@ -33,9 +33,9 @@
 | **Email** | Built from the email master, never free-form. Signature inside the card under the sign-off. Quick replies may be plain | Placeholders gone, signature once, links work |
 | **Markdown, PR, issue** | Scannability rules; **Decided:** and **To do:** labels replace highlights | `node scripts/check-scannability.mjs <file>` |
 | **Notion page** | Short headings, bold labels, coloured callouts, tables, Mermaid for flows | Scannability rules |
-| **Diagram or chart** | The `gemsforge-visuals` brand theme; in a Google Doc, a From / To / How table under it | `check-visual.mjs`, then look at the render |
+| **Diagram or chart** | The `visuals` brand theme; in a Google Doc, a From / To / How table under it | `check-visual.mjs`, then look at the render |
 | **Image or graphic** | Signature greens on white or `#f4f4f2`, Georgia for any text in it; real screenshots over stock, with names, emails and IDs cropped out | Look at the exported image at full size |
-| **Wireframe** | `design/wireframes.md`: ASCII layout plus Mermaid flows in the `gemsforge-visuals` theme; states, widths and focus order named (`design-brief` skill) | `check-visual.mjs` on each flow |
+| **Wireframe** | `design/wireframes.md`: ASCII layout plus Mermaid flows in the `visuals` theme; states, widths and focus order named (`design-brief` skill) | `check-visual.mjs` on each flow |
 | **Prototype or app screen** | `@gemsforge/ui` components and `@gemsforge/tokens` variables, never raw hex; the product theme maps tokens and never redefines the brand layer | `verify-ui` skill: screenshots, axe, demo video, and up to 3 UI suggestions |
 | **Dashboard** | The dashboard kit: header band, status key first, status pills with icon and word | Light and dark, desktop and phone, axe |
 | **Client final asset** | The client's brand, no GemsForge marks (BRAND, "Branding by audience") | No GemsForge logo or colours inside |

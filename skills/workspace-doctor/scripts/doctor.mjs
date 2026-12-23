@@ -130,9 +130,9 @@ export async function gather({ home = homedir(), platform } = {}) {
 
   const skills = Object.fromEntries(Object.entries(SKILL_HOMES).map(([k, d]) => [k, skillsIn(join(home, d))]));
   const names = [...new Set([...skills.claude.keys(), ...skills.codex.keys()])].sort();
-  // The plugin skill each loose skill records as its other form (`metadata.plugin`), such as gemsforge-email → gemsforge/email.
+  // The plugin skill each loose skill records as its other form (`metadata.plugin`), such as promo → gemsforge-promo/gemsforge-promo.
   // Any copy's record counts: a copy written before the record existed must not hide another copy's.
-  // The source counts too: a copy installed before the record existed (such as gemsforge-visuals → gemsforge/visuals)
+  // The source counts too: a copy installed before the record existed (such as promo → gemsforge-promo/gemsforge-promo)
   // is still matched when its source records it (#218). As in workspace-sync, local-skills wins over the platform.
   const localSource = (n) => join(home, ".gemsforge/local-skills", n, "SKILL.md");
   const platformSource = (n) => (platformOk ? join(root, "skills", n, "SKILL.md") : null);

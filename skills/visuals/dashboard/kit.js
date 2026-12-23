@@ -1,5 +1,5 @@
 /*
- * GemsForge dashboard kit helpers (gemsforge-visuals skill, platform #105).
+ * GemsForge dashboard kit helpers (visuals skill, platform #105).
  * Paste into a <script> after kit.css. Defines window.GF. Every helper returns an HTML string and escapes the text it is given,
  * so values read from GitHub, Notion or files can be passed straight in.
  */
