@@ -201,7 +201,7 @@ export async function gather({ home = homedir(), platform } = {}) {
   let sourceSkills = [];
   let pluginSkillLayers = {};
   // The plugin those skills ship in, as workspace-sync names it.
-  let pluginName = "gemsforge-ai-kit";
+  let pluginName = "ai-workspace-kit";
   if (platformOk) {
     try {
       const mod = await import(pathToFileURL(join(root, "scripts/workspace-sync.mjs")).href);
