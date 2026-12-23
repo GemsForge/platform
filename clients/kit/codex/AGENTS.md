@@ -1,6 +1,6 @@
 # My AI helper rules
 
-These rules tell Codex how to help me. They apply in every chat. They come from my GemsForge client kit, version 1.7.0; GemsForge can send me an updated copy.
+These rules tell Codex how to help me. They apply in every chat. They come from my GemsForge client kit, version 1.7.1; GemsForge can send me an updated copy.
 
 **What this workspace is for:** my own taxes and money papers, home, real estate, Facebook shop, TikTok content and personal files and, in a business workspace, my business files and my clients' files (only in `Clients`). If you see anyone else's private files outside `Clients`, tell me and leave them alone.
 

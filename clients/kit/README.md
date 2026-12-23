@@ -21,6 +21,7 @@
 **For GemsForge (building the installers):** the workflow `.github/workflows/client-kit-installers.yml` builds both on GitHub's Windows and Mac runners, installs each silently to check the workspace, rules and all the skills, and uploads them as run artifacts. Sources: `installer/windows/MyAIKit.iss` (Inno Setup 6) and `installer/mac/build-pkg.sh`. Unsigned by owner decision (16 Dec 2026, GemsForge/platform#162).
 
 - **Kit version (for GemsForge):** the file `VERSION` holds the kit's one version number. Raise it with every change to the kit and put the same number in the first lines of `codex/AGENTS.md` and in this guide's example; a test fails when they differ. The workflow builds both installers with it.
+- **Shared checklist (for GemsForge):** the two lists on the first screen of `Start-Here.html` are the shared `.gf-checklist`, copied into the page so it opens offline. To refresh the copy after a GemsForge/ui release, run `node scripts/sync-kit-checklist.mjs <@gemsforge/tokens folder>` and raise the kit version. **Example:** `node scripts/sync-kit-checklist.mjs ../ui/packages/tokens`.
 
 ## How setup works
 
@@ -74,7 +75,7 @@ flowchart LR
 | `.agents\skills` | **Your 9 job skills:** Codex picks the right one for each request. Skills you make yourself live here too, in folders that start with `my-` |
 
 - **Which kit version do I have?** Ask Codex "Which kit version do I have?" The number is in the first lines of your rules (`AGENTS.md`). Tell GemsForge that number when you ask for help.
-- **Example:** Codex answers "Your kit is version 1.7.0", the number in `.codex\AGENTS.md`.
+- **Example:** Codex answers "Your kit is version 1.7.1", the number in `.codex\AGENTS.md`.
 
 **Already had rules?** If you had your own Codex rules file, the setup keeps it as `AGENTS.md.backup-<date>` next to the new one.
 

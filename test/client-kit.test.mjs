@@ -839,7 +839,7 @@ test("the walkthrough's setup path has ten steps in order, each with its number 
     assert.equal([...s.html.matchAll(/<label><input type="checkbox" data-done="(s\d+)">/g)].map((m) => m[1]).join(), s.key, `${s.key}: one done box`);
   });
   // The first screen lists the same ten, each a button that opens its step, with a written state beside it.
-  const list = [...pageSections[0].html.matchAll(/<li><span class="num">(\d+)<\/span><div><button type="button" class="steplink" data-jump="(s\d+)">([^<]+)<\/button> <span class="lp sn" data-state="(s\d+)">To do<\/span><\/div><\/li>/g)];
+  const list = [...pageSections[0].html.matchAll(/<li class="gf-checklist__row"><span class="gf-checklist__num" aria-hidden="true">(\d+)<\/span><span class="gf-checklist__title"><button type="button" class="steplink" data-jump="(s\d+)">([^<]+)<\/button><\/span><span class="gf-status-pill gf-checklist__badge gf-st-neutral" data-state="(s\d+)">To do<\/span><\/li>/g)];
   assert.deepEqual(list.map((m) => [m[1], m[2], m[3], m[4]]), stepTitles.map((title, n) => [String(n + 1), "s" + (n + 1), title, "s" + (n + 1)]));
   // Every in-page link goes to a section that exists.
   for (const [, key] of walkthrough.matchAll(/data-jump="([^"]+)"/g)) assert.ok(sectionOf(key), `link to ${key}`);
@@ -975,9 +975,9 @@ test("no setup step asks for a password, a code or a client's details, and the p
 // PLAT-270: after the ten steps, the guide tracks three more parts: her brand, her skills and her safety checks.
 test("the walkthrough tracks the brand, skills and safety parts after setup, in the kit's own words", () => {
   // The first screen lists the parts under the setup steps, each a button to its section with a count beside it.
-  const rows = [...pageSections[0].html.matchAll(/<li><span class="num"><svg[^>]*>.*?<\/svg><\/span><div><button type="button" class="steplink" data-jump="([a-z]+)">([^<]+)<\/button> <span class="lp sn" data-count="([a-z]+)">([^<]+)<\/span><\/div><\/li>/gs)];
+  const rows = [...pageSections[0].html.matchAll(/<li class="gf-checklist__row"><span class="gf-checklist__num" aria-hidden="true"><svg[^>]*>(?:(?!<\/svg>).)*<\/svg><\/span><span class="gf-checklist__title"><button type="button" class="steplink" data-jump="([a-z]+)">([^<]+)<\/button><\/span><span class="gf-status-pill gf-checklist__badge gf-st-neutral" data-count="([a-z]+)">([^<]+)<\/span><\/li>/gs)];
   assert.deepEqual(rows.map((m) => m.slice(1)), [["brand", "Finish your brand", "brand", "0 of 7 done"], ["asks", "Try your skills", "skills", "0 of 9 tried"], ["safe", "Stay safe", "safe", "0 of 3 done"]]);
-  assert.ok(pageSections[0].html.indexOf('id="after"') > pageSections[0].html.indexOf('id="checklist"'), "after the ten setup steps");
+  assert.ok(pageSections[0].html.indexOf('id="after"') > pageSections[0].html.indexOf('id="setuplist"'), "after the ten setup steps");
   const boxesOf = (html, part) => [...html.matchAll(new RegExp(`<label><input type="checkbox" data-done="([a-z-]+)" data-part="${part}" data-title="([^"]+)"><span class="bx">.*?<\\/span>([^<]+)<span class="vh">: ([^<]+)<\\/span><\\/label>`, "gs"))].map((m) => ({ key: m[1], title: m[2], text: m[3], hidden: m[4] }));
   // Brand: the seven fields, each named as My filing system.md names it, and a box to skip the part without a Brand kit folder.
   const brand = sectionOf("brand");
@@ -1651,13 +1651,23 @@ test("the setup window's command survives apostrophes in the workspace folder an
   }
 });
 
-// PLAT-293: the ten setup rows stay as they were, inside a native details that folds once all ten are done.
+// PLAT-293, PLAT-305: the ten setup rows sit in the shared checklist, a native details that folds once all ten are done.
 test("the setup list folds to one line once all ten steps are done", () => {
   const first = pageSections[0].html;
-  const fold = first.match(/<details class="more fold" id="setupfold" data-all="no" open><summary><span id="foldtext">10 of 10 setup steps done<\/span> <span class="lp fr">Show the steps<\/span><\/summary>\s*<ol class="nums checklist" id="checklist">(.*?)<\/ol><\/details>/s);
+  const fold = first.match(/<details class="gf-checklist" id="setuplist" data-all="no" open><summary class="gf-checklist__summary"><span class="gf-checklist__count"><svg class="gf-dash-icon".*?<\/svg><span id="foldtext">10 of 10 setup steps done<\/span><\/span><span class="gf-checklist__show" id="foldshow">Hide the steps<\/span><\/summary>\s*<ol class="gf-checklist__list" aria-label="Your 10 setup steps">(.*?)<\/ol><\/details>/s);
   assert.ok(fold, "the checklist sits in the fold, open by default");
-  const rows = [...fold[1].matchAll(/<li><span class="num">(\d+)<\/span><div><button type="button" class="steplink" data-jump="s(\d+)">[^<]+<\/button> <span class="lp sn" data-state="s(\d+)">To do<\/span><\/div><\/li>/g)];
+  const rows = [...fold[1].matchAll(/<li class="gf-checklist__row"><span class="gf-checklist__num" aria-hidden="true">(\d+)<\/span>/g)];
   assert.deepEqual(rows.map((m) => m[1]), ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
-  assert.match(walkthrough, /all=d===steps\.length\?'yes':'no';if\(fd\.getAttribute\('data-all'\)!==all\)\{fd\.setAttribute\('data-all',all\);fd\.open=all==='no'\}/, "folds when all are done, unfolds when one is unticked");
-  assert.match(walkthrough, /\.checklist li>div\{display:grid;grid-template-columns:minmax\(0,1fr\) auto/, "badge beside its title");
+  assert.match(walkthrough, /all=d===steps\.length\?'yes':'no';if\(fd\.getAttribute\('data-all'\)!==all\)\{fd\.setAttribute\('data-all',all\);fd\.classList\.toggle\('gf-checklist--all-done',all==='yes'\);fd\.open=all==='no'\}/, "folds when all are done, unfolds when one is unticked");
+  assert.match(first, /<div class="gf-checklist" id="after"><ol class="gf-checklist__list"/, "the After setup list is not a details, so it never folds");
+});
+
+test("both lists use the shared checklist styles, copied into the page", () => {
+  const block = walkthrough.match(/\/\* shared checklist: start \(copied from @gemsforge\/tokens \d+\.\d+\.\d+ by scripts\/sync-kit-checklist\.mjs; don't edit here\) \*\/\n(.*?)\/\* shared checklist: end \*\//s);
+  assert.ok(block, "the copied block names its source and version");
+  assert.match(block[1], /\.gf-checklist__row\{display:grid;grid-template-columns:auto minmax\(0,1fr\) auto/, "badge beside its title");
+  const used = new Set([...walkthrough.matchAll(/class="([^"]*\bgf-[^"]*)"/g)].flatMap((m) => m[1].split(" ")).filter((c) => c.startsWith("gf-")));
+  for (const c of used) assert.ok(block[1].includes(`.${c}`), `.${c} is styled`);
+  assert.doesNotMatch(walkthrough, /\.checklist\b|setupfold|class="nums checklist"|details\.fold/, "the hand-built list is gone");
+  assert.doesNotMatch(walkthrough, /@import|url\(['"]?https?:|<link\b|<script src=/, "nothing is fetched: the page works offline");
 });
