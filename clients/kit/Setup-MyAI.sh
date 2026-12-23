@@ -511,9 +511,43 @@ copy_kit_file "$KIT_DIR/$SETUP_GUIDE" "$WORKSPACE/$SETUP_GUIDE"
 # The filing map Codex reads before it files anything. Kit-owned too.
 FILING_MAP="My filing system.md"
 copy_kit_file "$KIT_DIR/$FILING_MAP" "$WORKSPACE/$FILING_MAP"
-show_done "Codex has your rules."
+# Your guard and boundary (PLAT-246): the guard runs before each step Codex
+# takes and stops deletes, sends and client files you didn't name; the
+# boundary keeps Codex's commands inside your workspace. The guard is kit-owned:
+# a newer kit replaces it and keeps the old copy as a backup. The hooks file and
+# Codex's settings keep everything of yours; only the kit's own parts change.
+GUARD_DIR="$HOME_DIR/.codex/my-ai-kit"
+copy_kit_file "$KIT_DIR/guard/guard.js" "$GUARD_DIR/guard.js"
+GUARD_SUM="$(/usr/bin/shasum -a 256 "$GUARD_DIR/guard.js" | /usr/bin/cut -c1-64)"
+# A path in single quotes for the hook command, whatever it holds.
+shell_quote() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+GP="$(shell_quote "$GUARD_DIR/guard.js")"
+GD="$(shell_quote "$GUARD_DIR")"
+# The hook checks the guard's fingerprint first: a guard that was changed or is
+# missing stops every step until the setup runs again.
+CHANGED='{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Stopped by your guard: its file was changed or is missing, so it stopped this step to be safe. Run your setup again."}}'
+GUARD_RUN="h=\$(/usr/bin/shasum -a 256 $GP 2>/dev/null | /usr/bin/cut -c1-64); if [ \"\$h\" = $GUARD_SUM ]; then exec /usr/bin/osascript -l JavaScript $GP"
+PRE_HOOK="$GUARD_RUN pretool $GD; else /bin/cat >/dev/null; printf '%s\\n' '$CHANGED'; fi"
+PROMPT_HOOK="$GUARD_RUN prompt $GD; else /bin/cat >/dev/null; fi"
+SETTINGS="$KIT_ROOT/setup/kit-settings.js"
+NEW_HOOKS="$(mktemp "${TMPDIR:-/tmp}/my-ai-kit-hooks.XXXXXX")" || fail "Couldn't make a temporary file."
+result="$(/usr/bin/osascript -l JavaScript "$SETTINGS" hooks "$HOME_DIR/.codex/hooks.json" "$NEW_HOOKS" "$PRE_HOOK" "$PROMPT_HOOK" 2>&1)"
+if [ "$result" = "ok" ]; then
+  copy_kit_file "$NEW_HOOKS" "$HOME_DIR/.codex/hooks.json"
+else
+  note "Left your hooks file alone ($HOME_DIR/.codex/hooks.json): ${result#left alone: }. Your guard is not on; ask GemsForge."
+fi
+NEW_CONFIG="$(mktemp "${TMPDIR:-/tmp}/my-ai-kit-config.XXXXXX")" || fail "Couldn't make a temporary file."
+result="$(/usr/bin/osascript -l JavaScript "$SETTINGS" profile "$HOME_DIR/.codex/config.toml" "$NEW_CONFIG" "$WORKSPACE" 2>&1)"
+if [ "$result" = "ok" ]; then
+  copy_kit_file "$NEW_CONFIG" "$HOME_DIR/.codex/config.toml"
+else
+  note "Left your Codex settings alone ($HOME_DIR/.codex/config.toml): ${result#left alone: }. Your boundary is not on; ask GemsForge."
+fi
+show_done "Codex has your rules, your guard and your boundary."
 echo "  In every chat it will use plain words, ask before it changes or sends anything,"
-echo "  and keep your private things private."
+echo "  and keep your private things private. Your guard stops deletes, sends and"
+echo "  clients' files you didn't name, and your boundary keeps it in your workspace."
 
 # Step 4: skills. Only the kit's own skill folders are copied, file by file.
 # A skill you made yourself lives in the same place in a folder that starts with
@@ -566,10 +600,11 @@ show_step 6 "Try it"
 echo "1. Open the ChatGPT app and choose Codex."
 echo "2. Open your workspace folder itself as the project, not the folder above it: $WORKSPACE"
 echo "3. Under the message box, choose 'Ask for approval' so Codex checks with you before it changes anything."
-echo "4. Send your first message: \"Check my setup\". Codex only looks and tells you what it found."
-echo "5. Then try one of these:"
+echo "4. Turn on your guard: choose 'Review hooks' under the message box (or Settings, then Hooks) and trust the two My AI Kit guard hooks."
+echo "5. Send your first message: \"Check my setup\". Codex only looks and tells you what it found."
+echo "6. Then try one of these:"
 echo '   - "Help me make a checklist of my tax documents for this year."'
-echo '   - "Look at my Downloads folder and suggest a folder plan. Do not move anything yet."'
+echo '   - "Look at my To sort folder and suggest a folder plan. Do not move anything yet."'
 echo '   - "Write a Facebook Marketplace listing for a wooden side table."'
 echo '   - "Give me 3 TikTok video ideas for this week."'
 echo '   - "Help me set up two-step login on my email, one step at a time."'
@@ -585,7 +620,7 @@ echo "  All done! You can run this setup again any time; it only updates what ch
 if [ "$NO_PAUSE" -eq 0 ]; then
   choice="$(dialog "All done! Your AI helper is set up.
 
-Next: open the ChatGPT app, choose Codex, and open your workspace folder itself as the project. Under the message box, choose 'Ask for approval'. Then send your first message: 'Check my setup'." "Close
+Next: open the ChatGPT app, choose Codex, and open your workspace folder itself as the project. Under the message box, choose 'Ask for approval', then choose 'Review hooks' and trust your guard. Then send your first message: 'Check my setup'." "Close
 Open ChatGPT
 Open my workspace" "Open my workspace")"
   case "$choice" in

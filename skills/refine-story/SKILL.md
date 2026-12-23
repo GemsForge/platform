@@ -3,7 +3,7 @@ name: refine-story
 description: Turn the owner's short GitHub story (Story, Outcome, optional criteria and notes) into a full Plan section before any work starts. Use when picking up a story that has no "## Plan" section, or when asked to refine, plan or groom a story.
 metadata:
   layer: engine
-  plugin: gemsforge/refine-story
+  plugin: gemsforge-ai-kit/refine-story
 ---
 
 # Refine a story

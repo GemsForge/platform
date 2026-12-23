@@ -190,7 +190,7 @@ try {
             <Border Style="{StaticResource Card}">
               <StackPanel>
                 <TextBlock Text="Your next steps" FontWeight="Bold" Margin="0,0,0,6"/>
-                <TextBlock TextWrapping="Wrap" LineHeight="24">1.  Open the ChatGPT app and choose <Bold>Codex</Bold>.<LineBreak/>2.  Open your workspace folder itself as the project, not the folder above it.<LineBreak/>3.  Under the message box, choose <Bold>Ask for approval</Bold>.<LineBreak/>4.  Send your first message: <Bold>Check my setup</Bold>.<LineBreak/>5.  Then ask in plain words, for example: “Help me make a checklist of my tax documents for this year.”</TextBlock>
+                <TextBlock TextWrapping="Wrap" LineHeight="24">1.  Open the ChatGPT app and choose <Bold>Codex</Bold>.<LineBreak/>2.  Open your workspace folder itself as the project, not the folder above it.<LineBreak/>3.  Under the message box, choose <Bold>Ask for approval</Bold>.<LineBreak/>4.  Turn on your guard: choose <Bold>Review hooks</Bold> (or Settings, then Hooks) and trust the two My AI Kit guard hooks.<LineBreak/>5.  Send your first message: <Bold>Check my setup</Bold>.<LineBreak/>6.  Then ask in plain words, for example: “Help me make a checklist of my tax documents for this year.”</TextBlock>
                 <TextBlock x:Name="WorkspaceText" TextWrapping="Wrap" Foreground="#5F6B66" Margin="0,10,0,0"/>
               </StackPanel>
             </Border>

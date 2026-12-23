@@ -1,11 +1,11 @@
 # Budget tracker schema
 
-- **Status:** Draft, 20 Dec 2026 ([PLAT-250](https://github.com/GemsForge/platform/issues/250), [PLAT-275](https://github.com/GemsForge/platform/issues/275)). Waiting for the owner's approval.
+- **Status:** Approved by the owner, 21 Dec 2026 ([PLAT-287](https://github.com/GemsForge/platform/issues/287)). Drafted in [PLAT-250](https://github.com/GemsForge/platform/issues/250) and [PLAT-275](https://github.com/GemsForge/platform/issues/275).
 - **Kind:** data model. It uses the data-model layout described in the [schema dictionary](README.md), section 1.
 - **Triggers:** "budget tracker", "budget tracker schema", "finance schema", "map my finance folders", any new tracker or finance feature in a GemsForge product.
 - **Purpose:** which fields a GemsForge budget tracker holds, what each one means, and how they link, so the next tracker or finance feature starts from the same model.
 
-**The short answer:** six areas (Dashboard, Accounts, Services, Budget, Transactions, Settings), a hidden Calc tab, and two proposed: Investments and Federal Loans. Accounts carries credit, rate, loan and rewards fields; every field has a key, type, unit and kind. Folders, priorities and source links sit apart from the core fields; every change is dated.
+**The short answer:** eight areas (Dashboard, Accounts, Investments, Federal Loans, Services, Budget, Transactions, Settings) and a hidden Calc tab; Investments and Federal Loans came in tracker 1.10.0. Accounts carries balances, plus credit, rate, loan and rewards fields that only the owner's copy has; every field has a key, type, unit and kind. Folders, priorities and source links sit apart from the core fields; every change is dated.
 
 ## 1. Sources
 
@@ -13,13 +13,13 @@
 
 | Source | What it gave | Checked | Status |
 |---|---|---|---|
-| **Build scripts** | Headers, dropdown lists and formulas | 20 Dec 2026, in part | v1.9.1 is in Git in the private GemsForge-LLC/apps-script repository (`budget-tracker/src`). Read for the link columns and account types only; other fields still count as workbook-only until a full check |
-| **Owner's answers** | Investments and Federal Loans fields | 20 Dec 2026 | Proposed in chat ([PLAT-275](https://github.com/GemsForge/platform/issues/275)); not built in the tracker yet |
+| **Build scripts** | Headers, dropdown lists and formulas | 21 Dec 2026, in full ([PLAT-290](https://github.com/GemsForge/platform/issues/290)) | Tracker 1.10.0, tag `v1.10.0` in the private GemsForge-LLC/apps-script repository (`budget-tracker/src`). Every field below was traced to a column, formula or constant there, or marked as the owner's copy only |
+| **Owner's answers** | Investments and Federal Loans fields | 20 Dec 2026 | Proposed in chat ([PLAT-275](https://github.com/GemsForge/platform/issues/275)); built in tracker 1.10.0 |
 | **Owner's tracker copy** | Column headers on every tab | 20 Dec 2026 | Headers only; no values recorded |
 | **Tracker template** | Tab names and order | 20 Dec 2026 | Matches the areas below, with Calc hidden |
 | **Finance folders** | Top-level folder layout | 20 Dec 2026 | Observed layout in section 6; proposed folders not created |
 
-- **Kind is inferred:** whether a field is input or calculated, and the formulas in Notes, are read from headers and layout, not from the formulas themselves. Confirm both when the build scripts are read.
+- **Kind is read from the scripts:** Input, Calculated and the formulas in Notes come from the build scripts. Fields marked *owner's copy only* aren't in the scripts; their kind is read from the owner's headers.
 - **Required is proposed:** the Req column is the smallest set a new tracker needs. The workbook itself does not enforce it.
 
 ## 2. Areas
@@ -44,19 +44,19 @@ flowchart TB
   classDef muted fill:#ffffff,stroke:#5f6b66,color:#5f6b66
 ```
 
-**Caption:** six areas, a hidden Calc tab and two proposed areas; rewards and source links hang off Accounts.
+**Caption:** eight areas and a hidden Calc tab; rewards and source links hang off Accounts.
 
 | Area | Holds | Row is |
 |---|---|---|
 | **Dashboard** | The viewing month and its totals | A view; no rows of its own |
-| **Accounts** | Bank, investment, card and loan accounts with their terms | One account |
+| **Accounts** | Bank, investment, card and loan accounts; the owner's copy adds their terms and rewards | One account |
 | **Services** | Recurring bills and subscriptions | One service or bill |
 | **Budget** | Monthly targets against logged spending | One category |
 | **Transactions** | Dated income, expenses and transfers | One entry |
 | **Settings** | Preferences and the dropdown lists | One setting or list item |
 | **Calc** | Hidden summary ranges for charts | Not part of the reusable model |
-| **Investments** (proposed) | Totals by type, the investment accounts, holdings and monthly history | A view, plus one row per holding and one per account per month |
-| **Federal Loans** (proposed) | Federal student loans, as StudentAid.gov lists them | One loan |
+| **Investments** | Totals by type, the investment accounts, holdings and monthly history | A view, plus one row per holding and one per account per month |
+| **Federal Loans** | Federal student loans, as StudentAid.gov lists them | One loan |
 
 ## 3. Field tables
 
@@ -68,13 +68,17 @@ flowchart TB
 
 | Field | Key | Type | Unit | Kind | Req | Notes |
 |---|---|---|---|---|---|---|
-| **View month** | `view_month` | month | | Input | Yes | Picks the month every total uses |
+| **View month** | `view_month` | month | | Input | Yes | Picks the month or billing cycle every total uses; offers only cycles with transactions, and Bills mode locks it to the current one |
 | **Cash on hand** | `cash_on_hand` | money | currency | Calculated | | Sum of cash accounts |
 | **Invested** | `invested` | money | currency | Calculated | | Sum of investment accounts |
-| **Debt and taxes** | `debt_and_taxes` | money | currency | Calculated | | Revolving credit plus loans |
-| **Fixed bills** | `fixed_bills` | money | currency | Calculated | | Monthly equivalent of active services |
-| **Logged income** | `logged_income` | money | currency | Calculated | | Income entries in the month |
-| **Logged spending** | `logged_spending` | money | currency | Calculated | | From the spending source setting |
+| **Debt and taxes** | `debt_and_taxes` | money | currency | Calculated | | Every Liability balance: cards, loans and tax owed |
+| **Fixed bills** | `fixed_bills` | money | currency | Calculated | | Monthly equivalents of services that aren't Paused or Closed |
+| **Logged income** | `logged_income` | money | currency | Calculated | | Transactions mode: income logged in the viewing month. Bills mode: Planned income, the Budget's income targets |
+| **Logged spending** | `logged_spending` | money | currency | Calculated | | Transactions mode: spending logged in the viewing month. Bills mode: Monthly commitments from Services |
+| **Net worth** | `net_worth` | money | currency | Calculated | | Sum of Accounts' signed balances |
+| **Left to spend** | `left_to_spend` | money | currency | Calculated | | The expense budget − spending, with a bar |
+| **Cash flow in, out** | `cash_in`, `cash_out` | money | currency | Calculated | | Logged in Transactions mode, projected in Bills mode |
+| **Oldest balance** | `oldest_balance_on` | date | | Calculated | | The oldest As of on Accounts |
 | **Upcoming bills** | `upcoming_bills` | list | | Calculated | | Services due inside the upcoming bills window |
 
 ### 3.2 Accounts: identity and balance
@@ -83,23 +87,23 @@ flowchart TB
 
 | Field | Key | Type | Unit | Kind | Req | Notes |
 |---|---|---|---|---|---|---|
-| **Account nickname** | `account_name` | text | | Input | Yes | Other tabs link by this name; a product should add a stable `account_id` |
+| **Account nickname** | `account_name` | text | | Input | Yes | Unique (duplicates turn red); other tabs link by this name; a product should add a stable `account_id` |
 | **Institution** | `institution` | text | | Input | | |
-| **Type** | `account_type` | enum | | Input | Yes | From the account classifications list |
-| **Class** | `account_class` | enum | | Input | | Asset or liability grouping |
-| **Group** | `account_group` | enum | | Input | | Dashboard bucket: cash, invested, revolving, loan |
+| **Type** | `account_type` | enum | | Input | Yes | From the account types list; strict |
+| **Class** | `account_class` | enum | | Calculated | | Asset or Liability, looked up from Type; Asset when the type isn't listed |
+| **Group** | `account_group` | enum | | Calculated | | Looked up from Type: Cash, Investments, Retirement, Debt or Tax; Other when the type isn't listed. The Dashboard tiles sum by it |
 | **Last 4** | `last4` | text | | Input | | Never more than 4 digits |
 | **Website** | `website` | url | | Reference | | Folded away in v1.9.1; the logo uses it only when Bank link is blank |
 | **Bank link** (was Login link) | `login_url` | url | | Reference | | Opens the institution's page and supplies the logo. A link only, never a password |
-| **Logo, logo URL, logo override URL** | `logo`, `logo_url`, `logo_override_url` | image, url | | Calculated, Input | | The override wins when set |
+| **Logo, logo URL, logo override URL** | `logo`, `logo_url`, `logo_override_url` | image, url | | Calculated, Input | | The override wins, then Bank link, then Website |
 | **Balance** | `balance` | money | currency | Input | Yes | As the institution shows it |
-| **As of** | `balance_as_of` | date | | Input | Yes | Drives the balance freshness check |
-| **Signed balance** | `signed_balance` | money | currency | Calculated | | Negative for liabilities |
+| **As of** | `balance_as_of` | date | | Input | Yes | Flagged amber when older than the balance stale days |
+| **Signed balance** | `signed_balance` | money | currency | Calculated | | Negative for liabilities; Net worth sums it |
 | **Notes** | `notes` | text | | Input | | |
 
 ### 3.3 Accounts: credit, rates and statement
 
-**Credit, rate and statement fields** (source tab: Accounts; card and line-of-credit rows)
+**Credit, rate and statement fields** (source tab: Accounts; card and line-of-credit rows). **Built by the scripts:** APR and Statement interest only, on Liability rows. The other fields are *owner's copy only*: columns the owner's copy adds by hand, not in the template.
 
 | Field | Key | Type | Unit | Kind | Req | Notes |
 |---|---|---|---|---|---|---|
@@ -107,7 +111,7 @@ flowchart TB
 | **Utilization** | `utilization` | percent | % | Calculated | | Balance ÷ credit limit |
 | **Available credit** | `available_credit` | money | currency | Calculated | | Credit limit − balance |
 | **Cash advance limit** | `cash_advance_limit` | money | currency | Input | | |
-| **APR** | `apr` | percent | % per year | Input | | The headline rate |
+| **APR** | `apr` | percent | % per year | Input | | The headline rate; built (column P), accepted only on Liability rows |
 | **Purchase APR (applied)** | `apr_purchase` | percent | % per year | Input | | The rate charged on purchases now |
 | **Other purchase APR** | `apr_purchase_other` | percent | % per year | Input | | |
 | **Balance transfer APR (lower), other transfer APR** | `apr_transfer`, `apr_transfer_other` | percent | % per year | Input | | |
@@ -118,18 +122,18 @@ flowchart TB
 | **Rate breakdown** | `rate_breakdown` | text | | Reference | | Link or note for the statement's rate table |
 | **Statement balance, statement closing, next statement** | `statement_balance`, `statement_closing`, `next_statement` | money, date, date | currency | Input | | |
 | **Payment amount, payment due** | `payment_amount`, `payment_due` | money, date | currency | Input | Yes for cards | Minimum or planned payment |
-| **Statement interest** | `statement_interest` | money | currency | Input | | |
+| **Statement interest** | `statement_interest` | money | currency | Input | | Built (column Q). A reference amount; actual interest is logged as a payment entry |
 | **Autopay** | `autopay` | boolean | | Input | | |
 | **Annual, late, cash advance and transfer fees** | `fee_annual`, `fee_late`, `fee_cash_advance`, `fee_transfer` | money or percent | currency or % | Input | | Record the form the terms use |
 
 ### 3.4 Accounts: loans and payment history
 
-**Loan and payment history fields** (source tab: Accounts; loan rows)
+**Loan and payment history fields** (source tab: Accounts; loan rows). **Built by the scripts:** Starting debt balance only. The other fields are *owner's copy only*; the template keeps a loan's rate in APR.
 
 | Field | Key | Type | Unit | Kind | Req | Notes |
 |---|---|---|---|---|---|---|
 | **Interest rate** | `interest_rate` | percent | % per year | Input | Yes for loans | Kept apart from APR, which can include fees |
-| **Starting debt balance, original loan amount** | `starting_balance`, `original_amount` | money | currency | Input | | |
+| **Starting debt balance, original loan amount** | `starting_balance`, `original_amount` | money | currency | Input | | Starting debt balance is built (column R): the amount owed when payoff tracking began, kept fixed |
 | **Loan opened, maturity** | `opened_on`, `maturity_on` | date | | Input | | |
 | **Original term, current term** | `term_original_months`, `term_current_months` | count | months | Input | | |
 | **Remaining months** | `remaining_months` | count | months | Calculated | | |
@@ -137,11 +141,11 @@ flowchart TB
 | **14-day payoff, 14-day payoff date** | `payoff_14d_amount`, `payoff_14d_on` | money, date | currency | Input | | |
 | **Last payment, last payment date** | `last_payment_amount`, `last_payment_on` | money, date | currency | Input | | |
 | **Payments made** | `payments_made` | count | payments | Input | | |
-| **Interest YTD, daily interest, accrued interest** | `interest_ytd`, `interest_daily`, `interest_accrued` | money | currency | Input or Calculated | | Confirm which with the scripts |
+| **Interest YTD, daily interest, accrued interest** | `interest_ytd`, `interest_daily`, `interest_accrued` | money | currency | Input | | Owner's copy only, so no formula is known. Federal loans keep accrued interest per loan (3.12) |
 
 ### 3.5 Accounts: rewards and verification
 
-**Rewards and verification fields** (source tab: Accounts). In the workbook these are columns on the account row; a product should store one row per program, linked to its account.
+**Rewards and verification fields** (source tab: Accounts). *Owner's copy only:* the scripts build none of these. In the owner's copy they are columns on the account row; a product should store one row per program, linked to its account.
 
 | Field | Key | Type | Unit | Kind | Req | Notes |
 |---|---|---|---|---|---|---|
@@ -163,20 +167,20 @@ flowchart TB
 | Field | Key | Type | Unit | Kind | Req | Notes |
 |---|---|---|---|---|---|---|
 | **Service** | `service_name` | text | | Input | Yes | Transactions link by this name |
-| **Category** | `category` | ref | | Input | Yes | A Budget category |
+| **Category** | `category` | ref | | Input | Yes | A Budget category; strict |
 | **Amount** | `amount` | money | currency | Input | Yes | Per occurrence |
-| **Due day** | `due_day` | day of month | 1 to 31 | Input | Yes | |
-| **Occurrence** | `frequency` | enum | | Input | Yes | From the billing frequencies list |
-| **Status** | `status` | enum | | Input | | From the service statuses list |
-| **Pay from** | `pay_from` | ref | | Input | | An account name |
-| **Since date** | `since_on` | date | | Input | | |
+| **Due day** | `due_day` | day of month | 1 to 31 | Input | Yes | Used by Monthly bills; capped at the month's last day |
+| **Occurrence** | `frequency` | enum | | Input | Yes | From the billing frequencies list; strict |
+| **Status** | `status` | enum | | Input | | From the service statuses list; Closed rows are struck through and Expiring is amber |
+| **Pay from** | `pay_from` | ref | | Input | | An account nickname; the dropdown allows other text |
+| **Since date** | `since_on` | date | | Input | | Start date; weekly, quarterly and annual bills count forward from it |
 | **Website, pay link** (was login link) | `website`, `login_url` | url | | Reference | | Pay link opens the payment page and supplies the logo. Links only |
 | **Associated address** | `address_label` | enum | | Input | | A label from the address labels list, never the address |
 | **Logo, logo URL, logo override URL** | `logo`, `logo_url`, `logo_override_url` | image, url | | Calculated, Input | | |
 | **Notes** | `notes` | text | | Input | | |
-| **Monthly equivalent** | `monthly_equivalent` | money | currency per month | Calculated | | Amount scaled by frequency |
-| **Next due, days left** | `next_due_on`, `days_left` | date, count | days | Calculated | | |
-| **Mark paid, last paid, payment** | `mark_paid`, `last_paid_on`, `payment_status` | action, date, enum | | Input, Calculated | | Mark paid records the payment |
+| **Monthly equivalent** | `monthly_equivalent` | money | currency per month | Calculated | | Amount × the frequency's monthly factor (Weekly 52 ÷ 12, One-time 0) |
+| **Next due, days left** | `next_due_on`, `days_left` | date, count | days | Calculated | | Blank for Closed services. Days left is red at 3 or fewer, amber at 7 or fewer |
+| **Mark paid, last paid, payment** | `mark_paid`, `last_paid_on`, `payment_status` | action, date, enum | | Input, Calculated | | Ticking Mark paid stamps today in Last paid and clears itself next cycle. Payment is ✓ Paid, Due (within 7 days), Overdue or Current; blank when Paused or Closed |
 
 ### 3.7 Budget
 
@@ -184,13 +188,13 @@ flowchart TB
 
 | Field | Key | Type | Unit | Kind | Req | Notes |
 |---|---|---|---|---|---|---|
-| **Category** | `category` | text | | Input | Yes | Unique; the key other tabs use |
-| **Kind** | `kind` | enum | | Input | Yes | Expense, Income or Transfer |
+| **Category** | `category` | text | | Input | Yes | Unique; the key other tabs use. The template's names start with an emoji, such as 🏠 Home |
+| **Kind** | `kind` | enum | | Input | Yes | Expense, Income or Transfer; strict |
 | **Monthly budget** | `monthly_target` | money | currency per month | Input | Yes | |
-| **Logged (month)** | `logged` | money | currency | Calculated | | From the spending source |
-| **Left/over** | `remaining` | money | currency | Calculated | | Target − logged |
-| **% used** | `percent_used` | percent | % | Calculated | | Logged ÷ target |
-| **Progress** | `progress` | bar | | Calculated | | Display of % used |
+| **Logged (month)** | `logged` | money | currency | Calculated | | Transactions mode: logged in the viewing month. Bills mode, headed Planned / committed: expense bills' monthly equivalents and the income target |
+| **Left/over** | `remaining` | money | currency | Calculated | | Target − logged for expenses, logged − target for income; blank for Transfer |
+| **% used** | `percent_used` | percent | % | Calculated | | Logged ÷ target; blank for Transfer or a zero target. Expenses turn amber at 75%, red at 85% |
+| **Progress** | `progress` | bar | | Calculated | | Ten blocks showing % used |
 
 ### 3.8 Transactions
 
@@ -200,12 +204,12 @@ flowchart TB
 |---|---|---|---|---|---|---|
 | **Date** | `date` | date | | Input | Yes | |
 | **Description** | `description` | text | | Input | Yes | |
-| **Category** | `category` | ref | | Input | Yes | A Budget category |
-| **Account** | `account_name` | ref | | Input | Yes | An account name |
-| **Amount** | `amount` | money | currency | Input | Yes | Sign convention: confirm with the scripts |
-| **Service (optional)** | `service_name` | ref | | Input | | Links a bill payment to its service |
+| **Category** | `category` | ref | | Input | Yes | A Budget category; strict |
+| **Account** | `account_name` | ref | | Input | Yes | An account nickname; strict |
+| **Amount** | `amount` | money | currency | Input | Yes | Positive. Only a refund is negative, in the original expense category |
+| **Service (optional)** | `service_name` | ref | | Input | | Links a bill payment to its service; the dropdown allows other text |
 | **Notes** | `notes` | text | | Input | | |
-| **Kind** | `kind` | enum | | Calculated | | Taken from the category's kind (assumed) |
+| **Kind** | `kind` | enum | | Calculated | | The category's kind on Budget; Expense when the category isn't found |
 
 ### 3.9 Settings
 
@@ -213,17 +217,17 @@ flowchart TB
 
 | Field | Key | Type | Unit | Kind | Req | Notes |
 |---|---|---|---|---|---|---|
-| **Owner name** | `owner_name` | text | | Input | | Shown on the Dashboard |
-| **Upcoming bills window** | `upcoming_window_days` | count | days | Input | Yes | |
-| **Balance stale days** | `balance_stale_days` | count | days | Input | Yes | Flags balances older than this |
-| **Spending source** | `spending_source` | enum | | Input | Yes | Which tab the Budget counts |
-| **Palette, appearance** | `palette`, `appearance` | enum | | Input | | Display only |
-| **Billing cycle start day** | `cycle_start_day` | day of month | 1 to 31 | Input | | |
+| **Owner name** | `owner_name` | text | | Input | | Settings B5; shown on the Dashboard as "<name>'s budget" |
+| **Upcoming bills window** | `upcoming_window_days` | count | days | Input | Yes | Settings B6; 30 by default |
+| **Balance stale days** | `balance_stale_days` | count | days | Input | Yes | Settings B7; 30 by default. Flags As of dates older than this |
+| **Spending source** | `spending_source` | enum | | Input | Yes | Settings B8: Bills (Services tab) or Transactions. Changes the Budget and Dashboard spending figures |
+| **Palette, appearance** | `palette`, `appearance` | enum | | Input | | Settings B9 and B10. Palettes: Gems, GemsForge; appearance: 🔆 light or 🌙 dark. Display only |
+| **Billing cycle start day** | `cycle_start_day` | day of month | 1 to 31 | Input | | Settings B11; 1 means calendar months |
 | **Dropdown lists** | `lists.*` | list | | Input | | See section 4 |
 
-### 3.10 Investments (proposed)
+### 3.10 Investments
 
-**Investments view fields** (proposed tab: Investments). Everything here is calculated: balances are typed on Accounts, holdings and history below.
+**Investments view fields** (tab: Investments). Everything here is calculated: balances are typed on Accounts, holdings and history below.
 
 | Field | Key | Type | Unit | Kind | Req | Notes |
 |---|---|---|---|---|---|---|
@@ -234,9 +238,9 @@ flowchart TB
 | **Total by type** | `total_by_type` | money | currency | Calculated | Yes | One per type: Brokerage, Retirement (IRA / 401k), HSA |
 | **Investment accounts** | `investment_accounts` | list | | Calculated | Yes | Accounts rows of those types: institution, account name, type, balance, as of |
 
-### 3.11 Investment holdings and history (proposed)
+### 3.11 Investment holdings and history
 
-**Holding fields** (proposed tab: Investments; one row per fund or stock in an account)
+**Holding fields** (tab: Investments; one row per fund or stock in an account)
 
 | Field | Key | Type | Unit | Kind | Req | Notes |
 |---|---|---|---|---|---|---|
@@ -250,7 +254,7 @@ flowchart TB
 | **Gain** | `unrealized_gain` | money | currency | Calculated | | Value − cost basis, when cost basis is set |
 | **Allocation** | `allocation_pct` | percent | % | Calculated | | Value ÷ all holdings |
 
-**History fields** (proposed tab: Investments; one row per investment account per month). The monthly change and contributions can't be calculated without this record.
+**History fields** (tab: Investments; one row per investment account per month). The monthly change and contributions can't be calculated without this record.
 
 | Field | Key | Type | Unit | Kind | Req | Notes |
 |---|---|---|---|---|---|---|
@@ -264,9 +268,9 @@ flowchart TB
 - **Holdings check:** an account's holdings should add up to its balance. Show the gap as unlisted cash rather than hiding it.
 - **Contributions:** typed here, not taken from Transactions, because an employer match never passes through a bank account.
 
-### 3.12 Federal loans (proposed)
+### 3.12 Federal loans
 
-**Federal loan fields** (proposed tab: Federal Loans; one row per loan, as StudentAid.gov lists them)
+**Federal loan fields** (tab: Federal Loans; one row per loan, as StudentAid.gov lists them)
 
 | Field | Key | Type | Unit | Kind | Req | Notes |
 |---|---|---|---|---|---|---|
@@ -300,28 +304,32 @@ flowchart TB
 | **Services** | Accounts | `pay_from` | Optional |
 | **Rewards** | Accounts | `account_name` | One program per account in the workbook |
 | **Optional references** | Any row | `record_key` | Optional |
-| **Investment holdings** | Accounts | `account_name` | Must be a Brokerage, Retirement or HSA account |
+| **Investment holdings** | Accounts | `account_name` | Should be a Brokerage, Retirement or HSA account; the dropdown accepts any nickname |
 | **Investment history** | Accounts | `account_name`, `month` | One row per account per month |
-| **Federal loans** | Accounts | `account_name` | The servicer's Student Loan row; its balance is the sum of its loans |
+| **Federal loans** | Accounts | `account_name` | The servicer's Student Loan row; Copy loan totals writes the loans' sum to its Balance and As of |
 
-**Allowed values table.** Lists marked *values not read* come from Settings and are checked when the scripts are read.
+**Allowed values table.** Lists read from the build scripts are the template's defaults; the owner can extend the Settings lists.
 
 | List | Values | Status |
 |---|---|---|
-| **Budget kind** | Expense, Income, Transfer | Observed |
-| **Expense categories** | Home, Utilities, Groceries, Dining, Auto, Medical, Finance, Subscription, Leisure, Giving, Health & Wellness, Shopping, Household, Personal Care, Business | Observed |
-| **Income categories** | Paycheck, Side Income, Other income | Observed |
-| **Transfer categories** | Transfer | Observed |
-| **Rate types** | Purchase, balance transfer, cash advance, penalty, promotional | Observed in the headers |
-| **Spending source** | Transactions, and at least one other option | Values not read |
-| **Account classifications, billing frequencies, service statuses, address labels** | Settings dropdown lists | Values not read |
-| **Rewards unit** | Points, miles, cash back | Proposed |
+| **Budget kind** | Expense, Income, Transfer | Read from the build scripts |
+| **Expense categories** | Home, Utilities, Groceries, Dining, Auto, Medical, Health & Wellness, Finance, Subscription, Shopping, Leisure, Giving; the owner's copy adds Household, Personal Care, Business | Read from the build scripts (seeded with emoji and targets) |
+| **Income categories** | Paycheck, Side Income; the owner's copy adds Other income | Read from the build scripts |
+| **Transfer categories** | Transfer | Read from the build scripts |
+| **Rate types** | Purchase, balance transfer, cash advance, penalty, promotional | Owner's copy only |
+| **Spending source** | Bills (Services tab), Transactions | Read from the build scripts |
+| **Account types** (type → class → group) | Checking, Savings, Money Market → Asset, Cash · Brokerage, HSA → Asset, Investments · Retirement (IRA / 401k) → Asset, Retirement · Credit Card, Auto Loan, Mortgage, Student Loan, Personal Loan → Liability, Debt · Tax Owed (IRS / State) → Liability, Tax | Read from the build scripts; a Settings list the owner can extend |
+| **Billing frequencies** | Weekly, Bi-weekly, Monthly, Quarterly, Semi-annual, Annual, One-time | Read from the build scripts |
+| **Service statuses** | ✅ Active, ⌛️ Expiring, ⏸️ Paused, 🚫 Closed | Read from the build scripts |
+| **Address labels** | Current Address, Rental Property, Former Address 1 | Read from the build scripts; labels only, never an address |
+| **Payment states** | ✓ Paid, Due, Overdue, Current | Read from the build scripts; calculated |
+| **Rewards unit** | Points, miles, cash back | Approved; owner's copy only |
 | **Investment account types** | Brokerage, Retirement (IRA / 401k), HSA | Read from the build scripts |
-| **Asset classes** | US stocks, international stocks, bonds, cash, real estate, other | Proposed |
-| **Federal loan types** | Direct Subsidized, Direct Unsubsidized, Direct PLUS (graduate), Direct PLUS (parent), Direct Consolidation, FFEL, Perkins | Proposed |
-| **Loan statuses** | In school, Grace, Repayment, Deferment, Forbearance, Default, Paid in full | Proposed |
-| **Repayment plans** | Standard, Graduated, Extended and the income-driven plans, kept as a Settings list | Proposed; plan names change with the law, so check StudentAid.gov when building |
-| **Forgiveness programs** | None, PSLF, IDR | Proposed |
+| **Asset classes** | US stocks, international stocks, bonds, cash, real estate, other | Approved; in the tracker since 1.10.0 |
+| **Federal loan types** | Direct Subsidized, Direct Unsubsidized, Direct PLUS (graduate), Direct PLUS (parent), Direct Consolidation, FFEL, Perkins | Approved; in the tracker since 1.10.0 |
+| **Loan statuses** | In school, Grace, Repayment, Deferment, Forbearance, Default, Paid in full | Approved; in the tracker since 1.10.0 |
+| **Repayment plans** | Standard, Graduated, Extended and the income-driven plans, kept as a Settings list | Approved; in the tracker since 1.10.0. Plan names change with the law, so check StudentAid.gov |
+| **Forgiveness programs** | None, PSLF, IDR | Approved; in the tracker since 1.10.0 |
 
 ## 5. Optional references
 
@@ -365,9 +373,9 @@ flowchart TB
 | Item | Value | Source |
 |---|---|---|
 | **Spending source** | Transactions | Observed in the owner's copy |
-| **Upcoming bills window** | 30 days | Observed |
-| **Balance stale days** | 30 days | Observed |
-| **Budget warnings** | 75% and 85% used | From the project reference; confirm with the scripts |
+| **Upcoming bills window** | 30 days | Observed; also the template's default |
+| **Balance stale days** | 30 days | Observed; also the template's default |
+| **Budget warnings** | 75% and 85% used | Read from the build scripts: amber, then red, for expense categories and the budget card |
 | **Suggested review order** | Due bills and essentials, then debt and costly rates, then planned savings, then discretionary spending | Suggested; the owner has not ranked these |
 
 ## 8. Keeping it current
@@ -433,5 +441,7 @@ flowchart TB
 |---|---|---|---|
 | **20 Dec 2026** | Owner's copy headers, template tabs, folder layout | First version ([PLAT-250](https://github.com/GemsForge/platform/issues/250)) | Where the build scripts live in Git; the values of four Settings lists; the transaction amount sign |
 | **20 Dec 2026** | Build scripts v1.9.1 (link columns, account types), owner's answers | Proposed Investments (view, holdings, history) and Federal Loans (one row per loan); Login link became Bank link and Pay link ([PLAT-275](https://github.com/GemsForge/platform/issues/275)) | Current repayment plan names; whether prices come from a lookup formula |
+| **21 Dec 2026** | Owner's approval; tracker 1.10.0 | Approved the entry ([PLAT-287](https://github.com/GemsForge/platform/issues/287)). The Investments and Federal Loans tabs shipped in tracker 1.10.0 with the list values above; prices are typed, not looked up | Current repayment plan names |
+| **21 Dec 2026** | Build scripts, tracker 1.10.0 | Checked every field ([PLAT-290](https://github.com/GemsForge/platform/issues/290)). Class and Group are calculated; Group's values corrected; Dashboard gained Net worth, Left to spend, cash flow and oldest balance; most credit, loan and rewards fields marked owner's copy only; the amount sign, Kind default and four Settings lists filled in | Whether to build the owner's-copy columns into the template |
 
-**To do:** the owner approves or edits this entry. **To do:** check every field against the build scripts, now in Git, and clear the workbook-only note. **To do:** build the Investments and Federal Loans tabs in the tracker (a GemsForge-LLC/apps-script story).
+**Decided:** the owner approved this entry on 21 Dec 2026. **Decided:** the Investments and Federal Loans tabs are built (tracker 1.10.0). **Decided:** every field was checked against tracker 1.10.0 on 21 Dec 2026, and the workbook-only note is gone.

@@ -1,6 +1,6 @@
 # Status update schema
 
-- **Status:** Draft, 19 Dec 2026 ([PLAT-233](https://github.com/GemsForge/platform/issues/233)). Waiting for the owner's approval.
+- **Status:** Approved, 21 Dec 2026 (owner replied "Approved" in the Docs & Dashboards project chat; [PLAT-283](https://github.com/GemsForge/platform/issues/283)). Drafted 19 Dec 2026 in [PLAT-233](https://github.com/GemsForge/platform/issues/233).
 - **Triggers:** "status", "what's the status of", "where are we", "where is", "is it done".
 - **Purpose:** where one piece of work (or a set of them) stands right now, and whether the owner is needed.
 

@@ -72,7 +72,7 @@
 - **Ask before opening:** Codex opens a file in `Clients` only when I name that client or that file in my request.
 - **It stays in the folder:** nothing from a client's file goes into another folder, a summary, a note or a project unless I ask.
 - **Never sent, never deleted:** Codex never emails, uploads, shares or deletes a client's file. I do that myself.
-- **Rules, not a lock:** these are written rules that Codex follows. Nothing locks the folder.
+- **Rules and a guard:** these are written rules that Codex follows, and the guard on this computer also stops Codex opening a client's file that wasn't named, or copying one out of `Clients`. The guard can't see apps connected in ChatGPT, so the rules still count.
 - **Before the first file:** I follow `Read me first.md` in `Clients`, which has one ChatGPT setting for me to turn off.
 - **Other people's files:** private files of anyone who isn't my client don't belong in my workspace. Codex tells me and leaves them alone.
 

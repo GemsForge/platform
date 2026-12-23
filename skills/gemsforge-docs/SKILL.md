@@ -3,7 +3,7 @@ name: gemsforge-docs
 description: Drafts any GemsForge document or non-email message from the Drive template library (TEMPLATES index, BRAND Google Doc, GemsForge_Notes_TEMPLATE) and saves new or updated templates back with an index row. Use for proposals, plans, notes, guides, PDFs and Google Docs.
 metadata:
   layer: brand
-  plugin: gemsforge/docs
+  plugin: gemsforge-ai-kit/docs
 ---
 
 # GemsForge docs

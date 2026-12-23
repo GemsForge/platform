@@ -92,6 +92,19 @@ test("one row per slot, rating skill drift, legacy folders, rules and missing pr
   assert.equal(by[7].rating, "judge");
 });
 
+test("a skill whose script differs or is missing in one tool is drift, even with the same SKILL.md (#312)", async () => {
+  const home = mkdtempSync(join(tmpdir(), "gf-doctor-scripts-"));
+  const text = "---\nname: x\ndescription: x\n---\n";
+  for (const tool of [".claude/skills", ".agents/skills"]) for (const n of ["same", "changed", "missing"]) put(home, `${tool}/${n}/SKILL.md`, text);
+  for (const tool of [".claude/skills", ".agents/skills"]) put(home, `${tool}/same/scripts/run.mjs`, "v1\n");
+  put(home, ".claude/skills/same/.DS_Store", "finder");
+  put(home, ".claude/skills/changed/scripts/run.mjs", "v1\n");
+  put(home, ".agents/skills/changed/scripts/run.mjs", "v2\n");
+  put(home, ".claude/skills/missing/scripts/run.mjs", "v1\n");
+  const facts = await gather({ home, platform: root });
+  assert.deepEqual(facts.skills.drift, ["changed", "missing"]);
+});
+
 test("after workspace-sync --write, slot 11 is good and slot 3 has no gaps", async () => {
   const home = mkdtempSync(join(tmpdir(), "gf-doctor-synced-"));
   sync({ home, profileName: "personal", root, dryRun: false });
@@ -125,7 +138,7 @@ function pluginHome() {
   const home = mkdtempSync(join(tmpdir(), "gf-doctor-plugins-"));
   const rpm = "Library/Application Support/Claude/local-agent-mode-sessions/acct/org/rpm";
   put(home, `${rpm}/manifest.json`, JSON.stringify({ plugins: [{ id: "plugin_a", displayName: "GemsForge" }, { id: "plugin_b", displayName: "Rename chat" }] }));
-  put(home, `${rpm}/plugin_a/.claude-plugin/plugin.json`, JSON.stringify({ name: "gemsforge" }));
+  put(home, `${rpm}/plugin_a/.claude-plugin/plugin.json`, JSON.stringify({ name: "gemsforge-ai-kit" }));
   put(home, `${rpm}/plugin_a/skills/gemsforge-email/SKILL.md`, "---\nname: gemsforge-email\ndescription: x\n---\n");
   put(home, `${rpm}/plugin_a/skills/devwiki-authoring/SKILL.md`, "---\nname: devwiki-authoring\ndescription: x\n---\n");
   put(home, `${rpm}/plugin_b/.claude-plugin/plugin.json`, JSON.stringify({ name: "rename-chat" }));
@@ -144,10 +157,10 @@ function pluginHome() {
 
 test("plugins are counted from the desktop app, settings and Codex config, by name", async () => {
   const f = await gather({ home: pluginHome() });
-  assert.deepEqual(f.plugins.claude.map((p) => p.name), ["anthropic-skills", "cloudflare", "gemsforge", "rename-chat"]);
+  assert.deepEqual(f.plugins.claude.map((p) => p.name), ["anthropic-skills", "cloudflare", "gemsforge-ai-kit", "rename-chat"]);
   assert.deepEqual(f.plugins.claude.find((p) => p.name === "cloudflare"), { name: "cloudflare", sources: ["settings"], skills: ["wrangler"], gemsforge: false });
-  assert.equal(f.plugins.claude.find((p) => p.name === "gemsforge").gemsforge, true);
-  assert.deepEqual(f.plugins.claude.find((p) => p.name === "gemsforge").sources, ["desktop app"]);
+  assert.equal(f.plugins.claude.find((p) => p.name === "gemsforge-ai-kit").gemsforge, true);
+  assert.deepEqual(f.plugins.claude.find((p) => p.name === "gemsforge-ai-kit").sources, ["desktop app"]);
   assert.deepEqual(f.plugins.codex, [{ name: "notion", sources: ["config"], skills: ["notion-find"], gemsforge: false }]);
   const slot4 = rate(f).find((r) => r.n === 4).found;
   assert.match(slot4, /Plugins: Claude Code 4 \(desktop app 3, settings 1\), Codex 1/);
@@ -158,8 +171,8 @@ test("plugin skills are counted apart from loose skills, and each skill says whe
   assert.deepEqual(f.skills.plugin, { claude: 5, codex: 1 });
   assert.deepEqual(f.skills.onlyCodex, [], "gemsforge-email reaches Claude Code through a plugin");
   assert.deepEqual(f.skills.onlyClaude, ["devwiki-authoring"]);
-  assert.deepEqual(f.skills.sources["gemsforge-email"], { claude: ["plugin gemsforge"], codex: ["~/.agents/skills"] });
-  assert.match(f.skills.alsoInPlugin[0], /devwiki-authoring \(Claude Code: ~\/\.claude\/skills and plugin gemsforge\)/);
+  assert.deepEqual(f.skills.sources["gemsforge-email"], { claude: ["plugin gemsforge-ai-kit"], codex: ["~/.agents/skills"] });
+  assert.match(f.skills.alsoInPlugin[0], /devwiki-authoring \(Claude Code: ~\/\.claude\/skills and plugin gemsforge-ai-kit\)/);
   const slot3 = rate(f).find((r) => r.n === 3).found;
   assert.match(slot3, /Claude Code: 1 in ~\/\.claude\/skills \+ 5 from 4 plugins; Codex: 1 in ~\/\.agents\/skills \+ 1 from 1 plugins/);
   assert.ok(!/only in Codex/.test(slot3));
@@ -238,11 +251,11 @@ test("the owner's own folder for a skill the profile leaves out is not a hand-ma
 
 test("a loose skill counts as present in the tool whose plugin ships it under its recorded name", async () => {
   const home = pluginHome();
-  put(home, ".agents/skills/gemsforge-posts/SKILL.md", "---\nname: gemsforge-posts\ndescription: x\nmetadata:\n  layer: brand\n  plugin: gemsforge/posts\n---\n");
+  put(home, ".agents/skills/gemsforge-posts/SKILL.md", "---\nname: gemsforge-posts\ndescription: x\nmetadata:\n  layer: brand\n  plugin: gemsforge-ai-kit/posts\n---\n");
   put(home, "Library/Application Support/Claude/local-agent-mode-sessions/acct/org/rpm/plugin_a/skills/posts/SKILL.md", "---\nname: posts\ndescription: x\n---\n");
   const f = await gather({ home });
   assert.ok(!f.skills.onlyCodex.includes("gemsforge-posts"));
-  assert.deepEqual(f.skills.sources["gemsforge-posts"], { claude: ["plugin gemsforge (as posts)"], codex: ["~/.agents/skills"] });
+  assert.deepEqual(f.skills.sources["gemsforge-posts"], { claude: ["plugin gemsforge-ai-kit (as posts)"], codex: ["~/.agents/skills"] });
   assert.ok(!f.skills.gemsforgeOnlyClaude.includes("posts"), "the plugin skill has a Codex form");
   assert.ok(!f.skills.alsoInPlugin.some((d) => d.startsWith("gemsforge-posts")));
 });
@@ -254,8 +267,8 @@ test("a loose copy beside the plugin skill it records is a duplicate, and slot 1
   }
   sync({ home, profileName: "personal", root, dryRun: false, plugins: { claude: [], codex: [] } });
   const f = await gather({ home });
-  assert.ok(f.skills.alsoInPlugin.some((d) => d.startsWith("refine-story (Claude Code: ~/.claude/skills and plugin gemsforge")));
-  assert.ok(f.skills.alsoInPlugin.some((d) => d === "gemsforge-posts (Claude Code: ~/.claude/skills and plugin gemsforge (as posts))"));
+  assert.ok(f.skills.alsoInPlugin.some((d) => d.startsWith("refine-story (Claude Code: ~/.claude/skills and plugin gemsforge-ai-kit")));
+  assert.ok(f.skills.alsoInPlugin.some((d) => d === "gemsforge-posts (Claude Code: ~/.claude/skills and plugin gemsforge-ai-kit (as posts))"));
   const slot11 = rate(f).find((r) => r.n === 11);
   assert.equal(slot11.rating, "weak");
   assert.match(slot11.found, /2 duplicate of plugin/);
@@ -270,7 +283,7 @@ test("a Codex copy's plugin record counts even when the Claude copy has none", a
   const home = pluginHome();
   put(home, "Library/Application Support/Claude/local-agent-mode-sessions/acct/org/rpm/plugin_a/skills/posts/SKILL.md", "---\nname: posts\ndescription: x\n---\n");
   put(home, ".claude/skills/gemsforge-posts/SKILL.md", "---\nname: gemsforge-posts\ndescription: x\nmetadata:\n  layer: brand\n---\n");
-  put(home, ".agents/skills/gemsforge-posts/SKILL.md", "---\nname: gemsforge-posts\ndescription: x\nmetadata:\n  layer: brand\n  plugin: gemsforge/posts\n---\n");
+  put(home, ".agents/skills/gemsforge-posts/SKILL.md", "---\nname: gemsforge-posts\ndescription: x\nmetadata:\n  layer: brand\n  plugin: gemsforge-ai-kit/posts\n---\n");
   const f = await gather({ home });
   assert.ok(f.skills.alsoInPlugin.some((d) => d.startsWith("gemsforge-posts (Claude Code")));
   assert.ok(!f.skills.gemsforgeOnlyClaude.includes("posts"));
@@ -376,7 +389,7 @@ test("slot 3: a copy installed before its plugin record existed is matched throu
   const without = await gather({ home });
   assert.ok(!without.skills.alsoInPlugin.some((d) => d.startsWith("gemsforge-visuals")), "no platform checkout: no record to go on");
   const f = await gather({ home, platform: root });
-  assert.ok(f.skills.alsoInPlugin.includes("gemsforge-visuals (Claude Code: ~/.claude/skills and plugin gemsforge (as visuals))"));
+  assert.ok(f.skills.alsoInPlugin.includes("gemsforge-visuals (Claude Code: ~/.claude/skills and plugin gemsforge-ai-kit (as visuals))"));
   assert.ok(!f.skills.gemsforgeOnlyClaude.includes("visuals"), "Codex has it as gemsforge-visuals");
 });
 
@@ -426,7 +439,7 @@ test("slot 3: a hand-made or name-only duplicate is never sent to prune", async 
   assert.doesNotMatch(three.next, /--prune to remove the loose copies of [^;]*refine-story/);
   assert.match(three.next, /Delete the loose copy of [^;]*refine-story[^;]* by hand/);
   assert.ok(!planSync({ home, profile: readProfile("personal", root), root, prune: true }).removals.includes(join(home, ".claude/skills/refine-story")));
-  // pluginHome's loose devwiki-authoring matches plugin gemsforge by name only: by hand too.
+  // pluginHome's loose devwiki-authoring matches plugin gemsforge-ai-kit by name only: by hand too.
   assert.match(three.next, /Delete the loose copy of [^;]*devwiki-authoring/);
 });
 
@@ -492,17 +505,17 @@ test("a skill in both a GemsForge and a third-party plugin counts once, as GemsF
 /** A gemsforge-plugin checkout holding the named PLUGIN_SKILLS. */
 function pluginRepo(names) {
   const dir = mkdtempSync(join(tmpdir(), "gf-doctor-plugin-repo-"));
-  put(dir, ".claude-plugin/plugin.json", JSON.stringify({ name: "gemsforge" }));
+  put(dir, ".claude-plugin/plugin.json", JSON.stringify({ name: "gemsforge-ai-kit" }));
   mkdirSync(join(dir, "skills"), { recursive: true });
   for (const n of names) put(dir, `skills/${n}/SKILL.md`, `---\nname: ${n}\ndescription: x\n---\n`);
   return dir;
 }
 
-/** A home whose desktop app loads plugin gemsforge with only `names`, and nothing else loose. */
+/** A home whose desktop app loads plugin gemsforge-ai-kit with only `names`, and nothing else loose. */
 function gemsforgeOnlyHome(names) {
   const home = mkdtempSync(join(tmpdir(), "gf-doctor-gf-only-"));
   put(home, `${PLUGIN_A.replace("/plugin_a", "")}/manifest.json`, JSON.stringify({ plugins: [{ id: "plugin_a", displayName: "GemsForge" }] }));
-  put(home, `${PLUGIN_A}/.claude-plugin/plugin.json`, JSON.stringify({ name: "gemsforge" }));
+  put(home, `${PLUGIN_A}/.claude-plugin/plugin.json`, JSON.stringify({ name: "gemsforge-ai-kit" }));
   for (const n of names) put(home, `${PLUGIN_A}/skills/${n}/SKILL.md`, `---\nname: ${n}\ndescription: x\n---\n`);
   return home;
 }

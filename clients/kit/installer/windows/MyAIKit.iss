@@ -69,7 +69,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 WelcomeLabel1=Welcome! Let's set up your AI helper.
 WelcomeLabel2=This sets up Codex, the AI helper in the ChatGPT app, with your own rules and 9 job skills.%n%nIt takes about a minute. It only adds folders and files in your own user folder, or in the workspace folder you choose yourself. It never deletes anything, never asks for a password and never sends anything over the internet.
 FinishedHeadingLabel=All done! Your AI helper is set up.
-FinishedLabel=Next: open the ChatGPT app, choose Codex, and open your folder "My AI Workspace" itself as the project. Under the message box, choose "Ask for approval". Then send your first message: "Check my setup".%n%nThe guide below walks you through setting up your workspace, one step at a time.
+FinishedLabel=Next: open the ChatGPT app, choose Codex, and open your folder "My AI Workspace" itself as the project. Under the message box, choose "Ask for approval", then choose "Review hooks" and trust your guard. Then send your first message: "Check my setup".%n%nThe guide below walks you through setting up your workspace, one step at a time.
 ClickFinish=Click Finish to close.
 
 [Files]
