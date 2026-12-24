@@ -31,3 +31,9 @@
 ## Update, 21 Dec 2026
 
 - **Decided:** the plugin is renamed `gemsforge-ai-kit` (shown as "GemsForge AI Kit"); its skills are now `gemsforge-ai-kit:<skill>`. The owner picked the name on a decision card in the "[GFOPS] Rename the GemsForge plugin" project thread ([#306](https://github.com/GemsForge/platform/issues/306), GemsForge/gemsforge-plugin#39). The marketplace keeps the name `gemsforge`, and this decision stands unchanged otherwise.
+
+## Update, 22 Dec 2026
+
+- **Decided:** the plugin is renamed again, to **AI Workspace Kit** (`ai-workspace-kit`); its skills are now `ai-workspace-kit:<skill>`. The owner asked for it in chat because "GemsForge" showed three times on the plugin's card ([#320](https://github.com/GemsForge/platform/issues/320), GemsForge/gemsforge-plugin#41).
+- **Unchanged:** the marketplace keeps the name `gemsforge`, and the rest of this decision stands.
+- **Decided:** skill names leave out the company name too. `gemsforge-docs`, `gemsforge-email`, `gemsforge-posts`, `gemsforge-visuals` and `gemsforge-promo` are now `docs`, `email`, `posts`, `visuals` and `promo` here and in every repository. The owner chose "Don't use GemsForge" and "Rename them too" in chat ([#323](https://github.com/GemsForge/platform/issues/323)).

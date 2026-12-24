@@ -1,15 +1,15 @@
 ---
-name: gemsforge-email
+name: email
 description: Drafts GemsForge emails from the signature-greens master template with the signature inside the card, attaches Drive files, and sends only on the owner's yes. Use for any email, inbox catch-up or reply written for GemsForge.
 metadata:
   layer: brand
-  plugin: gemsforge-ai-kit/email
+  plugin: ai-workspace-kit/email
 ---
 
 # GemsForge email
 
 - **What this is:** the procedure every agent (Claude Code, Codex or another) follows to write GemsForge email. Draft freely; send only on a clear yes from the owner.
-- **Pair:** the owner's Claude account has the same skill, `gemsforge-email`; change both together. This copy is tool-neutral and has no personal details.
+- **Pair:** the owner's AI Workspace Kit plugin has the same skill, `ai-workspace-kit:email`; change both together. This copy is tool-neutral and has no personal details.
 - **Style sources:** listed in `standards/style.md` (GemsForge/platform).
 
 ## 1. Load the standards (once per run)

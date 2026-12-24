@@ -1,15 +1,15 @@
 ---
-name: gemsforge-posts
+name: posts
 description: Turns the owner's GemsForge activity recaps into two or three draft social posts in the owner's voice, saved to a styled Drive doc for the owner to edit and post. Use for "make posts from my recaps" or "what can I post this week".
 metadata:
   layer: brand
-  plugin: gemsforge-ai-kit/posts
+  plugin: ai-workspace-kit/posts
 ---
 
 # GemsForge posts from recaps
 
 - **What this is:** the procedure every agent (Claude Code, Codex or another) follows to draft GemsForge social posts from the week's work. It never posts anything: the owner edits the drafts and posts them by hand.
-- **Pair:** the owner's Claude account has the same skill, `gemsforge-posts`; change both together. This copy is tool-neutral and has no personal details.
+- **Pair:** the owner's AI Workspace Kit plugin has the same skill, `ai-workspace-kit:posts`; change both together. This copy is tool-neutral and has no personal details.
 - **Style sources:** listed in `standards/style.md` (GemsForge/platform).
 
 ## 1. Load the brand (once per run)
@@ -35,7 +35,7 @@ metadata:
 - **Never invent:** no number, feeling or outcome that the recap doesn't give. If a post needs the owner's reaction, ask for it under "Check before posting".
 - **Hashtags:** two or three from #DigitalOrganization, #SmallBusinessSystems, #Templates, #ClientExperience, #WorkSmarter, #ReuseNotRebuild.
 - **Channel:** LinkedIn unless the owner names another.
-- **Image:** one real screenshot (a sheet, template or form) and what to crop out (URLs, emails, client data). Never stock imagery; a graphic uses the signature greens (`gemsforge-visuals` skill).
+- **Image:** one real screenshot (a sheet, template or form) and what to crop out (URLs, emails, client data). Never stock imagery; a graphic uses the signature greens (`visuals` skill).
 - **Per post, also write:** **Image:** the screenshot and the crop, and **Check before posting:** facts to confirm, names needing permission, anything not live yet.
 
 ## 5. Save the drafts
