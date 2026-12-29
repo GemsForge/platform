@@ -3,6 +3,8 @@ name: Client kit installers
 # Setup, Mac .pkg with pkgbuild/productbuild), installs each silently into the
 # runner's own user folder to check what it sets up, and uploads both.
 # Unsigned by owner decision (16 Dec 2026, story #162).
+# Clients download both from gemsforge.com: GemsForge/professional-portfolio keeps
+# the files of a run whose jobs all passed (PLAT-335).
 on:
   pull_request:
     paths:
@@ -525,3 +527,97 @@ jobs:
           name: GemsForge-My-AI-Kit-Mac
           path: dist/client-kit/GemsForge-My-AI-Kit.pkg
           retention-days: 30
+  # PLAT-335: a client's update. A real older installer runs first, then the new one over it.
+  update-windows:
+    needs: windows
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The kit released on 16 Dec 2026, before it had a version number, and 1.6.0.
+        old: [73c6c0c, 37b1bc1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: GemsForge-My-AI-Kit-Windows
+          path: new
+      - name: Install the older kit, then the new one over it
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          git worktree add --detach old ${{ matrix.old }}
+          if ($LASTEXITCODE -ne 0) { throw 'Could not check out the older kit' }
+          & $iscc '/DAppVersion=1.0.0' old\clients\kit\installer\windows\MyAIKit.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
+          function Install-Kit($exe, $name) {
+            $log = "$env:RUNNER_TEMP\$name.log"
+            $p = Start-Process $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=$log" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { Get-Content $log; throw "The $name install failed with exit code $($p.ExitCode)" }
+          }
+          $ws = Join-Path $env:USERPROFILE 'My AI Workspace'
+          $skills = Join-Path $env:USERPROFILE '.agents\skills'
+          $rules = Join-Path $env:USERPROFILE '.codex\AGENTS.md'
+          Install-Kit 'old\dist\client-kit\GemsForge-My-AI-Kit-Setup.exe' 'older'
+          if (-not (Test-Path -LiteralPath $rules)) { throw 'The older kit did not install' }
+          $oldRules = (Get-FileHash -LiteralPath $rules).Hash
+          # What a client adds: a project note, a file in a kit folder and a skill of their own.
+          $mine = @((Join-Path $ws 'Projects\My first project\Project note.md'), (Join-Path $ws 'Taxes\Synthetic list.txt'), (Join-Path $skills 'my-weekly-shop-report\SKILL.md'))
+          foreach ($f in $mine) { New-Item -ItemType Directory -Force -Path (Split-Path $f) | Out-Null; Set-Content -LiteralPath $f -Value "Synthetic text for $(Split-Path $f -Leaf)" }
+          $before = $mine | ForEach-Object { (Get-FileHash -LiteralPath $_).Hash }
+          Install-Kit 'new\GemsForge-My-AI-Kit-Setup.exe' 'newer'
+          if (-not (Select-String -Path "$env:RUNNER_TEMP\newer.log" -Pattern 'Setup script result: ok' -Quiet)) { Get-Content (Join-Path $env:LOCALAPPDATA 'GemsForge\My AI Kit\setup-log.txt'); throw 'The newer setup script failed' }
+          $after = $mine | ForEach-Object { (Get-FileHash -LiteralPath $_).Hash }
+          if (Compare-Object $before $after -SyncWindow 0) { throw 'The update changed one of the client''s own files' }
+          $version = (Get-Content -LiteralPath clients\kit\VERSION -Raw).Trim()
+          foreach ($r in $rules, (Join-Path $ws 'AGENTS.md')) { if (-not (Select-String -LiteralPath $r -SimpleMatch -Pattern "version $version" -Quiet)) { throw "$r doesn't name version $version" } }
+          $backups = @(Get-ChildItem -LiteralPath (Split-Path $rules) -Filter 'AGENTS.md.backup-*' | Where-Object { (Get-FileHash -LiteralPath $_.FullName).Hash -eq $oldRules })
+          if ($backups.Count -ne 1) { throw 'The older rules were not kept as a backup' }
+          foreach ($d in Get-ChildItem 'clients\kit\codex\.agents\skills' -Directory) {
+            if ((Get-FileHash -LiteralPath (Join-Path $d.FullName 'SKILL.md')).Hash -ne (Get-FileHash -LiteralPath (Join-Path $skills "$($d.Name)\SKILL.md")).Hash) { throw "The skill $($d.Name) was not updated" }
+          }
+          foreach ($p in '.codex\my-ai-kit\guard.ps1', '.codex\hooks.json') { if (-not (Test-Path -LiteralPath (Join-Path $env:USERPROFILE $p))) { throw "Missing: $p" } }
+          Write-Host "OK: ${{ matrix.old }} updated to $version; the client's files stayed and the older rules are kept as a backup"
+  update-mac:
+    needs: mac
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        old: [73c6c0c, 37b1bc1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: GemsForge-My-AI-Kit-Mac
+          path: new
+      - name: Install the older kit, then the new one over it
+        run: |
+          set -euo pipefail
+          git worktree add --detach old ${{ matrix.old }}
+          old/clients/kit/installer/mac/build-pkg.sh 1.0.0
+          ws="$HOME/My AI Workspace"; skills="$HOME/.agents/skills"; rules="$HOME/.codex/AGENTS.md"
+          log="$HOME/Library/Logs/GemsForge-My-AI-Kit.log"
+          installer -pkg old/dist/client-kit/GemsForge-My-AI-Kit.pkg -target CurrentUserHomeDirectory || { cat "$log"; exit 1; }
+          cp "$rules" "$RUNNER_TEMP/older-rules.md"
+          # What a client adds: a project note, a file in a kit folder and a skill of their own.
+          mine=("$ws/Projects/My first project/Project note.md" "$ws/Taxes/Synthetic list.txt" "$skills/my-weekly-shop-report/SKILL.md")
+          for f in "${mine[@]}"; do mkdir -p "$(dirname "$f")"; echo "Synthetic text for $(basename "$f")" > "$f"; done
+          before=$(shasum -a 256 "${mine[@]}")
+          installer -pkg new/GemsForge-My-AI-Kit.pkg -target CurrentUserHomeDirectory || { cat "$log"; exit 1; }
+          [ "$(shasum -a 256 "${mine[@]}")" = "$before" ] || { echo "The update changed one of the client's own files"; exit 1; }
+          version=$(tr -d '[:space:]' < clients/kit/VERSION)
+          for r in "$rules" "$ws/AGENTS.md"; do grep -qF "version $version" "$r" || { echo "$r doesn't name version $version"; exit 1; }; done
+          kept=0
+          for b in "$rules".backup-*; do if cmp -s "$b" "$RUNNER_TEMP/older-rules.md"; then kept=$((kept + 1)); fi; done
+          [ "$kept" = 1 ] || { echo "The older rules were not kept as a backup"; exit 1; }
+          for d in clients/kit/codex/.agents/skills/*/; do
+            cmp -s "${d}SKILL.md" "$skills/$(basename "$d")/SKILL.md" || { echo "The skill $(basename "$d") was not updated"; exit 1; }
+          done
+          for p in .codex/my-ai-kit/guard.js .codex/hooks.json; do [ -e "$HOME/$p" ] || { echo "Missing: $p"; exit 1; }; done
+          echo "OK: ${{ matrix.old }} updated to $version; the client's files stayed and the older rules are kept as a backup"
