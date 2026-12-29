@@ -1,6 +1,6 @@
 # 0013. A new Codex session finishes waiting story PRs
 
-- Status: Accepted
+- Status: Accepted; merging without asking is superseded by [0018](0018-pr-finisher-waits-for-yes.md)
 - Date: 2026-12-15
 - Decided by: Owner, in the [project thread](https://claude.ai/code/project/chan_01646MSAErh5e75ABpLum2Sm?thread=cmsg_01646MSAErh5e75ABpLum2SmWtoFCVdaH75u9JJFQqR81W): "Codex should be capable of reviewing it's own work in a new session".
 - Story: #130

@@ -14,7 +14,7 @@
 ## Release model (required in every repository, decision 0002)
 Every repository uses the same three-step flow:
 
-1. **Story branch → `staging`.** Each `<type>/<KEY>-<issue>-…` branch opens a PR into `staging`. The lead performs or delegates a documented review. Once the verdict is approved and CI is green, the lead merges with a merge commit and verifies the story closes. Owner sign-off is reserved for production (decisions/0012).
+1. **Story branch → `staging`.** Each `<type>/<KEY>-<issue>-…` branch opens a PR into `staging`. The lead performs or delegates a documented review. Once the verdict is approved and CI is green, the lead merges with a merge commit and verifies the story closes. Owner sign-off is reserved for production (decisions/0012), except that the scheduled PR finisher merges only after the owner's yes (decisions/0018).
 2. **`staging` is checked.** Where the repository deploys, merging into `staging` deploys the staging environment and runs a smoke check. The owner reviews `staging` (pulling it locally or on the staging site) and sends any bugs back as stories.
 3. **Release PR → `master`.** A `chore/<KEY>-<issue>-release-<date>` branch cut from `staging` opens a PR into `master`. A human merges it; that is the production release. The shared branch policy rejects a PR straight from `staging`, so the release branch carries it.
 

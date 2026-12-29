@@ -1035,6 +1035,19 @@ test("every setup step that says to run the setup again says a moved workspace i
   assert.ok(walkthrough.includes("(sec.dataset.step||'')+'<span class=\"lbl\">'"));
 });
 
+// PLAT-337: the kit is a public download, so a client without a GemsForge website must see at once that this chapter isn't for her.
+test("the website chapter says first who it is for, can be skipped, and counts for nothing", () => {
+  const admin = sectionOf("admin");
+  const next = pageSections[pageSections.indexOf(admin) + 1];
+  assert.equal(admin.title, "Website admin (GemsForge sites only)", "the Go to list marks it");
+  const opening = visible(admin.html.slice(admin.html.indexOf("</h2>"), admin.html.indexOf("<video")));
+  assert.match(opening, /^This chapter is only for clients whose website GemsForge built\./);
+  const skip = admin.html.indexOf(`<button class="btn ghost" type="button" data-jump="${next.key}">Skip to ${next.title}</button>`);
+  assert.ok(skip > 0 && skip < admin.html.indexOf("<details"), "the skip button comes before the tour and names the next chapter");
+  assert.doesNotMatch(admin.html, /data-(done|part|skip|state|count)=/, "no progress mark depends on it");
+  assert.doesNotMatch(visible(admin.html), /\btax/i, "it fits any business");
+});
+
 test("every finish text sends her to the same next steps, ending with Check my setup", () => {
   const texts = {
     "Windows installer": readFileSync(join(kit, "installer", "windows", "MyAIKit.iss"), "utf8").match(/^FinishedLabel=.+$/m)[0],

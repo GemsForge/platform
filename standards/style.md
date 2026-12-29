@@ -8,7 +8,8 @@
 
 - **One page of pointers:** this file says which source rules each kind of output. It points to those sources; it doesn't copy them.
 - **Fonts:** headings in **Georgia**; body in **Comfortaa** for Google Docs and Sheets. Email keeps its master template's fonts.
-- **Colours:** the signature greens only: `#1f2a22` text, `#365e3c` accent, `#5f6b66` secondary, `#f4f4f2` panels, white.
+- **Colours:** the signature greens: `#1f2a22` text, `#365e3c` accent, `#5f6b66` secondary, `#f4f4f2` panels, white.
+- **Colour meanings, documents only:** green `#365e3c` = Do, sage `#c5d6c6` = Automatic, deep green-black `#1f2a22` = Read, gold `#f0c46a` = Check, always with the word beside the colour. Rules: the `docs` skill.
 - **Layout:** every doc is scannable (`standards/scannability.md`): labels, short blocks, a summary first.
 - **Never:** an unstyled export, a blank new doc, default chart colours, or GemsForge marks on a client's final asset.
 
@@ -28,13 +29,13 @@
 
 | Output | Must look like | Check before handoff |
 |---|---|---|
-| **Google Doc** | A copy of the Notes template: running header, Georgia 24 title with green rule, green italic subtitle, meta line, "The short answer" grey box, numbered Georgia sections, bold-lead bullets, green-header striped tables with a bold first column. Body Comfortaa 10 | The page criteria, in Print layout or an exported PDF |
+| **Google Doc** | A copy of the Notes template: running header, Georgia 24 title with green rule, green italic subtitle, meta line, "The short answer" grey box, numbered Georgia sections, bold-lead bullets, green-header striped tables with a bold first column. Body Comfortaa 10. Guides and how-tos use the colour meanings, with a small key near the top | The page criteria, in Print layout or an exported PDF |
 | **Google Sheet** | Time Log style: Georgia titles and headers, `#365e3c` header row with white text, gridlines hidden, frozen header, Comfortaa body | Header frozen, no default fonts left |
 | **Email** | Built from the email master, never free-form. Signature inside the card under the sign-off. Quick replies may be plain | Placeholders gone, signature once, links work |
 | **Markdown, PR, issue** | Scannability rules; **Decided:** and **To do:** labels replace highlights | `node scripts/check-scannability.mjs <file>` |
 | **Notion page** | Short headings, bold labels, coloured callouts, tables, Mermaid for flows | Scannability rules |
 | **Diagram or chart** | The `visuals` brand theme; in a Google Doc, a From / To / How table under it | `check-visual.mjs`, then look at the render |
-| **Image or graphic** | Signature greens on white or `#f4f4f2`, Georgia for any text in it; real screenshots over stock, with names, emails and IDs cropped out | Look at the exported image at full size |
+| **Image or graphic** | Signature greens on white or `#f4f4f2` (a picture inside a document may use the colour meanings), Georgia for any text in it; real screenshots over stock, with names, emails and IDs cropped out | Look at the exported image at full size |
 | **Wireframe** | `design/wireframes.md`: ASCII layout plus Mermaid flows in the `visuals` theme; states, widths and focus order named (`design-brief` skill) | `check-visual.mjs` on each flow |
 | **Prototype or app screen** | `@gemsforge/ui` components and `@gemsforge/tokens` variables, never raw hex; the product theme maps tokens and never redefines the brand layer | `verify-ui` skill: screenshots, axe, demo video, and up to 3 UI suggestions |
 | **Dashboard** | The dashboard kit: header band, status key first, status pills with icon and word | Light and dark, desktop and phone, axe |
@@ -76,7 +77,7 @@ flowchart TB
 ```text
 I run GemsForge LLC, a digital solutions studio. Everything you write for me (emails, documents, messages, sheets) must use the GemsForge style. If a project has GemsForge files, they are the source of truth; the BRAND file wins when sources disagree.
 
-Brand: colours #1f2a22 text, #365e3c accent and links, #5f6b66 secondary text, #f4f4f2 panels, white. Headings in Georgia. Body in Comfortaa for documents and sheets. No other colours or fonts. Client final assets use the client's brand instead.
+Brand: colours #1f2a22 text, #365e3c accent and links, #5f6b66 secondary text, #f4f4f2 panels, white. Headings in Georgia. Body in Comfortaa for documents and sheets. In documents, colours have one meaning, always with the word beside them: green #365e3c Do, sage #c5d6c6 Automatic, #1f2a22 Read, gold #f0c46a Check. No other colours or fonts. Client final assets use the client's brand instead.
 
 I read by scanning. Every paragraph and bullet starts with a short bold label. Paragraphs are 60 words or fewer, never more than 2 in a row before a list or table. Summary first, decisions and next steps last.
 ```
@@ -104,6 +105,7 @@ Processes of 3+ steps get a numbered list and a flowchart. Give a concrete examp
 
 ## 5. Decisions
 
+- **Decided (24 Dec 2026):** documents add sage and gold to the greens, and each colour has one meaning (owner, budget tracker guide chat, stories #327 and #329; recorded in the BRAND decision log).
 - **Decided (14 Dec 2026):** Codex matches Claude on five uses: Reviewer evidence, brand on images, wireframes and prototypes, `@gemsforge/ui` with UI suggestions, the shared skills (posts added), and document updates through connectors set up per `standards/ai-workspace.md` (owner, Docs & Dashboards project, story #114).
 - **Decided (14 Dec 2026):** one style standard here; `AGENTS.md` points to it, and ChatGPT gets the paste-in text and Project files (owner, Docs & Dashboards project, story #110).
 - **Decided (12 Dec 2026):** body font Comfortaa for Google Docs and Sheets, Georgia headings (owner, Docs & Dashboards project; recorded in the page criteria and the BRAND decision log).

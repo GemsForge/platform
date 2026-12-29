@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { apply } from "../scripts/install.mjs";
-import { PALETTE, checkDiagram, extract } from "../skills/visuals/scripts/check-visual.mjs";
+import { MEANING_COLOURS, PALETTE, checkDiagram, extract } from "../skills/visuals/scripts/check-visual.mjs";
 
 const skill = "skills/visuals";
 const read = (p) => readFileSync(p, "utf8");
@@ -42,6 +42,20 @@ test("every pattern, the example and the skill's own diagram pass the check", ()
   for (const file of [...diagrams, join(skill, "SKILL.md")]) {
     for (const d of extract(read(file), file.endsWith(".md"))) assert.deepEqual(checkDiagram(d), [], file);
   }
+});
+
+test("sage and gold pass only in their own colour-meaning class", () => {
+  const head = ['%%{init: {"theme":"base"}}%%', "%% title: t", "%% caption: c", "flowchart TB", "  A[One]:::do --> B[Two]:::check"];
+  const meanings = read(join(skill, "theme/meanings.mmd"));
+  const check = (...lines) => checkDiagram({ src: [...head, ...lines].join("\n") }).join("\n");
+  assert.equal(check(meanings), "");
+  for (const hex of Object.values(MEANING_COLOURS)) assert.ok(meanings.includes(hex), hex);
+  assert.match(check("  style A fill:#f0c46a"), /palette: #f0c46a is only for/);
+  assert.match(check("  classDef auto fill:#f0c46a"), /palette: #f0c46a is only for/);
+  assert.match(check("  classDef other fill:#c5d6c6"), /palette: #c5d6c6 is only for/);
+  assert.match(check("  classDef check fill:#98ff98"), /palette: #98ff98 is not/);
+  assert.match(check("  B --> C[Three]:::done"), /meanings:/);
+  assert.match(check("  C[Three]", "  class C key"), /meanings:/);
 });
 
 test("the check catches off-brand diagrams", () => {
