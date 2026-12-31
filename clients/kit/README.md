@@ -1,6 +1,6 @@
 # Your AI helper: setup guide (Windows and Mac)
 
-**What this is:** a kit that sets up Codex, the AI helper in the ChatGPT app, to work the way you want. It holds your own rules and 9 job skills: taxes, home, real estate, your Facebook shop, TikTok, organizing your files, staying safe online, connecting your accounts, and making a skill of your own.
+**What this is:** a kit that sets up Codex, the AI helper in the ChatGPT app, to work the way you want. It holds your own rules and 10 job skills: taxes, home, real estate, your Facebook shop, TikTok, organizing your files, staying safe online, connecting your accounts, managing your accounts, and making a skill of your own.
 
 **What it never does:** it doesn't delete anything, ask for passwords or send anything over the internet. It only adds folders and files in your own user folder, or in the workspace folder you choose yourself.
 
@@ -72,10 +72,10 @@ flowchart LR
 | `.codex\my-ai-kit` | **Your guard:** `guard.ps1` on Windows, `guard.js` on a Mac. It stops deletes, sends and clients' files you didn't name |
 | `.codex\hooks.json` | **Your guard's two hooks**, beside any hooks of your own |
 | `.codex\config.toml` | **Your boundary:** the `my-ai-kit` part of Codex's settings, which keeps its commands inside your workspace |
-| `.agents\skills` | **Your 9 job skills:** Codex picks the right one for each request. Skills you make yourself live here too, in folders that start with `my-` |
+| `.agents\skills` | **Your 10 job skills:** Codex picks the right one for each request. Skills you make yourself live here too, in folders that start with `my-` |
 
 - **Which kit version do I have?** Ask Codex "Which kit version do I have?" The number is in the first lines of your rules (`AGENTS.md`). Tell GemsForge that number when you ask for help.
-- **Example:** Codex answers "Your kit is version 1.7.2", the number in `.codex\AGENTS.md`.
+- **Example:** Codex answers "Your kit is version 1.8.0", the number in `.codex\AGENTS.md`.
 
 **Already had rules?** If you had your own Codex rules file, the setup keeps it as `AGENTS.md.backup-<date>` next to the new one.
 
