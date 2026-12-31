@@ -6,7 +6,7 @@ Format: `NNNN-short-title.md` with status, date, context, decision, consequences
 
 | # | Decision | Status |
 |---|---|---|
-| [0001](0001-dev-engine-ownership.md) | Dev engine ownership: one owner per shared thing | Accepted |
+| [0001](0001-dev-engine-ownership.md) | Dev engine ownership: one owner per shared thing | Accepted; the two-product rule is replaced by 0019 |
 | [0002](0002-staging-then-master.md) | Every repository releases through staging, then master | Accepted |
 | [0003](0003-no-owner-signoff-before-staging.md) | No owner sign-off between a planned story and its staging merge | Accepted |
 | [0004](0004-three-roles.md) | Three roles: Builder, Reviewer, Owner; the Scrum Master task reads platform each run | Accepted |
@@ -24,5 +24,6 @@ Format: `NNNN-short-title.md` with status, date, context, decision, consequences
 | [0016](0016-project-notebook.md) | A project notebook (one live page that remembers a project) follows one platform standard | Accepted |
 | [0017](0017-plugin-single-source.md) | The gemsforge plugin is the single source of GemsForge skills for Claude and Codex | Accepted |
 | [0018](0018-pr-finisher-waits-for-yes.md) | The PR finisher merges a story PR only after the owner's yes | Accepted |
+| [0019](0019-build-once-then-share.md) | A piece built in one app and worth reusing becomes a shared package, starting with the PDF writer | Accepted |
 
 Earlier records to move here: the UI library direction (GemsForge/dev-wiki-api PR #77, `docs/roadmap/GemsForge-UI-Library-Milestone.md`).
