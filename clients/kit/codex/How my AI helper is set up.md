@@ -11,7 +11,7 @@
 | **My workspace** (the one folder Codex works in), in the usual place | `%USERPROFILE%\My AI Workspace` | `~/My AI Workspace` |
 | **Where my workspace really is**, one line the setup writes on every run | `%USERPROFILE%\.codex\My workspace location.txt` | `~/.codex/My workspace location.txt` |
 | **My rules** | `%USERPROFILE%\.codex\AGENTS.md` | `~/.codex/AGENTS.md` |
-| **My 9 job skills**, and any skills I made myself | `%USERPROFILE%\.agents\skills` | `~/.agents/skills` |
+| **My 10 job skills**, and any skills I made myself | `%USERPROFILE%\.agents\skills` | `~/.agents/skills` |
 | **My guard** | `%USERPROFILE%\.codex\my-ai-kit\guard.ps1` | `~/.codex/my-ai-kit/guard.js` |
 | **My guard's two hooks**, beside any other hooks I have | `%USERPROFILE%\.codex\hooks.json` | `~/.codex/hooks.json` |
 | **My boundary**, the `my-ai-kit` part of Codex's settings | `%USERPROFILE%\.codex\config.toml` | `~/.codex/config.toml` |
@@ -105,7 +105,7 @@
 - **Open folder:** Codex says which folder is open as the project. It should be My AI Workspace itself, not the folder above it.
 - **Workspace place:** Codex reads `My workspace location.txt`, beside my rules, and says whether the folder open as the project is the one named there. If they differ, or the file is missing, Codex tells me and I run the setup again.
 - **Rules:** my rules file is in my workspace (`AGENTS.md`) and in the rules place in the table above, and both show the same kit version.
-- **Skills:** the skills folder holds these folders, each with a `SKILL.md`: `connect-accounts`, `facebook-merchant`, `home-owner`, `make-a-skill`, `organize-workspace`, `real-estate`, `secure-digital-life`, `tax-paperwork`, `tiktok-content`.
+- **Skills:** the skills folder holds these folders, each with a `SKILL.md`: `connect-accounts`, `facebook-merchant`, `home-owner`, `make-a-skill`, `manage-accounts`, `organize-workspace`, `real-estate`, `secure-digital-life`, `tax-paperwork`, `tiktok-content`.
 - **My own skills:** Codex lists, apart from the kit's, each folder in the skills folder whose name starts with `my-`, and says whether each has a `SKILL.md` and a row in `My skills.md`. Having none is fine.
 - **Brand file:** when my workspace has a Brand kit folder, Codex says whether `Brand kit/My brand.md` is there. Using the field list in `My filing system.md`, it names the fields the file has and the ones that are missing. It reports field names only, never what is inside.
 - **Workspace type:** `My workspace type.txt` is in the top of my workspace and says personal, business or both.
@@ -118,7 +118,7 @@
 - **Permission to look:** the rules and skills folders are outside my workspace, so Codex may ask my permission to look in them. Saying yes to looking is safe; it still changes nothing.
 - **Can't look:** if Codex can't open one of those folders, it says so and tells me how to get there myself.
 
-**Example:** "Open folder: My AI Workspace; guard: on; boundary: on, for this workspace; rules: found in both places, kit version matches; skills: all nine there; my own skills: one, `my-weekly-shop-report`, and it is on my list; brand file: there, Logo and Fonts missing; workspace type: both; folders: Brand kit is missing; lists and notes: all there. Run the setup again to add the folder."
+**Example:** "Open folder: My AI Workspace; guard: on; boundary: on, for this workspace; rules: found in both places, kit version matches; skills: all ten there; my own skills: one, `my-weekly-shop-report`, and it is on my list; brand file: there, Logo and Fonts missing; workspace type: both; folders: Brand kit is missing; lists and notes: all there. Run the setup again to add the folder."
 
 ## Run the setup again
 

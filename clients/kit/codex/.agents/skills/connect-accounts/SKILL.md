@@ -1,6 +1,6 @@
 ---
 name: connect-accounts
-description: Use when I want to connect an account or app to ChatGPT (like my email, calendar or files), check what is connected, or update my accounts list. Skip for passwords and two-step login (use secure-digital-life).
+description: Use when I want to connect an account or app to ChatGPT (like my email, calendar or files), check what is connected, or update my accounts list. Skip for renewals, cancelling or an account that stopped working (use manage-accounts), and for passwords (use secure-digital-life).
 ---
 
 # Connecting my accounts and keeping my accounts list
@@ -10,7 +10,7 @@ description: Use when I want to connect an account or app to ChatGPT (like my em
 - Tell me what a connection lets ChatGPT see or do, in plain words, before I say yes.
 - Show me how to check, pause or disconnect a connection.
 - Keep my accounts list up to date: every account I use, what it's for, and whether it is connected.
-- Do a check-up: which connections I no longer use, and which accounts still need two-step login.
+- Check my connections: which ones I no longer use. For a check-up of the accounts themselves, use `manage-accounts`.
 
 ## How you work
 1. **Start from my list:** read `Personal/My accounts.csv` first. If it's missing, make it with these columns: Account, What I use it for, Sign in with, Two-step login, Connected to ChatGPT, Permission setting, Date connected, Last checked, Notes.

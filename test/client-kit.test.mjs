@@ -10,7 +10,7 @@ const kit = "clients/kit";
 const codex = join(kit, "codex");
 const skillsDir = join(codex, ".agents", "skills");
 const skills = readdirSync(skillsDir);
-const expected = ["connect-accounts", "facebook-merchant", "home-owner", "make-a-skill", "organize-workspace", "real-estate", "secure-digital-life", "tax-paperwork", "tiktok-content"];
+const expected = ["connect-accounts", "facebook-merchant", "home-owner", "make-a-skill", "manage-accounts", "organize-workspace", "real-estate", "secure-digital-life", "tax-paperwork", "tiktok-content"];
 // PLAT-241: a skill the client made herself lives in the same skills folder, in a folder that starts with this.
 const ownPrefix = "my-";
 const setupGuide = "How my AI helper is set up.md";
@@ -153,6 +153,22 @@ test("the starter accounts list and shop catalog have their columns and no rows"
   assert.doesNotMatch(lists[join(codex, "workspace", "Personal", "My accounts.csv")], /password|code|PIN|number/i);
   const shop = readFileSync(join(skillsDir, "facebook-merchant", "SKILL.md"), "utf8");
   assert.ok(shop.includes(lists[join(codex, "workspace", "Shop", "Catalog.csv")].split(",").join(", ")), "skill names the catalog columns");
+});
+
+// PLAT-341: managing accounts starts from the client's own list, warns before a change, and never acts or guesses.
+test("the accounts skill works from her list, says what depends on an account, and never acts for her", () => {
+  const skill = readFileSync(join(skillsDir, "manage-accounts", "SKILL.md"), "utf8");
+  const columns = readFileSync(join(codex, "workspace", "Personal", "My accounts.csv"), "utf8").trim().split(",");
+  assert.match(skill, /\n1\. \*\*Start from my list:\*\* read `Personal\/My accounts\.csv` first/);
+  for (const column of ["Notes", "Last checked"]) assert.ok(columns.includes(column) && skill.includes(column), column);
+  assert.match(skill, /before I change or cancel a domain name, email, phone number, payment card or sign-in, tell me what could stop working\. Then wait for my yes\./);
+  assert.match(skill, /\n- Never sign in, buy, renew, cancel, close, pay, send or change a setting for me\./);
+  assert.match(skill, /\n- Never ask for, type or save a password, code, recovery key, PIN, or account or card number/);
+  assert.match(skill, /\n- Never guess a price, renewal date, plan or setting\./);
+  // Each accounts skill sends her to the other, so Codex picks one for each job.
+  const front = (name) => readFileSync(join(skillsDir, name, "SKILL.md"), "utf8").split("\n")[2];
+  assert.match(front("manage-accounts"), /use connect-accounts/);
+  assert.match(front("connect-accounts"), /use manage-accounts/);
 });
 
 test("the kit holds no personal data or GemsForge-internal rules", () => {
@@ -778,7 +794,7 @@ for (const [system, setup, skip] of [["Mac", runMacType, false], ["Windows", run
     const first = setup(home, "business");
     assert.equal(first.status, 0, first.stderr);
     assert.equal(readFileSync(join(installed, "make-a-skill", "SKILL.md"), "utf8"), readFileSync(join(skillsDir, "make-a-skill", "SKILL.md"), "utf8"));
-    assert.deepEqual(readdirSync(installed).sort(), [...expected, ownPrefix + "weekly-shop-report"].sort(), "nine kit skills and hers");
+    assert.deepEqual(readdirSync(installed).sort(), [...expected, ownPrefix + "weekly-shop-report"].sort(), "ten kit skills and hers");
     assert.doesNotMatch(first.stdout, new RegExp(ownPrefix + "weekly-shop-report|My skills\\.md|My brand\\.md"), "the setup never names her skill, her list or her brand file");
     untouched("first run");
     // A re-run.
@@ -976,7 +992,7 @@ test("no setup step asks for a password, a code or a client's details, and the p
 test("the walkthrough tracks the brand, skills and safety parts after setup, in the kit's own words", () => {
   // The first screen lists the parts under the setup steps, each a button to its section with a count beside it.
   const rows = [...pageSections[0].html.matchAll(/<li class="gf-checklist__row"><span class="gf-checklist__num" aria-hidden="true"><svg[^>]*>(?:(?!<\/svg>).)*<\/svg><\/span><span class="gf-checklist__title"><button type="button" class="steplink" data-jump="([a-z]+)">([^<]+)<\/button><\/span><span class="gf-status-pill gf-checklist__badge gf-st-neutral" data-count="([a-z]+)">([^<]+)<\/span><\/li>/gs)];
-  assert.deepEqual(rows.map((m) => m.slice(1)), [["brand", "Finish your brand", "brand", "0 of 7 done"], ["asks", "Try your skills", "skills", "0 of 9 tried"], ["safe", "Stay safe", "safe", "0 of 3 done"]]);
+  assert.deepEqual(rows.map((m) => m.slice(1)), [["brand", "Finish your brand", "brand", "0 of 7 done"], ["asks", "Try your skills", "skills", "0 of 10 tried"], ["safe", "Stay safe", "safe", "0 of 3 done"]]);
   assert.ok(pageSections[0].html.indexOf('id="after"') > pageSections[0].html.indexOf('id="setuplist"'), "after the ten setup steps");
   const boxesOf = (html, part) => [...html.matchAll(new RegExp(`<label><input type="checkbox" data-done="([a-z-]+)" data-part="${part}" data-title="([^"]+)"><span class="bx">.*?<\\/span>([^<]+)<span class="vh">: ([^<]+)<\\/span><\\/label>`, "gs"))].map((m) => ({ key: m[1], title: m[2], text: m[3], hidden: m[4] }));
   // Brand: the seven fields, each named as My filing system.md names it, and a box to skip the part without a Brand kit folder.
@@ -1000,7 +1016,7 @@ test("the walkthrough tracks the brand, skills and safety parts after setup, in 
   // Every done mark has its own key, every part box is a native checkbox, and nothing in the parts asks for anything private.
   const keys = [...walkthrough.matchAll(/data-done="([^"]+)"/g)].map((m) => m[1]);
   assert.equal(new Set(keys).size, keys.length, "each done mark has its own key");
-  assert.equal(keys.length, 10 + 1 + 7 + 9 + 3);
+  assert.equal(keys.length, 10 + 1 + 7 + expected.length + 3);
   for (const s of [brand, safe, sectionOf("asks")]) assert.doesNotMatch(s.html, /<input (?!type="checkbox" data-done=)/, `${s.key}: nothing to type into`);
   // The new text: the brand section and the three safety checks.
   for (const s of [brand, { key: "safechecks", html: safe.html.match(/<ol class="nums" id="safechecks">.*?<\/ol>/s)[0] }]) {
