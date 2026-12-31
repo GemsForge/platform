@@ -7,15 +7,15 @@
 
 ## Context
 
-- **What the owner chose from:** a list of reusable pieces across the GemsForge apps. One group was built in one app and could serve others: online booking, engagement letters and the PDF writer (tax platform), the owner dashboard and brand kit (GemsForge Studio), and the block editor and table views (Gem Life).
+- **Candidates discussed:** online booking, engagement letters, the PDF writer, the owner dashboard, the brand kit, the block editor and table views. The owner explicitly named the PDF writer.
 - **The old rule:** 0001 made a piece wait for a second product. By then it had often been written twice.
 
 ## Decision
 
-- **Decided:** a piece from that group moves to a shared package without waiting for a second product.
+- **Decided:** a piece built once and worth reusing can move to a shared package without waiting for a second product.
 - **Decided:** the PDF writer is the first. It becomes `@gemsforge/pdf` in [GemsForge/ui](https://github.com/GemsForge/ui/issues/285).
 
-**How it was read:** the owner's words name the group and one piece. That the whole group is meant, and that 0001's two-product rule no longer holds it back, is the agent's reading. The owner confirms it by approving this record.
+**Proposed scope:** the agent reads the other candidates as eligible for the same rule. The owner has not confirmed each candidate or the whole group.
 
 **Not decided:** the order of the other pieces. It is proposed to the owner, and none moves before the owner picks it.
 
@@ -30,7 +30,7 @@
 | **Nothing breaks** | The first app switches to the package with the same result, and a test holds it |
 | **Own tools stay in** | The owner dashboard and brand kit may be shared between GemsForge apps, never shipped to a client site |
 
-**Example:** the tax platform's PDF writer had one client's colors in its code. In the package they are an option, and black and gray are the default. The site passes its own colors, and its signed letters keep the same bytes.
+**Example:** a site could pass its colors to the PDF package. Without colors, the package could use black and gray. The site's migration would check that existing signed letters produce the same bytes.
 
 ## Options considered
 
