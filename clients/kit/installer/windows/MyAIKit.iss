@@ -3,7 +3,7 @@
 ; What it does: copies the kit into the user's own app folder
 ; (%LOCALAPPDATA%\GemsForge\My AI Kit) and runs the kit's own setup script,
 ; Setup-MyAI.ps1 -NoPause, which makes "My AI Workspace", adds the rules
-; (AGENTS.md) and the 9 skills, and never deletes anything.
+; (AGENTS.md) and the 10 skills, and never deletes anything.
 ;
 ; Workspace type: a wizard page asks personal, business or both and passes the
 ; answer to the script as -WorkspaceType. A silent install passes nothing, so
@@ -67,7 +67,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
 WelcomeLabel1=Welcome! Let's set up your AI helper.
-WelcomeLabel2=This sets up Codex, the AI helper in the ChatGPT app, with your own rules and 9 job skills.%n%nIt takes about a minute. It only adds folders and files in your own user folder, or in the workspace folder you choose yourself. It never deletes anything, never asks for a password and never sends anything over the internet.
+WelcomeLabel2=This sets up Codex, the AI helper in the ChatGPT app, with your own rules and 10 job skills.%n%nIt takes about a minute. It only adds folders and files in your own user folder, or in the workspace folder you choose yourself. It never deletes anything, never asks for a password and never sends anything over the internet.
 FinishedHeadingLabel=All done! Your AI helper is set up.
 FinishedLabel=Next: open the ChatGPT app, choose Codex, and open your folder "My AI Workspace" itself as the project. Under the message box, choose "Ask for approval", then choose "Review hooks" and trust your guard. Then send your first message: "Check my setup".%n%nThe guide below walks you through setting up your workspace, one step at a time.
 ClickFinish=Click Finish to close.

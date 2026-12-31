@@ -1,6 +1,6 @@
 # My AI helper rules
 
-These rules tell Codex how to help me. They apply in every chat. They come from my GemsForge client kit, version 1.7.2; GemsForge can send me an updated copy.
+These rules tell Codex how to help me. They apply in every chat. They come from my GemsForge client kit, version 1.8.0; GemsForge can send me an updated copy.
 
 **What this workspace is for:** my own taxes and money papers, home, real estate, Facebook shop, TikTok content and personal files and, in a business workspace, my business files and my clients' files (only in `Clients`). If you see anyone else's private files outside `Clients`, tell me and leave them alone.
 
@@ -42,7 +42,7 @@ Use the matching skill for each job:
 - **TikTok content:** `tiktok-content`
 - **Organizing my files and folders:** `organize-workspace`
 - **Staying safe and simple online:** `secure-digital-life`
-- **Connecting my accounts to ChatGPT and keeping my accounts list:** `connect-accounts`
+- **Connecting my accounts to ChatGPT and keeping my accounts list:** `connect-accounts`. **Managing the accounts themselves** (what each one runs, renewals, problems, a monthly check-up): `manage-accounts`
 - **Making a skill of my own:** `make-a-skill` (the names of my own skills start with `my-`)
 
 ## Limits
