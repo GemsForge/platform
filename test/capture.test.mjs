@@ -11,8 +11,13 @@ const SCRIPT = fileURLToPath(new URL("../skills/verify-ui/scripts/capture.mjs", 
 
 // Every page has a strict policy: an injected <script> is refused, evaluate() is not.
 const FAKE_PLAYWRIGHT = `
-globalThis.document = { documentElement: { scrollWidth: 0, dataset: {}, ...JSON.parse(process.env.FAKE_ROOT ?? "{}") } };
-globalThis.getComputedStyle = (el) => ({ getPropertyValue: (name) => el.tokens?.[name] ?? "" });
+const code = JSON.parse(process.env.FAKE_CODE ?? "[]").map((parts) => {
+  const text = (data) => ({ nodeType: 3, data });
+  const spans = parts.map(([data, color]) => ({ color, childNodes: [text(data)] }));
+  return { color: "black", childNodes: spans, querySelectorAll: () => spans, textContent: parts.map(([data]) => data).join(""), getClientRects: () => [1] };
+});
+globalThis.document = { querySelectorAll: () => code, documentElement: { scrollWidth: 0, dataset: {}, ...JSON.parse(process.env.FAKE_ROOT ?? "{}") } };
+globalThis.getComputedStyle = (el) => ({ color: el.color, getPropertyValue: (name) => el.tokens?.[name] ?? "" });
 exports.chromium = { launch: async () => ({
   close: async () => {},
   newContext: async (options) => {
@@ -35,14 +40,14 @@ exports.chromium = { launch: async () => ({
 const axeFinding = (violations) => `window.axe = { run: async () => ({ violations: ${JSON.stringify(violations)} }) };`;
 
 /** Runs the script once with the given axe-core source; returns its exit code, output and report. */
-function capture(t, axeSource, root = {}, flags = []) {
+function capture(t, axeSource, root = {}, flags = [], code = []) {
   const dir = mkdtempSync(join(tmpdir(), "capture-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   for (const [name, file, source] of [["playwright", "index.js", FAKE_PLAYWRIGHT], ["axe-core", "axe.min.js", axeSource]]) {
     mkdirSync(join(dir, "node_modules", name), { recursive: true });
     writeFileSync(join(dir, "node_modules", name, file), source);
   }
-  const run = spawnSync(process.execPath, [SCRIPT, "http://localhost:1", "out", "/", ...flags], { cwd: dir, encoding: "utf8", env: { ...process.env, FAKE_ROOT: JSON.stringify(root) } });
+  const run = spawnSync(process.execPath, [SCRIPT, "http://localhost:1", "out", "/", ...flags], { cwd: dir, encoding: "utf8", env: { ...process.env, FAKE_ROOT: JSON.stringify(root), FAKE_CODE: JSON.stringify(code) } });
   return { status: run.status, stdout: run.stdout, report: JSON.parse(readFileSync(join(dir, "out", "report.json"), "utf8")) };
 }
 
@@ -90,4 +95,14 @@ test("a page that fits passes; large pages, pages without the tokens and --allow
     assert.equal(run.status, 0);
     assert.doesNotMatch(run.stdout, /page scrolls/);
   }
+});
+
+test("a code block in one color fails and is named, unless plain is on purpose", (t) => {
+  const plain = [[["const bed", "black"], [" = 4;\nsow();", "black"]]];
+  const { status, stdout, report } = capture(t, axeFinding([]), {}, [], plain);
+  assert.equal(status, 1);
+  assert.match(stdout, /code block in one color: const bed = 4;\n/);
+  assert.ok(report.every((entry) => entry.plainCode.length === 1));
+  assert.equal(capture(t, axeFinding([]), {}, ["--allow-plain-code"], plain).status, 0);
+  assert.equal(capture(t, axeFinding([]), {}, [], [[["const", "purple"], [" bed = 4;", "black"]]]).status, 0);
 });
