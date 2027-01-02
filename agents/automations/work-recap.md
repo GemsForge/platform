@@ -13,7 +13,7 @@ The owner's record of work output: three times a day it gathers what moved, emai
 | Sends to | forgekeeper@gemsforge.com only, from the same address |
 | Template | The owner's Signature Greens master (`GemsForge_Email_Master_SignatureGreens_06Dec2026.html` in Drive), read each run |
 | Font | Avenir Next for all email text, falling back to Verdana where Avenir isn't installed; Georgia for the banner headline |
-| Signature | The owner's Gmail-safe signature (`Gmail-safe signature/` folder in Drive: HTML plus three PNGs sent as inline images), inside the card after "Best,"; approved as "TEST 4" on 9 Dec 2026 |
+| Signature | The owner's Gmail-safe signature (`01 Gmail-safe signature ✅` folder in Drive: HTML plus three PNGs sent as inline images), inside the card after "Best,"; approved as "TEST 4" on 9 Dec 2026 |
 
 ## What it reads (read-only)
 
@@ -26,7 +26,7 @@ The owner's record of work output: three times a day it gathers what moved, emai
 | Where | What | Approval |
 |---|---|---|
 | Gmail | One recap email to the owner (plus an attachments follow-up if over 10 files) | Pre-approved: owner-only recipient |
-| Google Sheets | Rows in "GemsForge Time Log" (Development Utility folder in Drive), one per session and client/project/service, by the invoice standard | Pre-approved: append only, owner-owned sheet |
+| Google Sheets | Rows in "GemsForge Time Log" (Drive › 06 Development 🛠️ › 01 Development Utility 🧰), one per session and client/project/service, by the invoice standard | Pre-approved: append only, owner-owned sheet |
 | Google Calendar | One "free" event per session (same hours as the sheet), plus a "🗂 Work recap" event | Pre-approved: no attendees, no reminders |
 | Notion | A dated progress entry on existing project/repo pages; status fields only on clear evidence | Pre-approved: append only |
 | GitHub, Drive contents | Nothing. Gaps are listed in the email | n/a |
@@ -36,7 +36,7 @@ The owner's record of work output: three times a day it gathers what moved, emai
 - **Only one recap.** Never create a second recap task or a self-rescheduling chain alongside this one; they send duplicate emails.
 - Never invent progress. A failed source is named in the email.
 - **Every email uses the owner's template and signature.** The body is built from the Signature Greens master and ends with the Gmail-safe signature, its images attached inline. Gmail strips `data:` images, the `includeSignature` images and CSS backgrounds, so the task uses none of them; colours are set with `bgcolor`.
-- **New promos are shown, not described.** A promo graphic saved to Drive › Marketing during the window appears as a picture under the opening paragraph, with a one-line caption (owner request, 22 Dec 2026, #316). **Example:** a promo JPG saved at 7:06 PM shows in the next morning's recap.
+- **New promos are shown, not described.** A promo graphic saved to Drive › 03 Marketing 📣 during the window appears as a picture under the opening paragraph, with a one-line caption (owner request, 22 Dec 2026, #316). **Example:** a promo JPG saved at 7:06 PM shows in the next morning's recap.
 - **Time follows the invoice standard, never entered by hand.** The calendar and the Time Log use the same rule the first client invoice was counted by (owner decision, 12 Dec 2026). Points are commit author dates on every branch and worktree, file edits (every Drive revision, plus hand-edited local files when the run can reach the Mac, never node_modules, .git or build output), sent mail and accepted calls with other attendees. A session that continues one from an earlier run starts at that run's last End, so no time is lost at run boundaries. Unattended agent commits (a session of commits only, during a scheduled run or overnight with no other activity) are listed in the email, not counted. A point less than 60 minutes after the previous one continues a session; each session starts 15 minutes before its first point and ends at its last. Hours are split by point share into rows labelled by client, project and Service ID from the GemsForge Service Catalog, with Billable set to "Review" for client work until the owner confirms it. Claude chat messages and automations (the recap itself, Apps Script mail) are not counted. This replaces the 9 Dec rule (gap 30 minutes, 15 minutes before, 5 minutes after).
 - **The calendar shows exactly what the sheet counts.** One free event per session, from its start to its end, never one per project, so events don't overlap and a day's event hours equal its Time Log hours. The description lists the session's sheet rows.
 - **The time log is append only.** A block that continues one an earlier run logged starts at that row's end time instead of editing it, so minutes are never counted twice; calendar events follow the trimmed blocks.
