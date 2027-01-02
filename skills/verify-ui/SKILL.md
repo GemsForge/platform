@@ -28,6 +28,7 @@ For every screen the change touches:
   - **Next step:** the top says what needs the reader, with one button.
   - **Lists:** records are in a table grouped by status, with a Board button when work moves through stages.
   - **Color:** status labels are solid, rows are tinted, and each status has a word.
+  - **Said once:** no status, count or label repeats on the screen. A table grouped by status has no status column.
   - **Pictures:** kinds have icons, outside apps have their real logos, people have initials.
   - **Process:** steps are a flow map with who does each one, not a paragraph.
 - **Brief:** mark each item in `design/DESIGN-BRIEF.md` §7 "Never" pass or fail.
@@ -71,7 +72,7 @@ UI self-check
 - Viewports and themes: …
 - Accessibility (axe): N serious, N critical (fixed: …)
 - Keyboard and focus: pass / fail (…)
-- Scan check: next step / lists / color / pictures / process: pass, fail or doesn't apply (why)
+- Scan check: next step / lists / color / said once / pictures / process: pass, fail or doesn't apply (why)
 - Never-list: all pass / failed: …
 - Matches prototype or story: yes / differences: …
 - Not verified: … (and why)

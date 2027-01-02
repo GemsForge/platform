@@ -11,15 +11,18 @@
 
 ## Decision
 
-**Decided:** every app screen starts from these five picks. The owner first picked one table for lists, then said "I meant grouped table and board" and chose "Grouped table, with a Board button".
+**Decided:** every app screen starts from these five picks, and says each thing once. The owner first picked one table for lists, then said "I meant grouped table and board" and chose "Grouped table, with a Board button".
 
 | Pick | Pass when |
 |---|---|
-| **What needs you** | The top of the page names the one next step with its button, and the other counts sit below it |
+| **What needs you** | The top of the page names the one next step with its button, and the other counts sit below it, in the group headers when there is a table |
 | **Grouped table, with a Board button** | A list of records is a table grouped by status. Work that moves through stages also has a button that shows the same items as a board |
 | **Strong color** | Status labels are solid and the whole row is tinted. Every status also has a word |
+| **Say it once** | A status is written in one place. A table grouped by status has no status column and no counts above it |
 | **Icons, logos and initials** | Each kind of thing has a colored icon, each outside app its real logo, each person an initials badge |
 | **Flow map** | A process is steps in order with who does each one, not a paragraph |
+
+**Say it once:** the owner added this after seeing the first sample: "the status read 3 times on the table is wild work".
 
 **Proposed by the agent:** the pass conditions, the exceptions and the check below.
 
