@@ -17,7 +17,7 @@
 
 | Source | What it rules | Where |
 |---|---|---|
-| **BRAND (Google Doc)** | Palette, logo, voice, branding by audience, contact roles, decision log. The authority when sources disagree | [BRAND](https://docs.google.com/document/d/1IltdRiHmGQZbzRMXBiH0Hfmc56eP2eb7fiTCk2Jka5I/edit), Drive › GemsForge Templates |
+| **BRAND (Google Doc)** | Palette, logo, voice, branding by audience, contact roles, decision log. The authority when sources disagree | [BRAND](https://docs.google.com/document/d/1IltdRiHmGQZbzRMXBiH0Hfmc56eP2eb7fiTCk2Jka5I/edit), Drive › 04 Brand and Templates 🎨 › 02 GemsForge Templates 📄 |
 | **Notes template** | Every plan, note, standard or reference Google Doc starts as a copy of it | [GemsForge_Notes_TEMPLATE](https://docs.google.com/document/d/1TOePI2r00BuZmKdaYnnAhp6wvPbkHpby3EQ4CLtcMUE/edit) |
 | **Page criteria** | The 11 checks a Google Doc passes before handoff | [Notion page criteria](https://app.notion.com/p/434aeadaba77813a9d08f3daf753e4b5) |
 | **Scannability standard** | Labels, paragraph length, emphasis key, flowcharts, examples | [standards/scannability.md](scannability.md) |

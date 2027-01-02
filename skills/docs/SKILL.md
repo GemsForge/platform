@@ -14,7 +14,7 @@ metadata:
 
 ## 1. Find the template
 
-**Where the library is:** Drive › GemsForge Templates (folder `1zlaA2El4KzH6Nsz9D4JWap4mN3pPdRCy`). Its index is the Google Doc `TEMPLATES` (`1dJg7wLGIVavxfQGTiyX056QrmMBGADUfEunjLXvehbs`); its style source is the Google Doc `BRAND` (`1IltdRiHmGQZbzRMXBiH0Hfmc56eP2eb7fiTCk2Jka5I`).
+**Where the library is:** Drive › 04 Brand and Templates 🎨 › 02 GemsForge Templates 📄 (folder `1zlaA2El4KzH6Nsz9D4JWap4mN3pPdRCy`). Its index is the Google Doc `TEMPLATES` (`1dJg7wLGIVavxfQGTiyX056QrmMBGADUfEunjLXvehbs`); its style source is the Google Doc `BRAND` (`1IltdRiHmGQZbzRMXBiH0Hfmc56eP2eb7fiTCk2Jka5I`).
 
 - **Pick a row:** read `TEMPLATES` and pick the row whose "Use it for" matches. If two fit, pick the closer one and say which.
 - **Respect its status:** use **Approved** rows as they are. A **Draft** row is fine; say it's a draft. A **Reference** row is wording to borrow, never the layout.

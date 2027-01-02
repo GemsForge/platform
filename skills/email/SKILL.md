@@ -14,12 +14,12 @@ metadata:
 
 ## 1. Load the standards (once per run)
 
-**Where:** Drive › GemsForge Templates.
+**Where:** Drive › 04 Brand and Templates 🎨 › 02 GemsForge Templates 📄.
 - **BRAND (Google Doc):** the authority when anything below disagrees. Read its font table, Contact identity table and Decision log; apply any decision newer than this skill.
 - **`CHECKLIST.md`:** the "Before sending" checks, used in step 5.
 - **`09_Email_Standard_Playbook_06Dec2026.md`** (Playbooks): Styled vs Plain, tokens, writing rules.
 - **`GemsForge_Email_Master_SignatureGreens_06Dec2026.html`** (Emails): the only Styled master. Inline styles and tables only; never the older class-based `GemsForge_Correspondence_0X_*` wireframes.
-- **Signature:** `GemsForge_Email_Signature_Gmail-safe_v2.html` (Drive › Gmail-safe signature). It goes **inside the template card**, under the sign-off. The older `Signature/GemsForge_Email_Signature.html` is out of date; don't use it.
+- **Signature:** `GemsForge_Email_Signature_Gmail-safe_v2.html` (in that folder, 01 Signature ✍️ › 01 Gmail-safe signature ✅). It goes **inside the template card**, under the sign-off. The older `GemsForge_Email_Signature.html`, now in 01 Signature ✍️ › 02 Archive 🗄️, is out of date; don't use it.
 - **Client wording to adapt:** `Emails/02_Email_Templates.md`. Strip the client's details first.
 
 **If a file can't be read:** say which one and continue with the rules below.

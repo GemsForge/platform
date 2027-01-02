@@ -14,13 +14,13 @@ metadata:
 
 ## 1. Load the brand (once per run)
 
-- **BRAND Google Doc:** in Drive › GemsForge Templates. Read the font table, the brand-versus-product colour rule and the Decision log. BRAND wins where it disagrees with this skill; apply any decision newer than this skill.
+- **BRAND Google Doc:** in Drive › 04 Brand and Templates 🎨 › 02 GemsForge Templates 📄. Read the font table, the brand-versus-product colour rule and the Decision log. BRAND wins where it disagrees with this skill; apply any decision newer than this skill.
 - **No Drive access:** use `standards/style.md` and say that BRAND couldn't be read.
 
 ## 2. Gather the week
 
 - **First choice:** the last 7 days of "GemsForge activity recap" emails in the owner's mailbox. Skip subjects starting with "TEST" or "Fwd:" and the "attachments (2 of N)" follow-ups.
-- **No mail access:** use the Time Log sheet ("GemsForge Time Log", Drive › Development Utility) and the merged PRs in the GemsForge GitHub organization for the same week. Say that the recaps couldn't be read.
+- **No mail access:** use the Time Log sheet ("GemsForge Time Log", Drive › 06 Development 🛠️ › 01 Development Utility 🧰) and the merged PRs in the GemsForge GitHub organization for the same week. Say that the recaps couldn't be read.
 - **Keep only what shipped:** something finished and in use, a visible result, or a lesson the owner stated. Leave out anything a recap marks as unverified, open or failed.
 
 ## 3. Pick two or three stories
@@ -40,7 +40,7 @@ metadata:
 
 ## 5. Save the drafts
 
-- **Copy the template:** never start from a blank doc. Copy the Google Doc "GemsForge Templates/templates/GemsForge_Post_Drafts_TEMPLATE" (`1o3-NIflNM5bUaGxNKwZO4koqJQZgEWT7Mf_E_begfDY`) into Drive › Marketing as "GemsForge Post Drafts — week of <Mon D, YYYY>". Finished drafts never stay in GemsForge Templates.
+- **Copy the template:** never start from a blank doc. Copy the Google Doc "GemsForge_Post_Drafts_TEMPLATE" (in Drive › 04 Brand and Templates 🎨 › 02 GemsForge Templates 📄 › 03 Templates 📄, `1o3-NIflNM5bUaGxNKwZO4koqJQZgEWT7Mf_E_begfDY`) into Drive › 03 Marketing 📣 as "GemsForge Post Drafts — week of <Mon D, YYYY>". Finished drafts never stay in GemsForge Templates.
 - **Keep its look:** header with the green rule, footer with page numbers, Georgia headings. Don't restyle it by hand; BRAND's font table wins for body text.
 - **Fill it:** change the header text "Post drafts template" to "Post drafts", replace every `{{placeholder}}`, and repeat the post section once per post, then "Left out on purpose". No `{{…}}` may remain.
 - **Fix inherited bullets:** inserted text takes the first paragraph's bullet and indent. Remove bullets and indents on the whole body, then re-add bullets only to check items and the left-out list.
