@@ -125,6 +125,8 @@ flowchart TB
 
 **What it does:** `scripts/rollout.mjs` (run by `.github/workflows/rollout-agent-rules.yml`) does the install above for every repository in `agents/rollout-targets.json`. It skips a repository that is already current or already has an open PR for this version, and lists each result in the run summary.
 
+**Story metadata:** each install story and PR gets the `chore` and `infrastructure` labels and the repository's own open `Platform & tooling` milestone (#117). A repository without that milestone still gets its PR; its summary row says none was set.
+
 **Tokens:** a fine-grained token covers one owner, so each owner has its own Actions secret: a token with Contents, Issues and Pull requests write on that owner's target repositories.
 
 | Owner | Secret |

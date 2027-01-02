@@ -137,16 +137,36 @@ export function failureDetail(error) {
   return text.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 2).join(" ").slice(0, 300);
 }
 
+/** Labels for install stories and PRs: the type label the label policy requires (#116) and the scope label (#117). */
+export const LABELS = ["chore", "infrastructure"];
+
+/** The milestone install stories and PRs use, by title because its number differs per repository (owner decision, 18 Dec 2026, GemsForge/aura-logbook-api#568). */
+export const MILESTONE = "Platform & tooling";
+
 /**
- * Adds the `chore` label the shared label policy requires on install stories and PRs (#116).
- * Best effort: a missing label logs a warning and never stops the rollout.
+ * Sets LABELS and the repository's MILESTONE on an install story or PR (#116, #117).
+ * `milestone` is the number in that repository, or null to leave it unset.
+ * Best effort: each call that fails logs a warning and never stops the rollout or the other calls.
  */
-export function labelChore(host, repo, number) {
-  if (!host.addLabels) return;
+export function setMetadata(host, repo, number, milestone) {
+  const attempt = (what, call) => {
+    try {
+      call();
+    } catch (error) {
+      console.warn(`::warning::${repo}#${number}: could not set the ${what} (${failureDetail(error)})`);
+    }
+  };
+  for (const label of LABELS) attempt(`${label} label`, () => host.addLabels(repo, number, [label]));
+  if (milestone !== null) attempt("milestone", () => host.setMilestone(repo, number, milestone));
+}
+
+/** Looks up MILESTONE in `repo`, as { number, note }. With none, or when it can't be read, number is null and note says so for the run summary. */
+export function findMilestone(host, repo) {
   try {
-    host.addLabels(repo, number, ["chore"]);
+    const number = host.milestoneNumber(repo, MILESTONE);
+    return number ? { number, note: "" } : { number: null, note: `; no open "${MILESTONE}" milestone, so none was set` };
   } catch (error) {
-    console.warn(`::warning::${repo}#${number}: could not add the chore label (${failureDetail(error)})`);
+    return { number: null, note: `; milestone not set, could not read milestones (${failureDetail(error)})` };
   }
 }
 
@@ -172,14 +192,15 @@ export function rolloutRepo(repo, { version, host, dryRun = false }) {
     // The key comes from the policy version the repository enforces; none yet means `#issue` (decision 0014).
     const key = keyFor(repo, host.projectKeys?.() ?? {});
     issue = host.createIssue(repo, `chore(agents): ${marker(version)}`, storyBody(version, base, changed));
-    labelChore(host, repo, issue);
+    const milestone = findMilestone(host, repo);
+    setMetadata(host, repo, issue, milestone.number);
     host.setIssueTitle(repo, issue, title(issue, version, key));
     const branch = branchName(issue, version, key);
     host.commitAndPush(dir, branch, title(issue, version, key));
     const url = host.createPr(repo, { title: title(issue, version, key), head: branch, base, body: prBody(issue, version, changed, open.map((pr) => pr.number)) });
     const prNumber = Number(String(url).match(/\/pull\/(\d+)/)?.[1]);
-    if (prNumber) labelChore(host, repo, prNumber);
-    return { repo, status: "opened", detail: url };
+    if (prNumber) setMetadata(host, repo, prNumber, milestone.number);
+    return { repo, status: "opened", detail: `${url}${milestone.note}` };
   } catch (error) {
     const detail = failureDetail(error);
     // Leave no stray story behind when the PR could not be opened.
@@ -261,6 +282,14 @@ export function githubHost(token) {
     },
     addLabels(repo, number, labels) {
       gh("api", "-X", "POST", `repos/${repo}/issues/${number}/labels`, ...labels.flatMap((l) => ["-f", `labels[]=${l}`]), "--silent");
+    },
+    /** The number of the open milestone with this exact title, or null. */
+    milestoneNumber(repo, milestoneTitle) {
+      return ghJson("api", `repos/${repo}/milestones?state=open&per_page=100`).find((m) => m.title === milestoneTitle)?.number ?? null;
+    },
+    /** Issues and PRs share this endpoint. */
+    setMilestone(repo, number, milestone) {
+      gh("api", "-X", "PATCH", `repos/${repo}/issues/${number}`, "-F", `milestone=${milestone}`, "--silent");
     },
     setIssueTitle(repo, issue, issueTitle) {
       gh("api", "-X", "PATCH", `repos/${repo}/issues/${issue}`, "-f", `title=${issueTitle}`, "--silent");
