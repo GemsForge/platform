@@ -26,5 +26,6 @@ Format: `NNNN-short-title.md` with status, date, context, decision, consequences
 | [0018](0018-pr-finisher-waits-for-yes.md) | The PR finisher merges a story PR only after the owner's yes | Accepted |
 | [0019](0019-build-once-then-share.md) | A piece built in one app and worth reusing becomes a shared package, starting with the PDF writer | Accepted |
 | [0020](0020-app-size-by-default.md) | The UI library is app-sized by default, and an app's page doesn't scroll on a laptop | Accepted |
+| [0021](0021-scannable-app-screens.md) | Every app screen is easy to scan by default: what needs you, a grouped table with a Board button, strong color, icons and logos, a flow map | Accepted |
 
 Earlier records to move here: the UI library direction (GemsForge/dev-wiki-api PR #77, `docs/roadmap/GemsForge-UI-Library-Milestone.md`).
