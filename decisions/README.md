@@ -25,6 +25,6 @@ Format: `NNNN-short-title.md` with status, date, context, decision, consequences
 | [0017](0017-plugin-single-source.md) | The gemsforge plugin is the single source of GemsForge skills for Claude and Codex | Accepted |
 | [0018](0018-pr-finisher-waits-for-yes.md) | The PR finisher merges a story PR only after the owner's yes | Accepted |
 | [0019](0019-build-once-then-share.md) | A piece built in one app and worth reusing becomes a shared package, starting with the PDF writer | Accepted |
-| [0020](0020-app-size-for-app-screens.md) | App screens turn on the library's app size, and their page doesn't scroll on a laptop | Accepted |
+| [0020](0020-app-size-by-default.md) | The UI library is app-sized by default, and an app's page doesn't scroll on a laptop | Accepted |
 
 Earlier records to move here: the UI library direction (GemsForge/dev-wiki-api PR #77, `docs/roadmap/GemsForge-UI-Library-Milestone.md`).

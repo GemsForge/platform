@@ -8,7 +8,7 @@
 ## UI changes (visual smoke testing is the default, not on request)
 1. Inspect the design brief, existing components and tokens.
 2. Build and launch the app (use synthetic API stubs when the API is unavailable).
-3. Inspect the rendered screens at desktop (1280px) and phone (390px) widths, in light and dark where the product supports both. An app's page doesn't scroll at 1280×800 ([decision 0020](../decisions/0020-app-size-for-app-screens.md)); `capture.mjs` fails it when `<html>` has `data-size="app"`.
+3. Inspect the rendered screens at desktop (1280px) and phone (390px) widths, in light and dark where the product supports both. An app's page doesn't scroll at 1280×800 ([decision 0020](../decisions/0020-app-size-by-default.md)); `capture.mjs` fails it when the page uses `@gemsforge/tokens` at its default size.
 4. Test the interactions and navigation the story touches, including keyboard access and focus.
 5. Run an automated accessibility check (axe) and fix serious or critical findings.
 6. Capture screenshots as evidence.

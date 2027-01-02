@@ -37,7 +37,7 @@
 | **Diagram or chart** | The `visuals` brand theme; in a Google Doc, a From / To / How table under it | `check-visual.mjs`, then look at the render |
 | **Image or graphic** | Signature greens on white or `#f4f4f2` (a picture inside a document may use the colour meanings), Georgia for any text in it; real screenshots over stock, with names, emails and IDs cropped out | Look at the exported image at full size |
 | **Wireframe** | `design/wireframes.md`: ASCII layout plus Mermaid flows in the `visuals` theme; states, widths and focus order named (`design-brief` skill) | `check-visual.mjs` on each flow |
-| **Prototype or app screen** | `@gemsforge/ui` components and `@gemsforge/tokens` variables, never raw hex; an app sets `data-size="app"` and uses the size tokens, never fixed pixels ([decision 0020](../decisions/0020-app-size-for-app-screens.md)); the product theme maps tokens and never redefines the brand layer | `verify-ui` skill: screenshots, axe, demo video, and up to 3 UI suggestions |
+| **Prototype or app screen** | `@gemsforge/ui` components and `@gemsforge/tokens` variables, never raw hex; an app uses the size tokens, never fixed pixels, and only a marketing or long reading page sets `data-size="large"` ([decision 0020](../decisions/0020-app-size-by-default.md)); the product theme maps tokens and never redefines the brand layer | `verify-ui` skill: screenshots, axe, demo video, and up to 3 UI suggestions |
 | **Dashboard** | The dashboard kit: header band, status key first, status pills with icon and word | Light and dark, desktop and phone, axe |
 | **Client final asset** | The client's brand, no GemsForge marks (BRAND, "Branding by audience") | No GemsForge logo or colours inside |
 
