@@ -29,7 +29,7 @@ For every screen the change touches:
   - **Lists:** records are in a table grouped by status, with a Board button when work moves through stages.
   - **Color:** status labels are solid, rows are tinted, and each status has a word.
   - **Said once:** no status, count or label repeats on the screen. A table grouped by status has no status column.
-  - **Pictures:** kinds have icons, outside apps have their real logos, people have initials.
+  - **Pictures:** in a table or board, each thing is a picture or a word, never both. Outside apps are their real logos; people, kinds and statuses are words.
   - **Process:** steps are a flow map with who does each one, not a paragraph.
 - **Brief:** mark each item in `design/DESIGN-BRIEF.md` §7 "Never" pass or fail.
 - **Reference:** compare with `design/prototype.html` or the catalog story for the component. Name any difference and whether it is intended.

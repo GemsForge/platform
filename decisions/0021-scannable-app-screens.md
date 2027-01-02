@@ -19,13 +19,17 @@
 | **Grouped table, with a Board button** | A list of records is a table grouped by status. Work that moves through stages also has a button that shows the same items as a board |
 | **Strong color** | Status labels are solid and the whole row is tinted. Every status also has a word |
 | **Say it once** | A status is written in one place. A table grouped by status has no status column and no counts above it |
-| **Icons, logos and initials** | Each kind of thing has a colored icon, each outside app its real logo, each person an initials badge |
+| **Icons, logos and initials** | In a table or board, each thing is a picture or a word, never both. Icons also lead headings and flow map steps |
 | **Flow map** | A process is steps in order with who does each one, not a paragraph |
 
-**Say it once:** the owner added this after seeing the first sample: "the status read 3 times on the table is wild work".
+**Owner's words on the samples:**
 
-**Proposed by the agent:** the pass conditions, the exceptions and the check below.
+- **Say it once (1 Jan 2027):** "the status read 3 times on the table is wild work".
+- **Icon or text (2 Jan 2027):** "Commit to the icon or the text. Not both. It's too crowded on both table and board."
 
+**Proposed by the agent:** the pass conditions, the check below and these details.
+
+- **Which one wins:** an app is its logo. People, kinds and statuses are words, because their icons don't say enough alone.
 - **Exceptions:** use only the picks that fit. A form, sign-in, settings or reading page has no list or next step to show, and the report says which picks don't apply.
 - **Client sites:** same layout, the client's own colors.
 
