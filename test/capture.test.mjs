@@ -11,12 +11,12 @@ const SCRIPT = fileURLToPath(new URL("../skills/verify-ui/scripts/capture.mjs", 
 
 // Every page has a strict policy: an injected <script> is refused, evaluate() is not.
 const FAKE_PLAYWRIGHT = `
-globalThis.document = { documentElement: { scrollWidth: 0 } };
+globalThis.document = { documentElement: { scrollWidth: 0, ...JSON.parse(process.env.FAKE_ROOT ?? "{}") } };
 exports.chromium = { launch: async () => ({
   close: async () => {},
   newContext: async (options) => {
     if (options.bypassCSP) throw new Error("the page's policy was turned off");
-    globalThis.window = { innerWidth: 0 };
+    globalThis.window = { innerWidth: 0, innerHeight: options.viewport.height };
     return {
       route: async () => {},
       close: async () => {},
@@ -34,14 +34,14 @@ exports.chromium = { launch: async () => ({
 const axeFinding = (violations) => `window.axe = { run: async () => ({ violations: ${JSON.stringify(violations)} }) };`;
 
 /** Runs the script once with the given axe-core source; returns its exit code, output and report. */
-function capture(t, axeSource) {
+function capture(t, axeSource, root = {}) {
   const dir = mkdtempSync(join(tmpdir(), "capture-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   for (const [name, file, source] of [["playwright", "index.js", FAKE_PLAYWRIGHT], ["axe-core", "axe.min.js", axeSource]]) {
     mkdirSync(join(dir, "node_modules", name), { recursive: true });
     writeFileSync(join(dir, "node_modules", name, file), source);
   }
-  const run = spawnSync(process.execPath, [SCRIPT, "http://localhost:1", "out", "/"], { cwd: dir, encoding: "utf8" });
+  const run = spawnSync(process.execPath, [SCRIPT, "http://localhost:1", "out", "/"], { cwd: dir, encoding: "utf8", env: { ...process.env, FAKE_ROOT: JSON.stringify(root) } });
   return { status: run.status, stdout: run.stdout, report: JSON.parse(readFileSync(join(dir, "out", "report.json"), "utf8")) };
 }
 
@@ -71,4 +71,18 @@ test("a page where axe can't run says so and fails", (t) => {
   assert.match(stdout, /axe did not run, 1 page errors/);
   assert.doesNotMatch(stdout, /0 serious/);
   assert.ok(report.every((entry) => entry.violations === null));
+});
+
+test("an app page that scrolls on a desktop fails, and its phone layout may scroll", (t) => {
+  const { status, stdout, report } = capture(t, axeFinding([]), { dataset: { size: "app" }, scrollHeight: 1000 });
+  assert.equal(status, 1);
+  assert.match(stdout, /desktop light: overflow 0px, app page scrolls 200px/);
+  assert.deepEqual(report.map((entry) => [entry.viewport, entry.pageScroll]), [["desktop", 200], ["desktop", 200], ["phone", null], ["phone", null]]);
+});
+
+test("an app page that fits passes, and a page without the app size may scroll", (t) => {
+  assert.equal(capture(t, axeFinding([]), { dataset: { size: "app" }, scrollHeight: 800 }).status, 0);
+  const marketing = capture(t, axeFinding([]), { dataset: {}, scrollHeight: 5000 });
+  assert.equal(marketing.status, 0);
+  assert.doesNotMatch(marketing.stdout, /app page/);
 });

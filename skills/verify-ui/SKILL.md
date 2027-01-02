@@ -23,7 +23,7 @@ For every screen the change touches:
 ## 3. Check
 - **Accessibility:** run axe (`scripts/capture.mjs` does this). Fix serious and critical findings.
 - **Keyboard:** reach and operate every control the change touches; focus is visible and in order; dialogs return focus.
-- **Layout:** no horizontal scroll at 390px; nothing overlaps or clips.
+- **Layout:** no horizontal scroll at 390px; nothing overlaps or clips. An app (`data-size="app"` on `<html>`) has no page scroll at 1280×800: `scripts/capture.mjs` fails it. Long content scrolls in its own pane, which you can scroll with the keyboard.
 - **Brief:** mark each item in `design/DESIGN-BRIEF.md` §7 "Never" pass or fail.
 - **Reference:** compare with `design/prototype.html` or the catalog story for the component. Name any difference and whether it is intended.
 - **Tokens:** no new raw hex colours or `!important` outside token files.

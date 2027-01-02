@@ -4,6 +4,7 @@
 // --steps: the same steps module as record.mjs; its setup(context) stubs the network with synthetic data
 // (its default export is not run here). Data calls nothing stubs (fetch, XHR, EventSource, WebSocket) are
 // blocked and listed, so real data can't reach a screenshot; --allow-network turns that off.
+// An app page (<html data-size="app">) also fails when the page itself scrolls at the desktop size (platform #347).
 // Needs `playwright` (or `playwright-core`) and `axe-core` resolvable from the current project.
 // Set CHROME_PATH to use an installed Chrome instead of Playwright's own browser.
 // Uses synthetic data only: stub the network in the project's own e2e setup when the API is unavailable.
@@ -78,7 +79,7 @@ try {
   for (const path of paths.length ? paths : ["/"]) {
     for (const [name, width, height] of viewports) {
       for (const colorScheme of schemes) {
-        const entry = { path, viewport: name, colorScheme, overflow: null, errors: [], violations: null }; // null: axe did not run
+        const entry = { path, viewport: name, colorScheme, overflow: null, pageScroll: null, errors: [], violations: null }; // null: axe did not run
         report.push(entry);
         const context = await browser.newContext({ viewport: { width, height }, colorScheme });
         await guard(context);
@@ -90,6 +91,11 @@ try {
           const slug = `${path.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "home"}-${name}-${colorScheme}`;
           await page.screenshot({ path: join(out, `${slug}.png`), fullPage: true });
           entry.overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+          // Only an app page on a desktop has to fit its window; null means the rule doesn't apply.
+          if (name === "desktop") {
+            entry.pageScroll = await page.evaluate(() => document.documentElement.dataset?.size === "app"
+              ? Math.max(0, document.documentElement.scrollHeight - window.innerHeight) : null);
+          }
           // Not addScriptTag: a strict Content-Security-Policy refuses inline scripts, and it should stay on here.
           await page.evaluate(axeSource);
           entry.violations = await page.evaluate(async () =>
@@ -115,6 +121,7 @@ if (blocked.size) {
 }
 for (const r of report) {
   console.log(`${r.path} ${r.viewport} ${r.colorScheme}: overflow ${r.overflow ?? "?"}px, ` +
+    (r.pageScroll === null ? "" : `app page scrolls ${r.pageScroll}px, `) +
     `${r.violations ? `${r.violations.length} serious/critical axe rules` : "axe did not run"}, ${r.errors.length} page errors`);
 }
-process.exit(report.some((r) => !r.violations || r.violations.length || r.errors.length || r.overflow > 0) ? 1 : 0);
+process.exit(report.some((r) => !r.violations || r.violations.length || r.errors.length || r.overflow > 0 || r.pageScroll > 0) ? 1 : 0);
