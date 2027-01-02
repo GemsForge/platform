@@ -4,10 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { apply } from "../scripts/install.mjs";
-import { branchName, failureDetail, planOwners, prBody, readTargets, rolloutAll, rolloutRepo, title, tokenFor } from "../scripts/rollout.mjs";
+import { branchName, failureDetail, githubHost, planOwners, prBody, readTargets, rolloutAll, rolloutRepo, title, tokenFor } from "../scripts/rollout.mjs";
 
 /** A fake GitHub: each checkout is a fresh folder, optionally pre-installed so it is current. */
-function fakeHost({ open = [], current = false, fail, ignored = false } = {}) {
+function fakeHost({ open = [], current = false, fail, ignored = false, milestone = 8 } = {}) {
   const failPush = fail === "push";
   const failLabel = fail === "label";
   const calls = [];
@@ -25,6 +25,14 @@ function fakeHost({ open = [], current = false, fail, ignored = false } = {}) {
     createIssue: (repo, t, body) => (calls.push(["issue", t, body]), 41),
     setIssueTitle: (repo, n, t) => calls.push(["title", n, t]),
     addLabels: (repo, n, labels) => (failLabel ? (() => { throw new Error("label not found"); })() : calls.push(["label", n, labels])),
+    milestoneNumber: (repo, name) => {
+      if (fail === "milestones") throw new Error("milestones unreadable");
+      return name === "Platform & tooling" ? milestone : null;
+    },
+    setMilestone: (repo, n, m) => {
+      if (fail === "milestone") throw new Error("milestone refused");
+      calls.push(["milestone", n, m]);
+    },
     hasChanges: () => !ignored,
     closeIssue: (repo, n, comment) => calls.push(["close", n, comment]),
     commitAndPush: (dir, branch, message) => (failPush ? (() => { const e = new Error("Command failed: git commit"); e.stderr = "error: gpg failed to sign the data\nsecond line"; throw e; })() : calls.push(["push", branch, message, readFileSync(join(dir, "CLAUDE.md"), "utf8")])),
@@ -123,16 +131,40 @@ test("with a project key at v1, the rollout story, branch, commit and PR carry i
   assert.match(host.calls.find((c) => c[0] === "pr")[1].body, /^Closes #41\n/);
 });
 
-test("labels the install story and PR chore, and a label failure doesn't stop the rollout (#116)", () => {
+test("the install story and PR both get the labels and the repository's own milestone (#116, #117)", () => {
   const host = fakeHost();
   const result = rolloutRepo("GemsForge/x", { version: "v1.2.3", host });
-  assert.equal(result.status, "opened");
-  assert.deepEqual(host.calls.filter((c) => c[0] === "label"), [["label", 41, ["chore"]], ["label", 42, ["chore"]]]);
+  assert.equal(result.detail, "https://github.com/GemsForge/x/pull/42");
+  assert.deepEqual(host.calls.filter((c) => c[0] === "label"), [["label", 41, ["chore"]], ["label", 41, ["infrastructure"]], ["label", 42, ["chore"]], ["label", 42, ["infrastructure"]]]);
+  assert.deepEqual(host.calls.filter((c) => c[0] === "milestone"), [["milestone", 41, 8], ["milestone", 42, 8]]);
   const dry = fakeHost();
   rolloutRepo("GemsForge/x", { version: "v1.2.3", host: dry, dryRun: true });
-  assert.ok(!dry.calls.some((c) => c[0] === "label"));
-  const failing = fakeHost({ fail: "label" });
-  assert.equal(rolloutRepo("GemsForge/x", { version: "v1.2.3", host: failing }).status, "opened");
+  assert.ok(!dry.calls.some((c) => ["label", "milestone"].includes(c[0])));
+});
+
+test("a repository without the milestone still gets its PR, and its summary row says so (#117)", () => {
+  const host = fakeHost({ milestone: null });
+  const result = rolloutRepo("GemsForge/x", { version: "v1.2.3", host });
+  assert.equal(result.status, "opened");
+  assert.match(result.detail, /pull\/42; no open "Platform & tooling" milestone/);
+  assert.ok(!host.calls.some((c) => c[0] === "milestone"));
+});
+
+test("a label or milestone failure never stops the rollout or the other metadata (#116, #117)", () => {
+  const label = fakeHost({ fail: "label" });
+  assert.equal(rolloutRepo("GemsForge/x", { version: "v1.2.3", host: label }).status, "opened");
+  assert.equal(label.calls.filter((c) => c[0] === "milestone").length, 2);
+  const set = fakeHost({ fail: "milestone" });
+  assert.equal(rolloutRepo("GemsForge/x", { version: "v1.2.3", host: set }).status, "opened");
+  assert.equal(set.calls.filter((c) => c[0] === "label").length, 4);
+  const read = rolloutRepo("GemsForge/x", { version: "v1.2.3", host: fakeHost({ fail: "milestones" }) });
+  assert.equal(read.status, "opened");
+  assert.match(read.detail, /could not read milestones \(milestones unreadable\)/);
+});
+
+test("the real host implements every call the rollout makes", () => {
+  const real = githubHost("token");
+  for (const name of Object.keys(fakeHost()).filter((k) => k !== "calls")) assert.equal(typeof real[name], "function", name);
 });
 
 test("each owner gets its own token, and GemsForge-LLC never borrows the GemsForge one (#266)", () => {
